@@ -8,20 +8,33 @@ A full-stack, event-driven ride-hailing platform: **12 Spring Boot microservices
 
 ## 📸 Screenshots
 
-| Rider | | |
+**Rider**
+
+| Sign in with Google or email | Tiered estimates, promo codes, fare offers (dark) | Same flow in the light theme |
 | :---: | :---: | :---: |
 | ![Sign in](docs/screenshots/login.png) | ![Fare estimates - dark](docs/screenshots/home-estimates-dark.png) | ![Fare estimates - light](docs/screenshots/home-estimates-light.png) |
-| Sign in with Google or email | Tiered estimates, promo codes, fare offers (dark) | Same flow in the light theme |
-| ![Fare negotiation](docs/screenshots/fare-negotiation.png) | ![Driver on the way](docs/screenshots/trip-active.png) | ![Payment](docs/screenshots/payment.png) |
+
 | inDrive-style fare negotiation | Live driver tracking + ETA | Test-mode payment |
-| ![Receipt](docs/screenshots/payment-receipt.png) | ![Trip history](docs/screenshots/trip-history.png) | ![Trip replay](docs/screenshots/trip-replay.png) |
+| :---: | :---: | :---: |
+| ![Fare negotiation](docs/screenshots/fare-negotiation.png) | ![Driver on the way](docs/screenshots/trip-active.png) | ![Payment](docs/screenshots/payment.png) |
+
 | Itemized receipt | Trip history | Animated trail replay |
-| **Driver** | | |
-| ![Driver online](docs/screenshots/driver-online.png) | ![Incoming request](docs/screenshots/driver-request.png) | ![Earnings](docs/screenshots/driver-earnings.png) |
+| :---: | :---: | :---: |
+| ![Receipt](docs/screenshots/payment-receipt.png) | ![Trip history](docs/screenshots/trip-history.png) | ![Trip replay](docs/screenshots/trip-replay.png) |
+
+**Driver**
+
 | Online, waiting for requests | Incoming request + counter-offer | Daily earnings chart |
-| **Platform** | | |
-| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Arabic RTL](docs/screenshots/profile-arabic-rtl.png) | |
-| Admin dashboard (users, rides, revenue) | Full Arabic RTL support | |
+| :---: | :---: | :---: |
+| ![Driver online](docs/screenshots/driver-online.png) | ![Incoming request](docs/screenshots/driver-request.png) | ![Earnings](docs/screenshots/driver-earnings.png) |
+
+**Platform**
+
+| Admin dashboard (users, rides, revenue) | Full Arabic RTL support |
+| :---: | :---: |
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Arabic RTL](docs/screenshots/profile-arabic-rtl.png) |
+
+*Screenshots are taken from the real Angular production build; the backend is mocked at the HTTP layer for the capture (the live stack runs the same UI against the real services).*
 
 ---
 
