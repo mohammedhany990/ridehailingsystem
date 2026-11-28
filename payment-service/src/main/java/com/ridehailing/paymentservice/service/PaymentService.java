@@ -46,14 +46,20 @@ public class PaymentService {
         return stripeGateway.enabled() ? publishableKey : null;
     }
 
-    @Transactional
     public Payment handleRideCompleted(RideEvent event) {
         return repository.findByRideId(event.rideId())
                 .map(existing -> {
                     log.info("Payment already exists for ride {}, skipping (idempotent)", event.rideId());
                     return existing;
                 })
-                .orElseGet(() -> createPending(event));
+                .orElseGet(() -> {
+                    try {
+                        return createPending(event);
+                    } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                        log.info("Concurrent duplicate ride event for {}, returning existing payment", event.rideId());
+                        return repository.findByRideId(event.rideId()).orElseThrow();
+                    }
+                });
     }
 
     private Payment createPending(RideEvent event) {
@@ -76,12 +82,19 @@ public class PaymentService {
         if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
             throw new IllegalStateException("Payment is not chargeable in state " + payment.getStatus());
         }
+        int claimed = repository.transition(
+                paymentId,
+                java.util.List.of(PaymentStatus.PENDING, PaymentStatus.FAILED),
+                PaymentStatus.REQUIRES_CONFIRMATION,
+                Instant.now());
+        if (claimed == 0) {
+            throw new IllegalStateException("Payment is already being charged");
+        }
         GatewayIntent intent = stripeGateway.createPaymentIntent(
                 payment.getAmount(), payment.getCurrency(), "ride-" + payment.getRideId());
-        payment.setStripePaymentIntentId(intent.id());
-        payment.setStatus(PaymentStatus.REQUIRES_CONFIRMATION);
-        payment.setUpdatedAt(Instant.now());
-        return new ChargeResult(repository.save(payment), intent.clientSecret(), stripeGateway.enabled());
+        Payment current = repository.findById(paymentId).orElseThrow();
+        current.setStripePaymentIntentId(intent.id());
+        return new ChargeResult(repository.save(current), intent.clientSecret(), stripeGateway.enabled());
     }
 
     public record ChargeResult(Payment payment, String clientSecret, boolean liveGateway) {
@@ -98,9 +111,14 @@ public class PaymentService {
             default -> payment.getStatus();
         };
         if (newStatus != payment.getStatus()) {
-            payment.setStatus(newStatus);
-            payment.setUpdatedAt(Instant.now());
-            Payment saved = repository.save(payment);
+            java.util.List<PaymentStatus> from = java.util.Arrays.stream(PaymentStatus.values())
+                    .filter(st -> st != newStatus)
+                    .toList();
+            int changed = repository.transition(payment.getId(), from, newStatus, Instant.now());
+            if (changed == 0) {
+                return repository.findById(payment.getId()).orElseThrow();
+            }
+            Payment saved = repository.findById(payment.getId()).orElseThrow();
             String eventType = newStatus == PaymentStatus.SUCCEEDED ? "PAYMENT_SUCCEEDED" : "PAYMENT_FAILED";
             publisher.publish(PaymentEvent.of(
                     eventType, saved.getId(), saved.getRideId(), saved.getRiderId(), saved.getDriverId(),
@@ -116,9 +134,18 @@ public class PaymentService {
         if (stripeGateway.enabled()) {
             throw new IllegalStateException("Simulated confirmation is only available without a live Stripe key");
         }
-        payment.setStatus(PaymentStatus.SUCCEEDED);
-        payment.setUpdatedAt(Instant.now());
-        Payment saved = repository.save(payment);
+        int changed = repository.transition(
+                paymentId,
+                java.util.List.of(PaymentStatus.PENDING, PaymentStatus.REQUIRES_CONFIRMATION, PaymentStatus.FAILED),
+                PaymentStatus.SUCCEEDED,
+                Instant.now());
+        Payment saved = repository.findById(paymentId).orElseThrow();
+        if (changed == 0) {
+            if (saved.getStatus() == PaymentStatus.SUCCEEDED) {
+                return saved;
+            }
+            throw new IllegalStateException("Payment cannot be confirmed in state " + saved.getStatus());
+        }
         publisher.publish(PaymentEvent.of(
                 "PAYMENT_SUCCEEDED", saved.getId(), saved.getRideId(), saved.getRiderId(), saved.getDriverId(),
                 saved.getAmount(), saved.getCurrency(), null));

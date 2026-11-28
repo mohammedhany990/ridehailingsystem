@@ -72,6 +72,18 @@ class PaymentServiceTest {
         verify(repository, org.mockito.Mockito.times(1)).save(any(Payment.class));
     }
 
+
+    private void stubTransition(Payment p) {
+        when(repository.findById(p.getId())).thenReturn(Optional.of(p));
+        when(repository.transition(org.mockito.ArgumentMatchers.eq(p.getId()), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    java.util.Collection<PaymentStatus> from = inv.getArgument(1);
+                    if (!from.contains(p.getStatus())) return 0;
+                    p.setStatus(inv.getArgument(2));
+                    return 1;
+                });
+    }
+
     @Test
     void chargeCreatesStripeIntentWithIdempotencyKey() {
         UUID rider = UUID.randomUUID();
@@ -80,7 +92,7 @@ class PaymentServiceTest {
                 .amount(new BigDecimal("85.50")).currency("EGP")
                 .status(PaymentStatus.PENDING).createdAt(Instant.now()).build();
 
-        when(repository.findById(pending.getId())).thenReturn(Optional.of(pending));
+        stubTransition(pending);
         when(stripeGateway.createPaymentIntent(any(), anyString(), anyString()))
                 .thenReturn(new GatewayIntent("pi_test_123", "pi_test_123_secret_abc"));
         when(repository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -118,7 +130,7 @@ class PaymentServiceTest {
                 .stripePaymentIntentId("pi_test_9").createdAt(Instant.now()).build();
 
         when(repository.findByStripePaymentIntentId("pi_test_9")).thenReturn(Optional.of(p));
-        when(repository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubTransition(p);
 
         Payment result = service.syncStatus("pi_test_9", "succeeded");
 
@@ -165,12 +177,29 @@ class PaymentServiceTest {
                 .status(PaymentStatus.PENDING).createdAt(Instant.now()).build();
 
         lenient().when(stripeGateway.enabled()).thenReturn(false);
-        when(repository.findById(pending.getId())).thenReturn(Optional.of(pending));
-        when(repository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubTransition(pending);
 
         Payment result = service.confirmSimulated(pending.getId(), rider);
 
         assertThat(result.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         verify(publisher).publish(any(PaymentEvent.class));
+    }
+
+    @Test
+    void secondConfirmIsIdempotentAndDoesNotPublishAgain() {
+        UUID rider = UUID.randomUUID();
+        Payment pending = Payment.builder()
+                .id(UUID.randomUUID()).rideId(UUID.randomUUID()).riderId(rider)
+                .amount(BigDecimal.TEN).currency("EGP")
+                .status(PaymentStatus.PENDING).createdAt(Instant.now()).build();
+
+        lenient().when(stripeGateway.enabled()).thenReturn(false);
+        stubTransition(pending);
+
+        service.confirmSimulated(pending.getId(), rider);
+        Payment again = service.confirmSimulated(pending.getId(), rider);
+
+        assertThat(again.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+        verify(publisher, org.mockito.Mockito.times(1)).publish(any(PaymentEvent.class));
     }
 }

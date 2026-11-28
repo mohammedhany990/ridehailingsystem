@@ -7,6 +7,10 @@ import com.ridehailing.paymentservice.entity.PaymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -31,4 +35,12 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     @org.springframework.data.jpa.repository.Query("select coalesce(sum(p.amount), 0) from Payment p where p.status = com.ridehailing.paymentservice.entity.PaymentStatus.SUCCEEDED and p.createdAt >= :from")
     java.math.BigDecimal sumSucceededAmountsSince(@org.springframework.data.repository.query.Param("from") Instant from);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Payment p SET p.status = :to, p.updatedAt = :now WHERE p.id = :id AND p.status IN :from")
+    int transition(@Param("id") UUID id,
+                   @Param("from") java.util.Collection<PaymentStatus> from,
+                   @Param("to") PaymentStatus to,
+                   @Param("now") Instant now);
 }
