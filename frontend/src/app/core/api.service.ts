@@ -39,6 +39,10 @@ export class ApiService {
     return this.http.post<ApiResponse<T>>(`${this.base}${path}`, form).pipe(map((r) => r.data));
   }
 
+  delete<T>(path: string): Observable<T> {
+    return this.http.delete<ApiResponse<T>>(`${this.base}${path}`).pipe(map((r) => r.data));
+  }
+
   rawGet(path: string): Observable<Blob> {
     return this.http.get(`${this.base}${path}`, { responseType: 'blob' });
   }

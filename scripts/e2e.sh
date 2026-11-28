@@ -281,6 +281,10 @@ say "driver earnings endpoint"
 curl -fsS "$GW/api/payments/earnings/me/daily" -H "Authorization: Bearer $DRIVER_TOKEN" \
   | jq -e '.success == true' > /dev/null || fail "driver earnings endpoint"
 
+say "driver goes offline and leaves the location index"
+req -X PUT "$FRONTEND/api/drivers/me/offline" -H "Authorization: Bearer $DRIVER_TOKEN" -H 'Content-Type: application/json' -d '{}' > /dev/null || fail "driver offline"
+req -X DELETE "$FRONTEND/api/location/$DRIVER_ID" -H "Authorization: Bearer $DRIVER_TOKEN" | jq -e '.success == true' > /dev/null || fail "driver location removal"
+
 say "ride-service reached pricing-service with a valid token (no fallback fare)"
 if docker logs ride-service 2>&1 | grep -q "Pricing service unavailable"; then fail "ride-service fell back to the default fare, pricing call was rejected"; fi
 

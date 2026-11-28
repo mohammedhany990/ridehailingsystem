@@ -23,6 +23,10 @@ export class DriverService {
     return this.api.put('/api/drivers/me/offline', {});
   }
 
+  removeLocation(driverId: string): Observable<unknown> {
+    return this.api.delete(`/api/location/${driverId}`);
+  }
+
   updateLocation(driverId: string, lat: number, lng: number): Observable<unknown> {
     return this.api.post('/api/location/update', { driverId, latitude: lat, longitude: lng });
   }

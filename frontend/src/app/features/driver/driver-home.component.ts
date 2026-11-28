@@ -47,6 +47,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
 
     @if (stage() === 'online') {
       <div class="pill"><span class="pulse"></span> Online · waiting for requests</div>
+      <button class="offline-btn" type="button" data-testid="go-offline" (click)="goOffline()">Go offline</button>
     }
 
     @if (stage() === 'request') {
@@ -146,6 +147,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
     .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: pulse-dot 1.4s infinite; }
     .fare { font-size: 32px; font-weight: 800; margin: 4px 0 14px; letter-spacing: -0.02em; }
+    .offline-btn { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 500; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
     .earnings { color: var(--accent); font-weight: 700; margin: 12px 0 0; }
     .request-card { border-color: var(--brand); }
     .proposed { color: var(--text-dim); font-size: 14px; margin: 0 0 10px; }
@@ -208,6 +210,19 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.stage.set('online');
         this.startLocationLoop();
         this.startRequestPolling();
+      },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  goOffline(): void {
+    const driverId = this.auth.currentUserId();
+    this.driverService.goOffline().subscribe({
+      next: () => {
+        this.locationSub?.unsubscribe();
+        this.pollSub?.unsubscribe();
+        if (driverId) this.driverService.removeLocation(driverId).subscribe({ error: () => {} });
+        this.stage.set('offline');
       },
       error: (e) => this.fail(e),
     });
