@@ -50,7 +50,7 @@ public class FareCalculationService {
                 .totalAmount(data.getTotalAmount())
                 .currency(data.getCurrency() != null ? data.getCurrency() : "EGP")
                 .calculatedAt(data.getCalculatedAt() != null
-                        ? data.getCalculatedAt()
+                        ? data.getCalculatedAt().toInstant(java.time.ZoneOffset.UTC)
                         : Instant.now())
                 .build();
     }

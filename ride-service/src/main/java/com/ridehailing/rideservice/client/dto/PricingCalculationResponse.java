@@ -5,7 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Data
@@ -24,5 +24,5 @@ public class PricingCalculationResponse {
     private BigDecimal timeCost;
     private BigDecimal totalAmount;
     private String currency;
-    private Instant calculatedAt;
+    private LocalDateTime calculatedAt;
 }
