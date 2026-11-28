@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ -f .env ]; then
+  set -a; . ./.env; set +a
+fi
+
 GW="${GW:-http://localhost:8888}"
 MAILHOG="${MAILHOG:-http://localhost:8025}"
 TS=$(date +%s)
@@ -69,6 +73,10 @@ register_and_verify "E2E Rider" "$RIDER_EMAIL" RIDER
 register_and_verify "E2E Driver" "$DRIVER_EMAIL" DRIVER
 
 RIDER_TOKEN=$(login "$RIDER_EMAIL"); [ -n "$RIDER_TOKEN" ] || fail "rider login"
+if [ -n "${JWT_PRIVATE_KEY:-}" ]; then
+  ALG=$(echo "$RIDER_TOKEN" | cut -d. -f1 | tr '_-' '/+' | { read -r h; pad=$(( (4 - ${#h} % 4) % 4 )); echo "$h$(printf '=%.0s' $(seq 1 $pad))"; } | base64 -d 2>/dev/null | jq -r '.alg')
+  [ "$ALG" = "RS256" ] || fail "expected RS256 token, got alg=$ALG"
+fi
 DRIVER_TOKEN=$(login "$DRIVER_EMAIL"); [ -n "$DRIVER_TOKEN" ] || fail "driver login"
 
 say "google sign-in endpoint present (disabled without client id)"
@@ -214,4 +222,4 @@ say "driver earnings endpoint"
 curl -fsS "$GW/api/payments/earnings/me/daily" -H "Authorization: Bearer $DRIVER_TOKEN" \
   | jq -e '.success == true' > /dev/null || fail "driver earnings endpoint"
 
-echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings"
+echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> jwt(${ALG:-HS256}) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings"

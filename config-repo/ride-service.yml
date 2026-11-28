@@ -31,6 +31,7 @@ spring:
 
 jwt:
   secret: ${JWT_SECRET}
+  public-key: ${JWT_PUBLIC_KEY:}
 
 feign:
   client:

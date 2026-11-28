@@ -46,6 +46,8 @@ app:
 
 jwt:
   secret: ${JWT_SECRET}
+  private-key: ${JWT_PRIVATE_KEY:}
+  public-key: ${JWT_PUBLIC_KEY:}
   expiration: 86400000
   refresh-expiration: 604800000
 

@@ -1,6 +1,11 @@
 package com.ridehailing.authservice.security.jwt;
 
 import java.security.Key;
+import java.security.KeyFactory;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,6 +30,12 @@ public class JwtTokenService {
 
     @Value("${jwt.secret}")
     private String jwtSecret;
+
+    @Value("${jwt.private-key:}")
+    private String jwtPrivateKey;
+
+    @Value("${jwt.public-key:}")
+    private String jwtPublicKey;
 
     @Value("${jwt.expiration}")
     private long jwtExpirationMs;
@@ -89,6 +100,15 @@ public class JwtTokenService {
     }
 
     private String buildToken(Map<String, Object> extraClaims, UserDetails userDetails, long expiration) {
+        if (isRsaConfigured()) {
+            return Jwts.builder()
+                    .setClaims(extraClaims)
+                    .setSubject(userDetails.getUsername())
+                    .setIssuedAt(new Date(System.currentTimeMillis()))
+                    .setExpiration(new Date(System.currentTimeMillis() + expiration))
+                    .signWith(getRsaPrivateKey(), SignatureAlgorithm.RS256)
+                    .compact();
+        }
         return Jwts.builder()
                 .setClaims(extraClaims)
                 .setSubject(userDetails.getUsername())
@@ -99,7 +119,33 @@ public class JwtTokenService {
     }
 
     private Key getSigningKey() {
+        if (isRsaConfigured()) {
+            return getRsaPublicKey();
+        }
         byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
         return Keys.hmacShaKeyFor(keyBytes);
+    }
+
+    private boolean isRsaConfigured() {
+        return jwtPrivateKey != null && !jwtPrivateKey.isBlank()
+                && jwtPublicKey != null && !jwtPublicKey.isBlank();
+    }
+
+    private RSAPrivateKey getRsaPrivateKey() {
+        try {
+            return (RSAPrivateKey) KeyFactory.getInstance("RSA")
+                    .generatePrivate(new PKCS8EncodedKeySpec(Decoders.BASE64.decode(jwtPrivateKey)));
+        } catch (Exception e) {
+            throw new IllegalStateException("Invalid JWT RSA private key", e);
+        }
+    }
+
+    private RSAPublicKey getRsaPublicKey() {
+        try {
+            return (RSAPublicKey) KeyFactory.getInstance("RSA")
+                    .generatePublic(new X509EncodedKeySpec(Decoders.BASE64.decode(jwtPublicKey)));
+        } catch (Exception e) {
+            throw new IllegalStateException("Invalid JWT RSA public key", e);
+        }
     }
 }
