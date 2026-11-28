@@ -176,8 +176,13 @@ GATEWAY=$(curl -fsS "$GW/api/payments/config" -H "Authorization: Bearer $RIDER_T
 [ "$GATEWAY" = "simulated" ] || fail "expected simulated gateway in CI, got $GATEWAY"
 
 say "stripe webhook route is public at the gateway (signature-verified, not JWT)"
-WEBHOOK_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GW/api/payments/webhook" -H 'Content-Type: application/json' -d '{}')
-[ "$WEBHOOK_CODE" != "401" ] && [ "$WEBHOOK_CODE" != "403" ] || fail "webhook rejected at gateway with $WEBHOOK_CODE"
+WEBHOOK_CODE=$(curl -s -o /tmp/e2e-webhook.json -w '%{http_code}' -X POST "$GW/api/payments/webhook" -H 'Content-Type: application/json' -d '{}')
+if [ "$WEBHOOK_CODE" = "401" ] || [ "$WEBHOOK_CODE" = "403" ]; then
+  echo "gateway webhook body: $(cat /tmp/e2e-webhook.json)"
+  DIRECT_CODE=$(curl -s -o /tmp/e2e-webhook-direct.json -w '%{http_code}' -X POST "http://localhost:8086/api/payments/webhook" -H 'Content-Type: application/json' -d '{}')
+  echo "direct payment-service code: $DIRECT_CODE body: $(cat /tmp/e2e-webhook-direct.json)"
+  fail "webhook rejected with $WEBHOOK_CODE via gateway, $DIRECT_CODE direct"
+fi
 
 say "charge + confirm (simulated)"
 CHARGE_GW=$(curl -fsS -X POST "$GW/api/payments/$PAYMENT_ID/charge" -H "Authorization: Bearer $RIDER_TOKEN" | jq -r '.data.gateway')
