@@ -123,7 +123,7 @@ All database schemas are automatically initialized, schemas built, and sample da
 
 ### Prerequisites
 * Docker and Docker Compose
-* (Only for building without Docker) Java 17+ and Maven 3.8+, or the included `./mvnw`
+* (Only for building without Docker) Java 21+ and Maven 3.8+, or the included `./mvnw`
 
 ### 1. Clone and configure
 ```bash

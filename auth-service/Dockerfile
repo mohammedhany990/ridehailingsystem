@@ -2,7 +2,7 @@
 # Stage 1 — Build
 # Uses the full Maven + JDK image to compile and package the JAR
 # ─────────────────────────────────────────────────────────────────────────────
-FROM maven:3.9.6-eclipse-temurin-17 AS build
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
@@ -25,7 +25,7 @@ RUN mvn package -DskipTests -B
 # Uses a minimal JRE Alpine image — much smaller than the build image
 # Build image: ~700MB   →   Runtime image: ~200MB
 # ─────────────────────────────────────────────────────────────────────────────
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:21-jre-alpine
 
 WORKDIR /app
 
