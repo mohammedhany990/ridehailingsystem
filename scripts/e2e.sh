@@ -269,4 +269,7 @@ say "driver earnings endpoint"
 curl -fsS "$GW/api/payments/earnings/me/daily" -H "Authorization: Bearer $DRIVER_TOKEN" \
   | jq -e '.success == true' > /dev/null || fail "driver earnings endpoint"
 
+say "ride-service reached pricing-service with a valid token (no fallback fare)"
+if docker logs ride-service 2>&1 | grep -q "Pricing service unavailable"; then fail "ride-service fell back to the default fare, pricing call was rejected"; fi
+
 echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> jwt(${ALG:-HS256}) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings"

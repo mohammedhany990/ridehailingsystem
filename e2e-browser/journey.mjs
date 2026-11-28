@@ -119,10 +119,10 @@ try {
   await driver.waitForSelector('#lic', { timeout: 30000 });
   await shot(driver, 'driver-03-setup');
   await driver.fill('#lic', 'JRN-' + TS);
-  await driver.click('text=Continue');
-  await driver.waitForSelector('text=Go online', { timeout: 30000 });
+  await driver.click('button:has-text("Continue")');
+  await driver.waitForSelector('button:has-text("Go online")', { timeout: 30000 });
   await shot(driver, 'driver-04-offline');
-  await driver.click('text=Go online');
+  await driver.click('button:has-text("Go online")');
   await driver.waitForSelector('.pill', { timeout: 30000 });
   expect(true, 'driver: setup, go online');
   await shot(driver, 'driver-05-online');
@@ -150,7 +150,7 @@ try {
   expect(true, 'driver: receives the ride request in the UI');
   await shot(driver, 'driver-06-request');
   await driver.click('.request-card .cta');
-  await driver.waitForSelector('text=Start trip', { timeout: 30000 });
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await shot(driver, 'driver-07-accepted');
   await rider.waitForSelector('text=/on (the|his|her) way|On the way|Driver/i', { timeout: 60000 }).catch(() => {});
   await rider.waitForTimeout(6000);
@@ -158,19 +158,19 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
-  await driver.click('text=Start trip');
-  await driver.waitForSelector('text=Complete trip', { timeout: 30000 });
+  await driver.click('button:has-text("Start trip")');
+  await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   await shot(driver, 'driver-08-in-progress');
   await driver.waitForTimeout(13000);
   await shot(rider, 'rider-08-in-progress');
-  await driver.click('text=Complete trip');
+  await driver.click('button:has-text("Complete trip")');
   await driver.waitForSelector('text=Trip completed', { timeout: 30000 });
   await shot(driver, 'driver-09-completed');
   expect(true, 'driver: accept, start, complete from the UI');
 
-  await rider.waitForSelector('text=Pay (test mode)', { timeout: 90000 });
+  await rider.waitForSelector('button:has-text("Pay (test mode)")', { timeout: 90000 });
   await shot(rider, 'rider-09-done-pay');
-  await rider.click('text=Pay (test mode)');
+  await rider.click('button:has-text("Pay (test mode)")');
   await rider.waitForSelector('.paid-ok', { timeout: 60000 });
   await rider.waitForFunction(() => /RCT-/.test(document.querySelector('.paid-ok')?.textContent ?? ''), null, { timeout: 30000 });
   expect(true, 'rider: simulated test-mode payment and receipt shown');
@@ -181,11 +181,11 @@ try {
   await shot(rider, 'rider-10-paid-rated');
 
   await driver.click('.star[aria-label="4 star"]');
-  await driver.click('text=Submit rating');
+  await driver.click('button:has-text("Submit rating")');
   await driver.waitForSelector('[data-testid=rated]', { timeout: 20000 });
   expect(true, 'driver: rates the rider');
   await shot(driver, 'driver-10-rated');
-  await driver.click('text=Back online');
+  await driver.click('button:has-text("Back online")');
 
   await rider.click('.rate ~ .ghost, button.ghost >> text=/Back/').catch(() => {});
   await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
