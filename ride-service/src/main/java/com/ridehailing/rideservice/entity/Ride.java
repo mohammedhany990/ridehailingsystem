@@ -32,6 +32,9 @@ public class Ride {
 
     private UUID driverId;
 
+    @Column(unique = true)
+    private UUID activeRiderKey;
+
     @Version
     @Column(nullable = false, columnDefinition = "bigint default 0")
     @Builder.Default
@@ -93,6 +96,7 @@ public class Ride {
     public void complete() {
         assertStatus(RideStatus.IN_PROGRESS);
         this.status = RideStatus.COMPLETED;
+        this.activeRiderKey = null;
         this.completedAt = Instant.now();
     }
 
@@ -101,6 +105,7 @@ public class Ride {
             throw new InvalidRideStateException("Cannot cancel a " + status + " ride");
         }
         this.status = RideStatus.CANCELLED;
+        this.activeRiderKey = null;
         this.cancellation = RideCancellation.builder()
                 .ride(this)
                 .cancelledBy(cancelledBy)

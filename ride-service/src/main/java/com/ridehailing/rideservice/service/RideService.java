@@ -49,6 +49,7 @@ public class RideService {
 
         Ride ride = Ride.builder()
                 .riderId(riderId)
+                .activeRiderKey(riderId)
                 .driverId(driverId)
                 .pickupLat(request.getPickupLat())
                 .pickupLng(request.getPickupLng())
@@ -60,7 +61,12 @@ public class RideService {
                 .requestedAt(Instant.now())
                 .build();
 
-        Ride saved = rideRepository.save(ride);
+        Ride saved;
+        try {
+            saved = rideRepository.saveAndFlush(ride);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new InvalidRideStateException("You already have an active ride");
+        }
 
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_REQUESTED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));

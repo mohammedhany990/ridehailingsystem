@@ -97,4 +97,49 @@ class RideClaimConcurrencyTest {
         assertThat(rideRepository.claimForDriver(ride.getId(), UUID.randomUUID(), Instant.now())).isZero();
         assertThat(rideRepository.findById(ride.getId()).orElseThrow().getDriverId()).isEqualTo(first);
     }
+
+    @Test
+    void aRiderCanHaveOnlyOneActiveRideEvenUnderConcurrentRequests() throws Exception {
+        UUID rider = UUID.randomUUID();
+        int threads = 16;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            results.add(pool.submit(() -> {
+                ready.countDown();
+                go.await();
+                try {
+                    rideRepository.saveAndFlush(Ride.builder()
+                            .riderId(rider).activeRiderKey(rider)
+                            .pickupLat(30.0).pickupLng(31.0).dropoffLat(30.1).dropoffLng(31.1)
+                            .status(RideStatus.REQUESTED).vehicleType("STANDARD").build());
+                    return true;
+                } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                    return false;
+                }
+            }));
+        }
+        ready.await();
+        go.countDown();
+        int created = 0;
+        for (Future<Boolean> f : results) {
+            if (f.get(30, TimeUnit.SECONDS)) {
+                created++;
+            }
+        }
+        pool.shutdown();
+        assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(created).isEqualTo(1);
+
+        Ride active = rideRepository.findByRiderIdOrderByRequestedAtDesc(rider).get(0);
+        active.cancel("RIDER", "test");
+        rideRepository.saveAndFlush(active);
+        Ride next = rideRepository.saveAndFlush(Ride.builder()
+                .riderId(rider).activeRiderKey(rider)
+                .pickupLat(30.0).pickupLng(31.0).dropoffLat(30.1).dropoffLng(31.1)
+                .status(RideStatus.REQUESTED).vehicleType("STANDARD").build());
+        assertThat(next.getId()).isNotNull();
+    }
 }
