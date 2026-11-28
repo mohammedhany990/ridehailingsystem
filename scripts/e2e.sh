@@ -74,7 +74,9 @@ register_and_verify "E2E Driver" "$DRIVER_EMAIL" DRIVER
 
 RIDER_TOKEN=$(login "$RIDER_EMAIL"); [ -n "$RIDER_TOKEN" ] || fail "rider login"
 if [ -n "${JWT_PRIVATE_KEY:-}" ]; then
-  ALG=$(echo "$RIDER_TOKEN" | cut -d. -f1 | tr '_-' '/+' | { read -r h; pad=$(( (4 - ${#h} % 4) % 4 )); echo "$h$(printf '=%.0s' $(seq 1 $pad))"; } | base64 -d 2>/dev/null | jq -r '.alg')
+  TOKEN_HEADER=$(echo "$RIDER_TOKEN" | cut -d. -f1 | tr '_-' '/+')
+  case $(( ${#TOKEN_HEADER} % 4 )) in 2) TOKEN_HEADER="$TOKEN_HEADER==";; 3) TOKEN_HEADER="$TOKEN_HEADER=";; esac
+  ALG=$(echo "$TOKEN_HEADER" | base64 -d 2>/dev/null | jq -r '.alg // empty')
   [ "$ALG" = "RS256" ] || fail "expected RS256 token, got alg=$ALG"
 fi
 DRIVER_TOKEN=$(login "$DRIVER_EMAIL"); [ -n "$DRIVER_TOKEN" ] || fail "driver login"
