@@ -8,15 +8,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import reactor.core.publisher.Mono;
 
+import java.net.InetSocketAddress;
+
 @Configuration
 public class RateLimiterConfig {
 
-    /**
-     * Rate limit based on the client's IP address.
-     * Suitable for public endpoints such as:
-     * - /api/auth/login
-     * - /api/auth/register
-     */
     @Bean
     public KeyResolver ipKeyResolver() {
         return exchange -> {
@@ -30,22 +26,20 @@ public class RateLimiterConfig {
                 return Mono.just(clientIp);
             }
 
-            String clientIp = exchange.getRequest()
-                    .getRemoteAddress() != null
-                    ? exchange.getRequest()
-                      .getRemoteAddress()
-                      .getAddress()
-                      .getHostAddress()
-                    : "unknown";
+            InetSocketAddress remoteAddress = exchange.getRequest().getRemoteAddress();
 
-            return Mono.just(clientIp);
+            if (remoteAddress != null && remoteAddress.getAddress() != null) {
+                return Mono.just(remoteAddress.getAddress().getHostAddress());
+            }
+
+            if (remoteAddress != null && remoteAddress.getHostString() != null && !remoteAddress.getHostString().isBlank()) {
+                return Mono.just(remoteAddress.getHostString());
+            }
+
+            return Mono.just("unknown");
         };
     }
 
-    /**
-     * Rate limit based on the authenticated user.
-     * Suitable for protected APIs.
-     */
     @Primary
     @Bean
     public KeyResolver userKeyResolver() {

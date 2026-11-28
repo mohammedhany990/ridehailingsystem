@@ -48,6 +48,25 @@ services:
       timeout: 5s
       retries: 10
 
+  db-init:
+    image: postgres:15-alpine
+    container_name: ride-db-init
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for db in auth_db user_db ride_db pricing_db rating_db notification_db; do
+          psql -h ride-hailing-postgres -U "$$POSTGRES_USER" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='$$db'" | grep -q 1 \
+            || psql -h ride-hailing-postgres -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE $$db"
+        done
+    depends_on:
+      ride-hailing-postgres:
+        condition: service_healthy
+    networks:
+      - ride-net
+
   mongodb:
     image: mongo:7.0
     container_name: ride-mongodb
@@ -501,6 +520,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       kafka:
         condition: service_healthy
     healthcheck:
