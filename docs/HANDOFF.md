@@ -21,3 +21,11 @@ State of the hardening work. Keep this file current; it is the source of truth f
 ## Operating notes
 - Push to main only with the token header (see repo owner's vault); each change must be CI-green.
 - Config YAML: no duplicate keys (compose refuses). Payment is test mode only.
+
+## Status at 23:15 EET, Nov 28 (CI run 46188656560 green on fb511a35)
+
+Done and CI-verified: atomic ride claim, one active ride per rider and per driver (unique keys), rating and payment atomic transitions, Kafka retry with dead-letter topics, Feign timeouts, ride and location ownership checks, gateway X-Request-Id, graceful shutdown, health details hidden, k6 load test.
+
+k6 first real numbers (CI runner, 45s, 40 req/s sustained across estimates, locations and history): 3002 requests, p95 33 ms, max 85 ms, 0 failures on the sustained scenarios; a 120/s burst on one token got 968 HTTP 429 responses, as designed.
+
+Not done: driver-busy check inside fare negotiation acceptOffer is still non-atomic, no Stripe webhook event-id store, single-driver dispatch, 4s polling instead of websocket for driver requests, no Flyway migrations, no pagination or N+1 review, IDOR review of user, rating, notification services still pending, no per-service correlation-id MDC, destination place search not built.
