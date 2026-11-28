@@ -82,6 +82,31 @@ if [ -n "${JWT_PRIVATE_KEY:-}" ]; then
 fi
 DRIVER_TOKEN=$(login "$DRIVER_EMAIL"); [ -n "$DRIVER_TOKEN" ] || fail "driver login"
 
+say "login through frontend origin (browser path)"
+FRONT_TOKEN=$(curl -fsS -X POST "$FRONTEND/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$RIDER_EMAIL\",\"password\":\"$PASS\"}" | jq -r '.data.accessToken')
+[ -n "$FRONT_TOKEN" ] && [ "$FRONT_TOKEN" != "null" ] || fail "login via frontend origin"
+
+say "rate limiter active through frontend origin"
+RL_HEADER=$(curl -fsS -D - -o /dev/null "$FRONTEND/api/auth/profile/me" -H "Authorization: Bearer $RIDER_TOKEN" | grep -i '^x-ratelimit-remaining' | head -1 || true)
+[ -n "$RL_HEADER" ] || fail "no X-RateLimit-Remaining header via frontend origin"
+
+say "sockjs info through frontend origin"
+curl -fsS "$FRONTEND/ws/notifications/info" | jq -e '.entropy' > /dev/null || fail "sockjs info endpoint"
+
+say "websocket handshake through frontend origin"
+WS_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+  -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+  "$FRONTEND/ws/notifications/000/e2e-session/websocket" || true)
+[ "$WS_CODE" = "101" ] || fail "websocket handshake returned $WS_CODE, expected 101"
+
+say "all service databases exist"
+DBS=$(docker exec ride-hailing-postgres psql -U "${POSTGRES_USER:-postgres}" -d postgres -tAc "SELECT datname FROM pg_database")
+for db in auth_db user_db ride_db pricing_db rating_db notification_db payment_db; do
+  echo "$DBS" | grep -qx "$db" || fail "database $db missing"
+done
+
 say "google sign-in endpoint present (disabled without client id)"
 GOOGLE_CODE=$(curl -s -o /tmp/e2e-google.json -w '%{http_code}' -X POST "$GW/api/auth/google" -H 'Content-Type: application/json' -d '{"idToken":"not-a-real-token"}')
 if [ -n "${GOOGLE_CLIENT_ID:-}" ]; then
@@ -198,6 +223,25 @@ say "charge + confirm (simulated)"
 CHARGE_GW=$(curl -fsS -X POST "$GW/api/payments/$PAYMENT_ID/charge" -H "Authorization: Bearer $RIDER_TOKEN" | jq -r '.data.gateway')
 [ "$CHARGE_GW" = "simulated" ] || fail "expected simulated charge gateway, got $CHARGE_GW"
 req -X POST "$GW/api/payments/$PAYMENT_ID/confirm-simulated" -H "Authorization: Bearer $RIDER_TOKEN" > /dev/null || fail "confirm"
+
+say "rider rates driver (via frontend origin)"
+RATE_OK=$(curl -fsS -X POST "$FRONTEND/api/ratings" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"rideId\":\"$RIDE_ID\",\"rateeId\":\"$DRIVER_ID\",\"rateeType\":\"DRIVER\",\"rating\":5,\"comment\":\"smooth ride\"}" | jq -r '.success')
+[ "$RATE_OK" = "true" ] || fail "rider rating submit"
+
+say "driver rates rider"
+RATE_OK2=$(curl -fsS -X POST "$GW/api/ratings" -H "Authorization: Bearer $DRIVER_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"rideId\":\"$RIDE_ID\",\"rateeId\":\"$RIDER_ID\",\"rateeType\":\"RIDER\",\"rating\":4,\"comment\":\"punctual\"}" | jq -r '.success')
+[ "$RATE_OK2" = "true" ] || fail "driver rating submit"
+
+say "duplicate rating rejected"
+DUP=$(curl -fsS -X POST "$GW/api/ratings" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"rideId\":\"$RIDE_ID\",\"rateeId\":\"$DRIVER_ID\",\"rateeType\":\"DRIVER\",\"rating\":1}" | jq -r '.message')
+echo "$DUP" | grep -qi 'already rated' || fail "duplicate rating not rejected (got: $DUP)"
+
+say "driver rating summary reflects ride"
+AVG=$(curl -fsS "$GW/api/ratings/summary/$DRIVER_ID?type=DRIVER" -H "Authorization: Bearer $RIDER_TOKEN" | jq -r '.data.averageScore')
+awk "BEGIN{exit !($AVG >= 4.9 && $AVG <= 5.1)}" || fail "driver average $AVG, expected 5.0"
 
 say "trip receipt"
 RECEIPT=$(curl -fsS "$GW/api/payments/ride/$RIDE_ID/receipt" -H "Authorization: Bearer $RIDER_TOKEN" | jq -r '.data.receiptNumber')
