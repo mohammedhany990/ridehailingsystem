@@ -34,7 +34,7 @@ public class RatingController {
         PartyType raterType = PartyType.valueOf(jwt.getClaimAsString("role"));
 
         return ResponseEntity.ok(
-                ratingService.submitRating(raterId, raterType, request)
+                ratingService.submitRating(raterId, raterType, request, "Bearer " + jwt.getTokenValue())
         );
     }
 

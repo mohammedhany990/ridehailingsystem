@@ -5,7 +5,12 @@ import com.ridehailing.ratingservice.dto.RatingResponse;
 import com.ridehailing.ratingservice.dto.SubmitRatingRequest;
 import com.ridehailing.ratingservice.entity.PartyType;
 import com.ridehailing.ratingservice.repository.RatingRepository;
+import com.ridehailing.ratingservice.client.RideClient;
+import com.ridehailing.ratingservice.client.RideEnvelope;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -42,12 +47,24 @@ class RatingConcurrencyTest {
     @Autowired
     RatingRepository ratingRepository;
 
+    @MockitoBean
+    RideClient rideClient;
+
     @Test
     void concurrentDuplicateRatingsFromTheSameRaterCreateExactlyOneRow() throws Exception {
         UUID rideId = UUID.randomUUID();
         UUID rater = UUID.randomUUID();
         UUID ratee = UUID.randomUUID();
         int threads = 24;
+        RideEnvelope envelope = new RideEnvelope();
+        RideEnvelope.RideView view = new RideEnvelope.RideView();
+        view.setId(rideId);
+        view.setRiderId(rater);
+        view.setDriverId(ratee);
+        view.setStatus("COMPLETED");
+        envelope.setSuccess(true);
+        envelope.setData(view);
+        when(rideClient.getRide(any(), any())).thenReturn(envelope);
 
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
@@ -62,7 +79,7 @@ class RatingConcurrencyTest {
                 request.setRating(5);
                 ready.countDown();
                 go.await();
-                return ratingService.submitRating(rater, PartyType.RIDER, request);
+                return ratingService.submitRating(rater, PartyType.RIDER, request, "Bearer t");
             }));
         }
         ready.await();

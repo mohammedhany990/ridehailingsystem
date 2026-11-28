@@ -437,6 +437,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://ride-hailing-postgres:5432/rating_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      RIDE_SERVICE_URL: http://ride-service:8083
       JWT_SECRET: ${JWT_SECRET}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
 
