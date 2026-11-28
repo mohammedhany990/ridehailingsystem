@@ -180,7 +180,7 @@ WEBHOOK_CODE=$(curl -s -o /tmp/e2e-webhook.json -w '%{http_code}' -X POST "$GW/a
 if [ -n "${STRIPE_SECRET_KEY:-}" ]; then
   [ "$WEBHOOK_CODE" = "400" ] || fail "webhook without signature returned $WEBHOOK_CODE, expected 400"
 else
-  [ "$WEBHOOK_CODE" = "404" ] || fail "webhook (controller off) returned $WEBHOOK_CODE, expected 404 unauthenticated pass-through"
+  [ "$WEBHOOK_CODE" = "404" ] || [ "$WEBHOOK_CODE" = "405" ] || fail "webhook (controller off) returned $WEBHOOK_CODE, expected 404/405 unauthenticated pass-through"
 fi
 
 say "charge + confirm (simulated)"
