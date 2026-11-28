@@ -129,6 +129,9 @@ const TIERS: TierOption[] = [
       <div class="sheet small">
         <div class="status-pulse"><span class="pulse"></span></div>
         <h2>{{ 'home.findingDriver' | t }}</h2>
+        @if (searchLong()) {
+          <p class="your-offer" role="status">{{ 'home.noDrivers' | t }}</p>
+        }
         @if (ride()?.proposedFare; as proposed) {
           <p class="your-offer">{{ 'home.yourOffer' | t }}: {{ proposed | number: '1.0-0' }} EGP</p>
         }
@@ -334,6 +337,8 @@ export class HomeComponent implements OnDestroy {
 
   readonly stage = signal<Stage>('pickup');
   readonly locating = signal(false);
+  readonly searchLong = signal(false);
+  private searchTimer?: ReturnType<typeof setTimeout>;
   readonly locateError = signal('');
   readonly tiers = signal<TierOption[]>(TIERS.map((t) => ({ ...t })));
   readonly selectedTier = signal('STANDARD');
@@ -531,6 +536,9 @@ export class HomeComponent implements OnDestroy {
           this.requesting.set(false);
           this.ride.set(ride);
           this.stage.set('requested');
+          this.searchLong.set(false);
+          clearTimeout(this.searchTimer);
+          this.searchTimer = setTimeout(() => this.searchLong.set(true), 60000);
           this.startPolling(ride.id);
         },
         error: () => this.requesting.set(false),
@@ -691,5 +699,6 @@ export class HomeComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopPolling();
+    clearTimeout(this.searchTimer);
   }
 }

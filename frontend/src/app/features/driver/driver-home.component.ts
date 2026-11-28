@@ -17,6 +17,10 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   template: `
     <app-map #map />
 
+    @if (errorMsg()) {
+      <div class="err-banner" role="alert">{{ errorMsg() }}</div>
+    }
+
     @if (stage() === 'setup') {
       <div class="sheet">
         <h2>Driver setup</h2>
@@ -87,6 +91,11 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
   `,
   styles: `
+    .err-banner {
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 16px; right: 16px; z-index: 450;
+      background: var(--bg-elev); border: 1px solid var(--danger); border-radius: var(--radius-md);
+      padding: 11px 14px; font-size: 13px; box-shadow: var(--shadow-md); max-width: 520px; margin: 0 auto;
+    }
     :host { display: block; position: absolute; inset: 0; }
     .sheet {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 400;
@@ -167,7 +176,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
     this.driverService.earnings().subscribe({
       next: (page) => this.todayEarnings.set(
         page.content.filter((p) => p.status === 'SUCCEEDED').reduce((s, p) => s + p.amount, 0)),
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 
@@ -175,7 +184,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
     if (this.setupForm.invalid) return;
     this.driverService.createProfile(this.setupForm.getRawValue().licenseNumber).subscribe({
       next: () => this.stage.set('offline'),
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 
@@ -186,7 +195,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.startLocationLoop();
         this.startRequestPolling();
       },
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 
@@ -255,6 +264,12 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
   }
 
   readonly offerSent = signal(false);
+  readonly errorMsg = signal('');
+
+  private fail(e: { error?: { message?: string } }): void {
+    this.errorMsg.set(e?.error?.message ?? 'Something went wrong. Please try again.');
+    setTimeout(() => this.errorMsg.set(''), 6000);
+  }
 
   sendOffer(value: string): void {
     const ride = this.activeRide();
@@ -266,7 +281,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.offerSent.set(true);
         setTimeout(() => this.offerSent.set(false), 4000);
       },
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 
@@ -279,7 +294,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.activeRide.set(updated);
         this.stage.set('accepted');
       },
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 
@@ -291,7 +306,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.activeRide.set(updated);
         this.stage.set('in_progress');
       },
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 
@@ -303,7 +318,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.activeRide.set(updated);
         this.stage.set('completed');
       },
-      error: () => {},
+      error: (e) => this.fail(e),
     });
   }
 

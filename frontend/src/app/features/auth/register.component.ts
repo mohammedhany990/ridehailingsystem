@@ -20,6 +20,10 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
           <div class="error-banner" role="alert">{{ error() }}</div>
         }
         <form [formGroup]="form" (ngSubmit)="submit()">
+          <div class="role-switch" role="radiogroup" aria-label="account type">
+            <button type="button" role="radio" [attr.aria-checked]="role() === 'RIDER'" [class.on]="role() === 'RIDER'" (click)="role.set('RIDER')">{{ 'auth.roleRider' | t }}</button>
+            <button type="button" role="radio" [attr.aria-checked]="role() === 'DRIVER'" [class.on]="role() === 'DRIVER'" (click)="role.set('DRIVER')">{{ 'auth.roleDriver' | t }}</button>
+          </div>
           <div class="field">
             <label for="name">{{ 'auth.name' | t }}</label>
             <input id="name" formControlName="name" autocomplete="name" />
@@ -45,7 +49,11 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
       </div>
     </div>
   `,
-  styles: AUTH_STYLES,
+  styles: [AUTH_STYLES, `
+    .role-switch { display: flex; gap: 6px; padding: 4px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; }
+    .role-switch button { flex: 1; padding: 10px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); font-weight: 700; }
+    .role-switch button.on { background: var(--brand-soft); color: var(--brand-strong); box-shadow: inset 0 0 0 1.5px var(--brand); }
+  `],
 })
 export class RegisterComponent {
   private fb = inject(FormBuilder);
@@ -53,6 +61,7 @@ export class RegisterComponent {
   private router = inject(Router);
 
   readonly loading = signal(false);
+  readonly role = signal<'RIDER' | 'DRIVER'>('RIDER');
   readonly error = signal('');
 
   form = this.fb.nonNullable.group({
@@ -67,7 +76,7 @@ export class RegisterComponent {
     this.loading.set(true);
     this.error.set('');
     const { name, email, phone, password } = this.form.getRawValue();
-    this.auth.register(name, email, password, phone, 'RIDER').subscribe({
+    this.auth.register(name, email, password, phone, this.role()).subscribe({
       next: () => this.router.navigate(['/verify'], { queryParams: { email } }),
       error: (err) => {
         this.loading.set(false);
