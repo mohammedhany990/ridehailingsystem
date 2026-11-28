@@ -89,7 +89,7 @@ import { ProfileService } from '../../core/profile.service';
     }
     .icon-btn:hover { transform: translateY(-1px); }
     .icon-btn:active { transform: scale(0.94); }
-    .content { flex: 1; min-height: 0; position: relative; }
+    .content { flex: 1; min-height: 0; position: relative; overflow-y: auto; }
     .toast {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 76px); inset-inline: 16px; z-index: 600;
       background: var(--bg-elev); border: 1px solid var(--brand); border-radius: var(--radius-md);

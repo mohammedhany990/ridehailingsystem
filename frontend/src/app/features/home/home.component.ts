@@ -46,14 +46,26 @@ const TIERS: TierOption[] = [
       </div>
     }
 
+    @if (stage() === 'pickup' || stage() === 'dropoff') {
+      <button type="button" class="locate-btn" [class.busy]="locating()" (click)="locate()" [attr.aria-label]="'home.locate' | t">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
+      </button>
+      @if (locateError()) {
+        <div class="locate-error" role="alert">{{ locateError() | t }}</div>
+      }
+    }
+
     @if (stage() === 'estimate') {
       <div class="sheet" role="dialog" aria-label="fare options">
         <div class="grabber"></div>
-        <div class="route-summary">
-          <span>{{ routeKm() | number: '1.1-1' }} km</span>
-          <span class="dot">·</span>
-          <span>{{ routeMin() | number: '1.0-0' }} min</span>
-        </div>
+        <div class="sheet-body">
+        @if (routeKm() > 0) {
+          <div class="route-summary">
+            <span>{{ routeKm() | number: '1.1-1' }} km</span>
+            <span class="dot">·</span>
+            <span>{{ routeMin() | number: '1.0-0' }} min</span>
+          </div>
+        }
 
         <div class="promo-row">
           <input #promoInput [placeholder]="'home.promo' | t" [value]="promo()" />
@@ -102,6 +114,7 @@ const TIERS: TierOption[] = [
               </div>
             </button>
           }
+        </div>
         </div>
 
         <div class="sheet-footer">
@@ -194,15 +207,31 @@ const TIERS: TierOption[] = [
       display: flex; flex-direction: column; gap: 2px; animation: pop var(--dur-med) var(--ease-out);
       box-shadow: var(--shadow-md); white-space: nowrap;
     }
+    .locate-btn {
+      position: absolute; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); z-index: 450;
+      width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--bg-elev); color: var(--brand-strong); border: 1px solid var(--line);
+      box-shadow: var(--shadow-md); transition: transform var(--dur-fast);
+    }
+    .locate-btn:active { transform: scale(0.92); }
+    .locate-btn.busy { opacity: 0.6; }
+    .locate-error {
+      position: absolute; left: 16px; right: 80px; bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); z-index: 450;
+      background: var(--bg-elev); border: 1px solid var(--danger); color: var(--text);
+      border-radius: var(--radius-md); padding: 10px 14px; font-size: 13px; box-shadow: var(--shadow-md);
+    }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
     .sheet {
-      position: absolute; bottom: 0; left: 0; right: 0; z-index: 400;
+      position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); left: 0; right: 0; z-index: 400;
       background: var(--bg-elev); border: 1px solid var(--line); border-bottom: none;
       border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-      padding: 12px 18px calc(env(safe-area-inset-bottom, 0px) + 88px);
+      padding: 12px 18px 14px;
       box-shadow: var(--shadow-lg); animation: pop var(--dur-med) var(--ease-out);
-      max-height: 68dvh; overflow-y: auto;
+      max-height: calc(100dvh - env(safe-area-inset-bottom, 0px) - 70px - 84px);
+      display: flex; flex-direction: column; overflow-y: auto;
+      max-width: 560px; margin: 0 auto;
     }
+    .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .sheet.small { text-align: center; padding-top: 22px; }
     .grabber { width: 42px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto 12px; }
     .route-summary { display: flex; gap: 8px; justify-content: center; color: var(--text-dim); font-size: 13px; margin-bottom: 12px; }
@@ -237,12 +266,7 @@ const TIERS: TierOption[] = [
     .tier-price { text-align: end; display: flex; flex-direction: column; }
     .tier-price span { font-size: 11px; color: var(--text-faint); }
     .shimmer { display: block; width: 56px; height: 14px; border-radius: 6px; background: var(--line); animation: fade-in 1s infinite alternate; }
-    .sheet-footer {
-      position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom, 0px) + 88px));
-      margin: 10px -18px calc(-1 * (env(safe-area-inset-bottom, 0px) + 88px));
-      padding: 12px 18px calc(env(safe-area-inset-bottom, 0px) + 100px);
-      background: linear-gradient(to top, var(--bg-elev) 78%, transparent);
-    }
+    .sheet-footer { flex: none; padding-top: 10px; }
     .cta {
       width: 100%; padding: 15px; border: none; border-radius: var(--radius-md);
       background: linear-gradient(135deg, var(--brand), var(--brand-strong));
@@ -309,6 +333,8 @@ export class HomeComponent implements OnDestroy {
   private router = inject(Router);
 
   readonly stage = signal<Stage>('pickup');
+  readonly locating = signal(false);
+  readonly locateError = signal('');
   readonly tiers = signal<TierOption[]>(TIERS.map((t) => ({ ...t })));
   readonly selectedTier = signal('STANDARD');
   readonly ride = signal<Ride | null>(null);
@@ -343,6 +369,28 @@ export class HomeComponent implements OnDestroy {
     () => this.tiers().find((t) => t.type === this.selectedTier())?.label ?? '',
   );
 
+
+  locate(): void {
+    this.locateError.set('');
+    if (!('geolocation' in navigator) || !window.isSecureContext) {
+      this.locateError.set('home.locateUnavailable');
+      return;
+    }
+    this.locating.set(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        this.locating.set(false);
+        const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        this.map.showMe(point.lat, point.lng);
+        this.onTap(point);
+      },
+      (err) => {
+        this.locating.set(false);
+        this.locateError.set(err.code === err.PERMISSION_DENIED ? 'home.locateDenied' : 'home.locateFailed');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }
 
   onTap(point: { lat: number; lng: number }): void {
     if (this.stage() === 'pickup') {

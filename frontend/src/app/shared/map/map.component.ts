@@ -29,6 +29,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private driverMarker?: L.Marker;
   private routeLine?: L.Polyline;
   private trailLine?: L.Polyline;
+  private meMarker?: L.CircleMarker;
   private themeSub?: ReturnType<typeof setInterval>;
   private lastTheme = '';
 
@@ -88,6 +89,12 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       iconSize: [38, 38],
       iconAnchor: [19, 19],
     });
+  }
+
+  showMe(lat: number, lng: number): void {
+    if (this.meMarker) this.meMarker.setLatLng([lat, lng]);
+    else this.meMarker = L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#4f7cff', fillOpacity: 1 }).addTo(this.map);
+    this.map.flyTo([lat, lng], Math.max(this.map.getZoom(), 16), { duration: 0.8 });
   }
 
   setPickup(lat: number, lng: number): void {
