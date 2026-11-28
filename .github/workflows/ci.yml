@@ -161,9 +161,24 @@ jobs:
           done
       - name: Run the end-to-end flow
         run: ./scripts/e2e.sh
+      - name: Install browser journey dependencies
+        working-directory: e2e-browser
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run the browser journey
+        working-directory: e2e-browser
+        run: node journey.mjs
+      - name: Upload journey screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-screenshots
+          path: e2e-browser/shots
+          retention-days: 7
       - name: Logs on failure
         if: failure()
-        run: docker compose logs --tail=300
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml logs --tail=300
       - name: Tear down
         if: always()
         run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml down -v

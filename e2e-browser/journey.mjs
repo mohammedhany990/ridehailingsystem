@@ -1,0 +1,281 @@
+import { chromium } from 'playwright';
+import { mkdirSync } from 'fs';
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:8080';
+const MAILHOG = process.env.MAILHOG_URL ?? 'http://localhost:8025';
+const SHOTS = process.env.SHOTS_DIR ?? 'shots';
+const TS = Date.now();
+const PASS = 'Password123!';
+const RIDER = { name: 'Journey Rider', email: `jr_${TS}@e2e.test`, phone: '+201000000001' };
+const DRIVER = { name: 'Journey Driver', email: `jd_${TS}@e2e.test`, phone: '+201000000002' };
+const CAIRO = { latitude: 30.0444, longitude: 31.2357 };
+
+mkdirSync(SHOTS, { recursive: true });
+
+const problems = [];
+const passed = [];
+const note = (m) => { console.log('PASS ' + m); passed.push(m); };
+const problem = (m) => { console.log('FAIL ' + m); problems.push(m); };
+const expect = (cond, m) => { if (cond) note(m); else problem(m); return cond; };
+
+function watch(page, label) {
+  page.on('response', (r) => {
+    const u = r.url();
+    if (u.includes('/api/') && r.status() >= 500) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
+  });
+  page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));
+}
+
+async function shot(page, name) {
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
+async function otpFor(email) {
+  for (let i = 0; i < 40; i++) {
+    const res = await fetch(`${MAILHOG}/api/v2/messages?limit=50`);
+    const data = await res.json();
+    const msg = data.items.find((m) => `${m.To[0].Mailbox}@${m.To[0].Domain}` === email);
+    if (msg) {
+      let body = msg.Content.Body ?? '';
+      const cte = (msg.Content.Headers['Content-Transfer-Encoding']?.[0] ?? '').toLowerCase();
+      if (cte === 'base64') body = Buffer.from(body.replace(/[\r\n]/g, ''), 'base64').toString('utf8');
+      else body = body.replace(/=\r?\n/g, '');
+      const m = body.match(/<h1>(\d{6})<\/h1>/) ?? body.match(/(\d{6})/);
+      if (m) return m[1];
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error('no OTP mail for ' + email);
+}
+
+async function register(page, user, role, tag) {
+  await page.goto(`${BASE}/register`, { waitUntil: 'networkidle' });
+  await page.click(role === 'DRIVER' ? 'text=I want to drive' : 'text=I want a ride');
+  await page.fill('#name', user.name);
+  await page.fill('#email', user.email);
+  await page.fill('#phone', user.phone);
+  await page.fill('#password', PASS);
+  await shot(page, `${tag}-01-register-form`);
+  await page.click('button.submit');
+  await page.waitForURL(/\/verify/, { timeout: 30000 });
+  expect(true, `${tag}: register through :8080 reaches verify page`);
+  const otp = await otpFor(user.email);
+  await page.fill('#otp', otp);
+  await shot(page, `${tag}-02-verify`);
+  await page.click('button.submit');
+  await page.waitForTimeout(2500);
+  if (/\/login/.test(page.url()) || /\/verify/.test(page.url())) {
+    await login(page, user, tag);
+  }
+  await page.waitForSelector('.bottom-nav', { timeout: 30000 });
+  expect(true, `${tag}: verified and signed in (shell visible)`);
+}
+
+async function login(page, user, tag) {
+  if (!/\/login/.test(page.url())) await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+  await page.fill('#email', user.email);
+  await page.fill('#password', PASS);
+  await page.click('button.submit');
+  await page.waitForSelector('.bottom-nav', { timeout: 30000 });
+}
+
+async function noHScroll(page, label) {
+  const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  expect(r.sw <= r.cw + 1, `${label}: no horizontal scroll (${r.sw}/${r.cw})`);
+}
+
+async function noOverlapWithNav(page, selector, label) {
+  const r = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const nav = document.querySelector('.bottom-nav');
+    if (!el || !nav) return null;
+    return { bottom: el.getBoundingClientRect().bottom, navTop: nav.getBoundingClientRect().top };
+  }, selector);
+  if (!r) { problem(`${label}: ${selector} or nav missing`); return; }
+  expect(r.bottom <= r.navTop + 1, `${label}: ${selector} bottom ${Math.round(r.bottom)} above tab bar ${Math.round(r.navTop)}`);
+}
+
+async function tapTargets(page, selector, label, min = 36) {
+  const small = await page.evaluate(([sel, m]) => [...document.querySelectorAll(sel)]
+    .map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && (b.width < m || b.height < m)).length, [selector, min]);
+  expect(small === 0, `${label}: ${selector} tap targets >= ${min}px`);
+}
+
+const browser = await chromium.launch();
+const mk = (viewport, geo = CAIRO) => browser.newContext({ viewport, geolocation: geo, permissions: ['geolocation'] });
+
+try {
+  const riderCtx = await mk({ width: 1440, height: 800 });
+  const rider = await riderCtx.newPage();
+  watch(rider, 'rider');
+  await register(rider, RIDER, 'RIDER', 'rider');
+  await rider.waitForSelector('.locate-btn', { timeout: 30000 });
+  await shot(rider, 'rider-03-home');
+
+  const driverCtx = await mk({ width: 1440, height: 800 });
+  const driver = await driverCtx.newPage();
+  watch(driver, 'driver');
+  await register(driver, DRIVER, 'DRIVER', 'driver');
+  await driver.waitForSelector('#lic', { timeout: 30000 });
+  await shot(driver, 'driver-03-setup');
+  await driver.fill('#lic', 'JRN-' + TS);
+  await driver.click('text=Continue');
+  await driver.waitForSelector('text=Go online', { timeout: 30000 });
+  await shot(driver, 'driver-04-offline');
+  await driver.click('text=Go online');
+  await driver.waitForSelector('.pill', { timeout: 30000 });
+  expect(true, 'driver: setup, go online');
+  await shot(driver, 'driver-05-online');
+  await driver.waitForTimeout(7000);
+
+  await rider.click('.locate-btn');
+  await rider.waitForSelector('.hint-card >> text=Dropoff', { timeout: 15000 });
+  expect(true, 'rider: locate-me sets pickup (hint moves to Dropoff)');
+  await rider.waitForTimeout(1500);
+  await shot(rider, 'rider-04-pickup-set');
+  const box = await rider.locator('.map-host').boundingBox();
+  await rider.mouse.click(box.x + box.width / 2 + 160, box.y + box.height / 2 - 120);
+  await rider.waitForSelector('.sheet .tier', { timeout: 60000 });
+  await rider.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 5, null, { timeout: 60000 });
+  const km = await rider.textContent('.route-summary').catch(() => '');
+  expect(/[1-9]/.test(km ?? ''), `rider: real route and fare estimates (summary "${(km ?? '').replace(/\s+/g, ' ').trim()}")`);
+  await shot(rider, 'rider-05-estimate-sheet');
+  await noOverlapWithNav(rider, '.sheet .cta', 'rider estimate sheet 1440x800');
+
+  await rider.click('.sheet .cta');
+  await rider.waitForSelector('.sheet >> text=/Finding|finding|Looking/', { timeout: 30000 }).catch(() => {});
+  await shot(rider, 'rider-06-searching');
+
+  await driver.waitForSelector('.request-card', { timeout: 90000 });
+  expect(true, 'driver: receives the ride request in the UI');
+  await shot(driver, 'driver-06-request');
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('text=Start trip', { timeout: 30000 });
+  await shot(driver, 'driver-07-accepted');
+  await rider.waitForSelector('text=/on (the|his|her) way|On the way|Driver/i', { timeout: 60000 }).catch(() => {});
+  await rider.waitForTimeout(6000);
+  await shot(rider, 'rider-07-driver-assigned');
+  const eta = await rider.textContent('.sheet').catch(() => '');
+  expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
+
+  await driver.click('text=Start trip');
+  await driver.waitForSelector('text=Complete trip', { timeout: 30000 });
+  await shot(driver, 'driver-08-in-progress');
+  await driver.waitForTimeout(13000);
+  await shot(rider, 'rider-08-in-progress');
+  await driver.click('text=Complete trip');
+  await driver.waitForSelector('text=Trip completed', { timeout: 30000 });
+  await shot(driver, 'driver-09-completed');
+  expect(true, 'driver: accept, start, complete from the UI');
+
+  await rider.waitForSelector('text=Pay (test mode)', { timeout: 90000 });
+  await shot(rider, 'rider-09-done-pay');
+  await rider.click('text=Pay (test mode)');
+  await rider.waitForSelector('.paid-ok', { timeout: 60000 });
+  await rider.waitForFunction(() => /RCT-/.test(document.querySelector('.paid-ok')?.textContent ?? ''), null, { timeout: 30000 });
+  expect(true, 'rider: simulated test-mode payment and receipt shown');
+  await rider.click('.rate .star[aria-label="5 star"]');
+  await rider.click('.rate .rate-submit');
+  await rider.waitForSelector('[data-testid=rated]', { timeout: 20000 });
+  expect(true, 'rider: rates the driver');
+  await shot(rider, 'rider-10-paid-rated');
+
+  await driver.click('.star[aria-label="4 star"]');
+  await driver.click('text=Submit rating');
+  await driver.waitForSelector('[data-testid=rated]', { timeout: 20000 });
+  expect(true, 'driver: rates the rider');
+  await shot(driver, 'driver-10-rated');
+  await driver.click('text=Back online');
+
+  await rider.click('.rate ~ .ghost, button.ghost >> text=/Back/').catch(() => {});
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await rider.waitForSelector('.ride-card', { timeout: 30000 });
+  expect(true, 'rider: trips history lists the ride');
+  await shot(rider, 'rider-11-trips');
+  await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+  await rider.waitForSelector('.save', { timeout: 15000 });
+  await rider.fill('input[formcontrolname=name]', 'Journey Rider Renamed');
+  await rider.click('.save');
+  await rider.waitForSelector('.saved', { timeout: 15000 });
+  expect(true, 'rider: profile edit saved');
+  await rider.waitForTimeout(500);
+  await shot(rider, 'rider-12-profile');
+
+  await rider.click('button[aria-label=theme]');
+  await rider.waitForTimeout(500);
+  await shot(rider, 'rider-13-theme-toggled');
+  await rider.click('button[aria-label=language]');
+  await rider.waitForTimeout(800);
+  const dir = await rider.evaluate(() => document.documentElement.dir || document.body.dir);
+  expect(dir === 'rtl', `rider: Arabic switches layout to RTL (dir=${dir})`);
+  await shot(rider, 'rider-14-arabic-rtl');
+  await noHScroll(rider, 'rider profile RTL');
+  await rider.click('button[aria-label=language]');
+
+  await rider.click('.logout');
+  await rider.waitForURL(/\/login/, { timeout: 15000 });
+  expect(true, 'rider: logout');
+  await login(rider, RIDER, 'rider');
+  expect(true, 'rider: login again');
+  await shot(rider, 'rider-15-relogin');
+
+  const VIEWPORTS = [[360, 640], [390, 844], [768, 1024], [1366, 768], [1440, 800], [1920, 1080]];
+  for (const [w, h] of VIEWPORTS) {
+    const tag = `${w}x${h}`;
+    await rider.setViewportSize({ width: w, height: h });
+
+    await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await rider.waitForSelector('.locate-btn', { timeout: 20000 });
+    await noHScroll(rider, `rider home ${tag}`);
+    await tapTargets(rider, '.locate-btn, .bottom-nav a', `rider home ${tag}`);
+    await rider.click('.locate-btn');
+    await rider.waitForSelector('.hint-card >> text=Dropoff', { timeout: 15000 });
+    await rider.waitForTimeout(1300);
+    const b = await rider.locator('.map-host').boundingBox();
+    await rider.mouse.click(b.x + b.width / 2 + Math.min(120, b.width / 4), b.y + b.height / 2 - 80);
+    await rider.waitForSelector('.sheet .tier', { timeout: 60000 });
+    await rider.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 5, null, { timeout: 60000 });
+    await rider.waitForTimeout(400);
+    await shot(rider, `matrix-${tag}-rider-sheet`);
+    await noOverlapWithNav(rider, '.sheet .cta', `rider sheet ${tag}`);
+    await noHScroll(rider, `rider sheet ${tag}`);
+    await tapTargets(rider, '.sheet .tier, .sheet .cta', `rider sheet ${tag}`, 40);
+    const top = await rider.evaluate(() => document.querySelector('.sheet').getBoundingClientRect().top);
+    expect(top >= 0, `rider sheet ${tag}: sheet top inside viewport (${Math.round(top)})`);
+
+    await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+    await rider.waitForSelector('.ride-card', { timeout: 20000 });
+    await shot(rider, `matrix-${tag}-trips`);
+    await noHScroll(rider, `trips ${tag}`);
+
+    await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+    await rider.waitForSelector('.logout', { timeout: 20000 });
+    await rider.evaluate(() => document.querySelector('.content').scrollTo(0, 99999));
+    await rider.waitForTimeout(300);
+    await shot(rider, `matrix-${tag}-profile`);
+    await noOverlapWithNav(rider, '.logout', `profile ${tag}`);
+    await noHScroll(rider, `profile ${tag}`);
+  }
+
+  for (const [w, h] of VIEWPORTS) {
+    const tag = `${w}x${h}`;
+    await driver.setViewportSize({ width: w, height: h });
+    await driver.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await driver.waitForSelector('.sheet, .pill', { timeout: 30000 });
+    await driver.waitForTimeout(500);
+    await shot(driver, `matrix-${tag}-driver-home`);
+    await noHScroll(driver, `driver home ${tag}`);
+    const hasSheet = await driver.$('.sheet');
+    if (hasSheet) await noOverlapWithNav(driver, '.sheet .cta', `driver sheet ${tag}`);
+  }
+} catch (e) {
+  problem('journey aborted: ' + e.message);
+  for (const p of browser.contexts().flatMap((c) => c.pages())) {
+    await p.screenshot({ path: `${SHOTS}/ABORT-${Math.random().toString(36).slice(2, 6)}.png` }).catch(() => {});
+  }
+}
+
+await browser.close();
+console.log(`\nJOURNEY SUMMARY: ${passed.length} checks passed, ${problems.length} problems`);
+problems.forEach((p) => console.log(' - ' + p));
+process.exit(problems.length ? 1 : 0);

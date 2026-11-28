@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subscription, interval, switchMap } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService } from '../../core/driver.service';
+import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
@@ -86,11 +87,24 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         @if (activeRide()?.fare; as fare) {
           <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency }}</p>
         }
+        @if (rated()) {
+          <p class="fare" data-testid="rated">{{ 'rate.thanks' | t }}</p>
+        } @else {
+          <div class="stars">
+            @for (n of [1,2,3,4,5]; track n) {
+              <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
+            }
+          </div>
+          <button class="offer-btn" type="button" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
+        }
         <button class="cta" type="button" (click)="backOnline()">Back online</button>
       </div>
     }
   `,
   styles: `
+    .stars { display: flex; justify-content: center; gap: 6px; margin: 8px 0; }
+    .star { background: none; border: none; font-size: 30px; color: var(--line); padding: 0 2px; line-height: 1; }
+    .star.on { color: #f5b301; }
     .err-banner {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 16px; right: 16px; z-index: 450;
       background: var(--bg-elev); border: 1px solid var(--danger); border-radius: var(--radius-md);
@@ -265,6 +279,16 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
 
   readonly offerSent = signal(false);
   readonly errorMsg = signal('');
+  readonly stars = signal(0);
+  readonly rated = signal(false);
+  private api = inject(ApiService);
+
+  submitRating(): void {
+    const ride = this.activeRide();
+    if (!ride || this.stars() === 0) return;
+    this.api.post('/api/ratings', { rideId: ride.id, rateeId: ride.riderId, rateeType: 'RIDER', rating: this.stars() })
+      .subscribe({ next: () => this.rated.set(true), error: (e) => this.fail(e) });
+  }
 
   private fail(e: { error?: { message?: string } }): void {
     this.errorMsg.set(e?.error?.message ?? 'Something went wrong. Please try again.');
@@ -324,6 +348,8 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
 
   backOnline(): void {
     this.activeRide.set(null);
+    this.stars.set(0);
+    this.rated.set(false);
     this.stage.set('online');
   }
 

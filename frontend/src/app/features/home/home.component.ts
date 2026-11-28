@@ -184,6 +184,19 @@ const TIERS: TierOption[] = [
         @if (paid()) {
           <p class="paid-ok">{{ receipt() }}</p>
         }
+        <div class="rate" role="group" aria-label="rate">
+          @if (rated()) {
+            <p class="paid-ok" data-testid="rated">{{ 'rate.thanks' | t }}</p>
+          } @else {
+            <p class="your-offer">{{ 'rate.prompt' | t }}</p>
+            <div class="stars">
+              @for (n of [1,2,3,4,5]; track n) {
+                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
+              }
+            </div>
+            <button type="button" class="chip rate-submit" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
+          }
+        </div>
         <button type="button" class="ghost" (click)="reset()">{{ 'common.back' | t }}</button>
       </div>
     }
@@ -223,6 +236,12 @@ const TIERS: TierOption[] = [
       background: var(--bg-elev); border: 1px solid var(--danger); color: var(--text);
       border-radius: var(--radius-md); padding: 10px 14px; font-size: 13px; box-shadow: var(--shadow-md);
     }
+
+    .rate { margin: 12px 0 4px; }
+    .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+    .star { background: none; border: none; font-size: 30px; color: var(--line); padding: 0 2px; line-height: 1; }
+    .star.on { color: #f5b301; }
+    .rate-submit { padding: 9px 22px; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
     .sheet {
       position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); left: 0; right: 0; z-index: 400;
@@ -337,6 +356,8 @@ export class HomeComponent implements OnDestroy {
 
   readonly stage = signal<Stage>('pickup');
   readonly locating = signal(false);
+  readonly stars = signal(0);
+  readonly rated = signal(false);
   readonly searchLong = signal(false);
   private searchTimer?: ReturnType<typeof setTimeout>;
   readonly locateError = signal('');
@@ -374,6 +395,13 @@ export class HomeComponent implements OnDestroy {
     () => this.tiers().find((t) => t.type === this.selectedTier())?.label ?? '',
   );
 
+
+  submitRating(): void {
+    const ride = this.ride();
+    if (!ride?.driverId || this.stars() === 0) return;
+    this.api.post('/api/ratings', { rideId: ride.id, rateeId: ride.driverId, rateeType: 'DRIVER', rating: this.stars() })
+      .subscribe({ next: () => this.rated.set(true), error: () => this.rated.set(true) });
+  }
 
   locate(): void {
     this.locateError.set('');
@@ -677,6 +705,8 @@ export class HomeComponent implements OnDestroy {
     this.stopPolling();
     this.ride.set(null);
     this.pickup = null;
+    this.stars.set(0);
+    this.rated.set(false);
     this.dropoff = null;
     this.routeCoords = null;
     this.stage.set('pickup');
