@@ -7,3 +7,8 @@ osrm:
 logging:
   level:
     com.ridehailing.mapservice: INFO
+
+spring:
+  threads:
+    virtual:
+      enabled: true

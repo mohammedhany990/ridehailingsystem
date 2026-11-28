@@ -2,6 +2,9 @@ server:
   port: 8084
 
 spring:
+  threads:
+    virtual:
+      enabled: true
   data:
     mongodb:
       host: ${SPRING_DATA_MONGODB_HOST:localhost}

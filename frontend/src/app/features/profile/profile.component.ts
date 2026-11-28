@@ -52,7 +52,7 @@ import { TPipe } from '../../shared/t.pipe';
           {{ saving() ? ('common.loading' | t) + '…' : ('profile.save' | t) }}
         </button>
         @if (saved()) {
-          <p class="saved">Saved</p>
+          <p class="saved">{{ 'profile.saved' | t }}</p>
         }
       </form>
 
