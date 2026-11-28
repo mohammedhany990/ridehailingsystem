@@ -55,3 +55,6 @@ resilience4j:
     instances:
       user:
         base-config: default
+
+app:
+  internal-token: ${INTERNAL_SERVICE_TOKEN:}

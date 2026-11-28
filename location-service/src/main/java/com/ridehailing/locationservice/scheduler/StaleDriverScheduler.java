@@ -22,6 +22,9 @@ public class StaleDriverScheduler {
     private final DriverLocationRepository locationRepository;
     private final UserServiceClient userServiceClient;
 
+    @org.springframework.beans.factory.annotation.Value("${app.internal.token:}")
+    private String internalToken;
+
     @Scheduled(fixedDelay = 60_000)
     @SchedulerLock(name = "staleDriverOffline", lockAtLeastFor = "PT10S", lockAtMostFor = "PT3M")
     @CircuitBreaker(name = "user", fallbackMethod = "fallback")
@@ -40,7 +43,7 @@ public class StaleDriverScheduler {
                 .map(location -> UUID.fromString(location.getDriverId()))
                 .toList();
 
-        userServiceClient.markDriversOffline(driverIds);
+        userServiceClient.markDriversOffline(internalToken, driverIds);
 
         log.info("Marked {} stale drivers offline.", driverIds.size());
     }

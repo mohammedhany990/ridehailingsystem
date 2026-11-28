@@ -1,0 +1,43 @@
+package com.ridehailing.userservice.controller;
+
+import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.userservice.service.DriverProfileService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RequiredArgsConstructor
+@RestController
+@RequestMapping("/api/internal/drivers")
+public class InternalDriverController {
+
+    private final DriverProfileService driverProfileService;
+
+    @PutMapping("/{userId}/start-ride")
+    public ResponseEntity<ApiResponse<String>> startRideForDriver(@PathVariable UUID userId) {
+        return ResponseEntity.ok(driverProfileService.startRide(userId));
+    }
+
+    @PutMapping("/{userId}/finish-ride")
+    public ResponseEntity<ApiResponse<String>> finishRideForDriver(@PathVariable UUID userId) {
+        return ResponseEntity.ok(driverProfileService.finishRide(userId));
+    }
+
+    @PostMapping("/mark-offline")
+    public ResponseEntity<ApiResponse<String>> markDriversOffline(@RequestBody List<UUID> driverIds) {
+        driverProfileService.markDriversOffline(driverIds);
+        return ResponseEntity.ok(ApiResponse.<String>builder()
+                .success(true)
+                .message("Drivers marked offline")
+                .data("OK")
+                .build());
+    }
+}

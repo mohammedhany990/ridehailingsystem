@@ -21,6 +21,9 @@ public class RideRemoteService {
     private final MapClient mapClient;
     private final UserServiceClient userServiceClient;
 
+    @org.springframework.beans.factory.annotation.Value("${app.internal.token:}")
+    private String internalToken;
+
     @Retry(name = "map")
     @CircuitBreaker(name = "map", fallbackMethod = "routeFallback")
     public RouteResponse getRoute(RouteRequest request) {
@@ -29,13 +32,13 @@ public class RideRemoteService {
 
     @Retry(name = "user")
     @CircuitBreaker(name = "user", fallbackMethod = "finishRideFallback")
-    public void finishDriverRide(String bearerToken, UUID driverId) {
-        userServiceClient.finishRide(bearerToken, driverId);
+    public void finishDriverRide(UUID driverId) {
+        userServiceClient.finishRide(internalToken, driverId);
     }
     @Retry(name = "user")
     @CircuitBreaker(name = "user", fallbackMethod = "startRideFallback")
-    public void startDriverRide(String bearerToken, UUID driverId) {
-        userServiceClient.startRide(bearerToken, driverId);
+    public void startDriverRide(UUID driverId) {
+        userServiceClient.startRide(internalToken, driverId);
     }
 
 
@@ -47,7 +50,7 @@ public class RideRemoteService {
         );
     }
 
-    public void finishRideFallback(String bearerToken,
+    public void finishRideFallback(
                                    UUID driverId,
                                    Exception ex) {
 
@@ -59,7 +62,6 @@ public class RideRemoteService {
     }
 
     public void startRideFallback(
-            String bearerToken,
             UUID driverId,
             Exception ex
     ) {

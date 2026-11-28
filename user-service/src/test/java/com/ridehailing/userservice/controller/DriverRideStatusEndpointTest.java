@@ -22,7 +22,7 @@ class DriverRideStatusEndpointTest {
     private DriverProfileService driverProfileService;
 
     @InjectMocks
-    private DriverProfileController controller;
+    private InternalDriverController controller;
 
     @Test
     void startRideForDriverDelegatesToService() {

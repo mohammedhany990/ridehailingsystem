@@ -101,10 +101,7 @@ public class RideService {
 
         Ride saved = rideRepository.save(ride);
 
-        rideRemoteService.startDriverRide(
-                bearerToken,
-                ride.getDriverId()
-        );
+        rideRemoteService.startDriverRide(ride.getDriverId());
 
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_STARTED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));
@@ -150,7 +147,6 @@ public class RideService {
         Ride saved = rideRepository.save(ride);
 
         rideRemoteService.finishDriverRide(
-                bearerToken,
                 ride.getDriverId()
         );
         rideEventPublisher.publish(RideEvent.of(

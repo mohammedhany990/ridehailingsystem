@@ -91,6 +91,7 @@ resilience4j:
 app:
   kafka:
     ride-events-topic: ride-events
+  internal-token: ${INTERNAL_SERVICE_TOKEN:}
 
 ride:
   cancellation-fee: 10.00

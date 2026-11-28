@@ -85,12 +85,6 @@ public class DriverProfileController {
         );
     }
 
-    @PostMapping("/mark-offline")
-    public void markDriversOffline(@RequestBody List<UUID> driverIds) {
-        driverProfileService.markDriversOffline(driverIds);
-    }
-
-
     @PutMapping("/me/online")
     public ResponseEntity<ApiResponse<String>> goOnline(@AuthenticationPrincipal Jwt jwt) {
 
@@ -120,18 +114,6 @@ public class DriverProfileController {
                 .ok(driverProfileService.startRide(userId));
     }
 
-
-    @PutMapping("/{userId}/start-ride")
-    public ResponseEntity<ApiResponse<String>> startRideForDriver(@PathVariable UUID userId) {
-        return ResponseEntity
-                .ok(driverProfileService.startRide(userId));
-    }
-
-    @PutMapping("/{userId}/finish-ride")
-    public ResponseEntity<ApiResponse<String>> finishRideForDriver(@PathVariable UUID userId) {
-        return ResponseEntity
-                .ok(driverProfileService.finishRide(userId));
-    }
 
     @PutMapping("/me/finish-ride")
     public ResponseEntity<ApiResponse<String>> finishRide(@AuthenticationPrincipal Jwt jwt) {

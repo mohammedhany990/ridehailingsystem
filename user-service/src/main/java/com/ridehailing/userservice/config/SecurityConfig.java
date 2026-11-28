@@ -23,6 +23,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth ->
                         auth.requestMatchers(
                                         "/api/public/**",
+                                        "/api/internal/**",
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**",
                                         "/actuator/**"

@@ -9,15 +9,15 @@ import java.util.UUID;
 @FeignClient(name = "user-service", url = "${feign.client.config.user-service.url}")
 public interface UserServiceClient {
 
-    @PutMapping("/api/drivers/{userId}/start-ride")
+    @PutMapping("/api/internal/drivers/{userId}/start-ride")
     UserApiResponse<String> startRide(
-            @RequestHeader("Authorization") String bearerToken,
+            @RequestHeader("X-Internal-Token") String internalToken,
             @PathVariable("userId") UUID userId
     );
 
-    @PutMapping("/api/drivers/{userId}/finish-ride")
+    @PutMapping("/api/internal/drivers/{userId}/finish-ride")
     UserApiResponse<String> finishRide(
-            @RequestHeader("Authorization") String bearerToken,
+            @RequestHeader("X-Internal-Token") String internalToken,
             @PathVariable("userId") UUID userId
     );
 }

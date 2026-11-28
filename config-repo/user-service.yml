@@ -22,3 +22,6 @@ jwt:
 logging:
   level:
     com.ridehailing.userservice: INFO
+
+app:
+  internal-token: ${INTERNAL_SERVICE_TOKEN:}
