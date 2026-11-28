@@ -29,7 +29,7 @@ export class RideService {
   }
 
   route(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number): Observable<{ route: RouteInfo }> {
-    return this.api.post('/api/maps/route', { pickupLat, pickupLng, dropoffLat, dropoffLng });
+    return this.api.postUnwrapped('/api/maps/route', { pickupLat, pickupLng, dropoffLat, dropoffLng });
   }
 
   request(body: RideRequestBody): Observable<Ride> {

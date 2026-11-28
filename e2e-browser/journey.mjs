@@ -21,6 +21,9 @@ const expect = (cond, m) => { if (cond) note(m); else problem(m); return cond; }
 function watch(page, label) {
   page.on('response', (r) => {
     const u = r.url();
+    if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
+      r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
+    }
     if (u.includes('/api/') && r.status() >= 500) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
   page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));

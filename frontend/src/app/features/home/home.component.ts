@@ -443,11 +443,14 @@ export class HomeComponent implements OnDestroy {
     const { pickup, dropoff } = this;
     this.rideService.route(pickup.lat, pickup.lng, dropoff.lat, dropoff.lng).subscribe({
       next: (res) => {
-        this.routeKm.set(res.route.distanceKm);
-        this.routeMin.set(res.route.durationMinutes);
-        this.routeCoords = res.route.geometry;
-        this.map.drawRoute(res.route.geometry);
-        this.map.fitAll();
+        const route = res?.route;
+        if (route) {
+          this.routeKm.set(route.distanceKm);
+          this.routeMin.set(route.durationMinutes);
+          this.routeCoords = route.geometry;
+          this.map.drawRoute(route.geometry);
+          this.map.fitAll();
+        }
         this.fetchEstimates();
       },
       error: () => this.fetchEstimates(),

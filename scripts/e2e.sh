@@ -173,6 +173,16 @@ MOTO_MIN=$(echo "$TIER_MINS" | sed -n 1p)
 PREMIUM_MIN=$(echo "$TIER_MINS" | sed -n 5p)
 awk "BEGIN{exit !($PREMIUM_MIN > $MOTO_MIN)}" || fail "PREMIUM min ($PREMIUM_MIN) should exceed MOTO min ($MOTO_MIN)"
 
+say "map route via frontend origin (as the browser calls it)"
+ROUTE_KM=$(req -X POST "$FRONTEND/api/maps/route" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497}' | jq -r '(.data.route // .route).distanceKm')
+[ -n "$ROUTE_KM" ] && [ "$ROUTE_KM" != "null" ] || fail "map route via frontend origin"
+
+say "fare estimate with route distance via frontend origin"
+req -X POST "$FRONTEND/api/pricing/estimate" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"pickupLat\":30.0444,\"pickupLng\":31.2357,\"dropoffLat\":30.0626,\"dropoffLng\":31.2497,\"vehicleType\":\"STANDARD\",\"distanceKm\":$ROUTE_KM,\"durationMin\":11}" \
+  | jq -e '.data.estimatedMinFare' > /dev/null || fail "estimate with route distance"
+
 say "rider requests ride (COMFORT tier)"
 RIDE_ID=$(req -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"COMFORT"}' \
