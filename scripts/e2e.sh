@@ -7,6 +7,7 @@ fi
 
 GW="${GW:-http://localhost:8888}"
 MAILHOG="${MAILHOG:-http://localhost:8025}"
+FRONTEND="${FRONTEND:-http://localhost:8080}"
 TS=$(date +%s)
 RIDER_EMAIL="rider_${TS}@e2e.test"
 DRIVER_EMAIL="driver_${TS}@e2e.test"
@@ -25,11 +26,11 @@ req() {
 }
 
 register_and_verify() {
-  local name="$1" email="$2" role="$3"
-  say "register $role $email"
+  local name="$1" email="$2" role="$3" base="${4:-$GW}"
+  say "register $role $email (via $base)"
   local attempt
   for attempt in $(seq 1 12); do
-    if curl -fsS -X POST "$GW/api/auth/register" -H 'Content-Type: application/json' \
+    if curl -fsS -X POST "$base/api/auth/register" -H 'Content-Type: application/json' \
       -d "{\"name\":\"$name\",\"email\":\"$email\",\"phone\":\"01000000000\",\"password\":\"$PASS\",\"role\":\"$role\"}" > /dev/null; then
       break
     fi
@@ -56,7 +57,7 @@ register_and_verify() {
     sleep 2
   done
   [ -n "$otp" ] || fail "no OTP mail for $email"
-  if ! curl -fsS -X POST "$GW/api/auth/verify-email" -H 'Content-Type: application/json' \
+  if ! curl -fsS -X POST "$base/api/auth/verify-email" -H 'Content-Type: application/json' \
     -d "{\"email\":\"$email\",\"otp\":\"$otp\"}" > /dev/null; then
     echo "DEBUG cte=$cte otp=$otp"
     echo "DEBUG body head: $(echo "$body" | head -c 300)"
@@ -69,7 +70,7 @@ login() {
     -d "{\"email\":\"$1\",\"password\":\"$PASS\"}" | jq -r '.data.accessToken' || fail "login $1"
 }
 
-register_and_verify "E2E Rider" "$RIDER_EMAIL" RIDER
+register_and_verify "E2E Rider" "$RIDER_EMAIL" RIDER "$FRONTEND"
 register_and_verify "E2E Driver" "$DRIVER_EMAIL" DRIVER
 
 RIDER_TOKEN=$(login "$RIDER_EMAIL"); [ -n "$RIDER_TOKEN" ] || fail "rider login"
