@@ -214,6 +214,10 @@ Every push to `main` runs the GitHub Actions pipeline (`.github/workflows/ci.yml
 2. **Compose smoke test:** the full `docker compose` stack must come up healthy, which includes the Angular production build (`ng build --configuration production` inside the frontend image).
 3. **End-to-end suite** (`scripts/e2e.sh`, 16 steps) against the real running stack: register -> OTP verify (via MailHog) -> login -> profile + avatar -> driver online + location -> promo + tiered estimates -> ride request/accept/start/complete with breadcrumbs -> Kafka payment -> charge + receipt -> payment confirmation email (via MailHog) -> notifications -> driver earnings.
 
+## 🛡️ Hardening and load test
+
+Race-safe ride accept, participant-verified ratings, idempotent Stripe webhooks, bounded ride history without N+1 queries, per-request ids in logs. A k6 run in CI (40 req/s sustained for 45 s on a shared runner) measured p95 33 ms with 0 failures. What is verified and what is not covered (no Flyway, polling instead of websocket for driver requests, no destination search) is in `docs/ENGINEERING.md` and `docs/Ryde-Engineering-Report.pdf`.
+
 ## 📚 Documentation
 
 - Milestone docs: `docs/milestones/M0` ... `M15` (what each milestone shipped, in plain language).

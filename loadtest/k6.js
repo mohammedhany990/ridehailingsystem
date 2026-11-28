@@ -49,9 +49,9 @@ export const options = {
     'http_req_failed{scenario:estimates}': ['rate<0.01'],
     'http_req_failed{scenario:locations}': ['rate<0.01'],
     'http_req_failed{scenario:history}': ['rate<0.01'],
-    'http_req_duration{scenario:estimates}': ['p(95)<800'],
-    'http_req_duration{scenario:locations}': ['p(95)<800'],
-    'http_req_duration{scenario:history}': ['p(95)<800'],
+    'http_req_duration{scenario:estimates}': ['p(95)<300'],
+    'http_req_duration{scenario:locations}': ['p(95)<300'],
+    'http_req_duration{scenario:history}': ['p(95)<300'],
     rate_limited_429: ['count>0'],
   },
 };
