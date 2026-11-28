@@ -18,9 +18,11 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
 
     List<Ride> findByStatusAndRequestedAtBefore(RideStatus status, Instant cutoff);
 
-    List<Ride> findByRiderIdOrderByRequestedAtDesc(UUID riderId);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"fare", "cancellation"})
+    List<Ride> findByRiderId(UUID riderId, org.springframework.data.domain.Pageable pageable);
 
-    List<Ride> findByDriverIdOrderByRequestedAtDesc(UUID driverId);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"fare", "cancellation"})
+    List<Ride> findByDriverId(UUID driverId, org.springframework.data.domain.Pageable pageable);
 
     List<Ride> findByStatus(RideStatus status);
     long countByStatus(RideStatus status);

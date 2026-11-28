@@ -133,7 +133,7 @@ class RideClaimConcurrencyTest {
         assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         assertThat(created).isEqualTo(1);
 
-        Ride active = rideRepository.findByRiderIdOrderByRequestedAtDesc(rider).get(0);
+        Ride active = rideRepository.findByRiderId(rider, org.springframework.data.domain.PageRequest.of(0, 10, org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "requestedAt"))).get(0);
         active.cancel("RIDER", "test");
         rideRepository.saveAndFlush(active);
         Ride next = rideRepository.saveAndFlush(Ride.builder()

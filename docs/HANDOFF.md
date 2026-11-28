@@ -49,3 +49,7 @@ Next waves: rating participation check (see above), pagination and N+1 review, i
 ## Status 00:20 EET Nov 29
 
 CI run 46193324423 green on 6be381f: rating participation check (ride-service lookup with caller bearer, COMPLETED only, ratee must be the other participant). Added Stripe webhook event-id store (processed_webhook_events, recorded after successful sync, replays ignored; unit tested locally). Still open: pagination and N+1 review, indexes, Flyway, MDC correlation ids, multi-driver dispatch, websocket driver requests, destination search, k6 threshold rebaseline, README and PDF refresh.
+
+## Status 01:00 EET Nov 29
+
+CI run 46195993156 green on 7c1404f (webhook event-id store; one Maven Central 429 flake rerun). Ride history endpoints (rider and driver) now return at most the latest 100 rides with fare and cancellation fetched in the same query (no N+1), plus composite indexes (riderId, requestedAt) and (driverId, requestedAt). Ride-service tests pass locally on JDK 17. Open: MDC correlation ids, Flyway, multi-driver dispatch, websocket driver requests, destination search, k6 threshold rebaseline, README and PDF refresh.

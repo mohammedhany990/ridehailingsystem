@@ -216,9 +216,13 @@ public class RideService {
         return ApiResponse.success("Ride found", rideMapper.toResponse(ride));
     }
 
+    private static final org.springframework.data.domain.Pageable HISTORY_PAGE =
+            org.springframework.data.domain.PageRequest.of(0, 100,
+                    org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "requestedAt"));
+
     public ApiResponse<List<RideResponse>> getRiderHistory(UUID riderId) {
 
-        List<RideResponse> rides = rideRepository.findByRiderIdOrderByRequestedAtDesc(riderId)
+        List<RideResponse> rides = rideRepository.findByRiderId(riderId, HISTORY_PAGE)
                 .stream()
                 .map(rideMapper::toResponse)
                 .toList();
@@ -228,7 +232,7 @@ public class RideService {
 
     public ApiResponse<List<RideResponse>> getDriverHistory(UUID driverId) {
 
-        List<RideResponse> rides = rideRepository.findByDriverIdOrderByRequestedAtDesc(driverId)
+        List<RideResponse> rides = rideRepository.findByDriverId(driverId, HISTORY_PAGE)
                 .stream()
                 .map(rideMapper::toResponse)
                 .toList();

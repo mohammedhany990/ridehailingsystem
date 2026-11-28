@@ -13,7 +13,9 @@ import java.util.UUID;
         indexes = {
                 @Index(name = "idx_ride_rider_id", columnList = "riderId"),
                 @Index(name = "idx_ride_driver_id", columnList = "driverId"),
-                @Index(name = "idx_ride_status", columnList = "status")
+                @Index(name = "idx_ride_status", columnList = "status"),
+                @Index(name = "idx_ride_rider_requested", columnList = "riderId, requestedAt"),
+                @Index(name = "idx_ride_driver_requested", columnList = "driverId, requestedAt")
         }
 )
 @Getter
