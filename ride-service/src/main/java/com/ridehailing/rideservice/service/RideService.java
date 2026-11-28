@@ -81,9 +81,13 @@ public class RideService {
             throw new DriverNotAvailableException("Driver is busy");
         }
 
-        ride.accept(request.getDriverId());
+        int claimed = rideRepository.claimForDriver(rideId, request.getDriverId(), Instant.now());
 
-        Ride saved = rideRepository.save(ride);
+        if (claimed == 0) {
+            throw new InvalidRideStateException("Ride is no longer open for acceptance");
+        }
+
+        Ride saved = findRide(rideId);
 
 
         rideEventPublisher.publish(RideEvent.of(

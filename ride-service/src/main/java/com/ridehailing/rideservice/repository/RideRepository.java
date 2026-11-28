@@ -3,8 +3,10 @@ package com.ridehailing.rideservice.repository;
 import com.ridehailing.rideservice.entity.Ride;
 import com.ridehailing.rideservice.entity.RideStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -28,4 +30,11 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
     Optional<Ride> findByIdWithDetails(@Param("id") UUID id);
 
     boolean existsByDriverIdAndStatusIn(UUID driverId, List<RideStatus> statuses);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Ride r SET r.status = com.ridehailing.rideservice.entity.RideStatus.ACCEPTED, "
+            + "r.driverId = :driverId, r.acceptedAt = :now, r.version = r.version + 1 "
+            + "WHERE r.id = :rideId AND r.status = com.ridehailing.rideservice.entity.RideStatus.REQUESTED")
+    int claimForDriver(@Param("rideId") UUID rideId, @Param("driverId") UUID driverId, @Param("now") Instant now);
 }

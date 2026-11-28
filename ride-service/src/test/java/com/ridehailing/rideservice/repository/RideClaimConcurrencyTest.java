@@ -1,0 +1,100 @@
+package com.ridehailing.rideservice.repository;
+
+import com.ridehailing.rideservice.entity.Ride;
+import com.ridehailing.rideservice.entity.RideStatus;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
+@TestPropertySource(properties = {
+        "feign.client.config.location-service.url=http://localhost:1",
+        "feign.client.config.map-service.url=http://localhost:1",
+        "feign.client.config.pricing-service.url=http://localhost:1",
+        "feign.client.config.user-service.url=http://localhost:1",
+        "eureka.client.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.datasource.url=jdbc:h2:mem:claim;DB_CLOSE_DELAY=-1;MODE=PostgreSQL"
+})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class RideClaimConcurrencyTest {
+
+    @Autowired
+    RideRepository rideRepository;
+
+    @Autowired
+    PlatformTransactionManager txManager;
+
+    private Ride newRide() {
+        return rideRepository.save(Ride.builder()
+                .riderId(UUID.randomUUID())
+                .pickupLat(30.0).pickupLng(31.0)
+                .dropoffLat(30.1).dropoffLng(31.1)
+                .status(RideStatus.REQUESTED)
+                .vehicleType("STANDARD")
+                .build());
+    }
+
+    @Test
+    void exactlyOneOfManyConcurrentDriversClaimsTheRide() throws Exception {
+        Ride ride = newRide();
+        int drivers = 32;
+        ExecutorService pool = Executors.newFixedThreadPool(drivers);
+        CountDownLatch ready = new CountDownLatch(drivers);
+        CountDownLatch go = new CountDownLatch(1);
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        List<UUID> ids = new ArrayList<>();
+        List<Future<Integer>> results = new ArrayList<>();
+        for (int i = 0; i < drivers; i++) {
+            UUID driverId = UUID.randomUUID();
+            ids.add(driverId);
+            results.add(pool.submit(() -> {
+                ready.countDown();
+                go.await();
+                return tx.execute(s -> rideRepository.claimForDriver(ride.getId(), driverId, Instant.now()));
+            }));
+        }
+        ready.await();
+        go.countDown();
+        int winners = 0;
+        for (Future<Integer> f : results) {
+            winners += f.get(30, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+        assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(winners).isEqualTo(1);
+        Ride stored = rideRepository.findById(ride.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(RideStatus.ACCEPTED);
+        assertThat(ids).contains(stored.getDriverId());
+        assertThat(stored.getVersion()).isEqualTo(1L);
+    }
+
+    @Test
+    void claimDoesNothingOnAnAlreadyAcceptedRide() {
+        Ride ride = newRide();
+        UUID first = UUID.randomUUID();
+        assertThat(rideRepository.claimForDriver(ride.getId(), first, Instant.now())).isEqualTo(1);
+        assertThat(rideRepository.claimForDriver(ride.getId(), UUID.randomUUID(), Instant.now())).isZero();
+        assertThat(rideRepository.findById(ride.getId()).orElseThrow().getDriverId()).isEqualTo(first);
+    }
+}
