@@ -179,6 +179,10 @@ A mobile-first **Angular 20** app (standalone components + signals) lives in `./
 - **Driver earnings** daily chart and **admin dashboards** (users by role, rides by status, revenue) gated by `ROLE_ADMIN`.
 - **Security:** OTP email verification, Google sign-in with server-side ID token verification (audience + issuer checked against your client ID), JWT access/refresh tokens with RS256 asymmetric signing (auth service signs with the private key; every other service verifies with the public key only, HS256 kept as a dev fallback), gateway-edge token validation, service-to-service internal API secured with a shared token (constant-time comparison), security headers, per-route Redis rate limiting.
 
+## 🌐 Live Deployment
+
+The stack ships with a production path: `docker-compose.prod.yml` unpublishes every internal port, disables pgAdmin, and puts Caddy in front with automatic HTTPS (frontend and API on one domain, `/api/*` and `/ws/*` proxied to the gateway). `docs/deployment.md` walks through a free Oracle Cloud VM + DuckDNS domain, and `.github/workflows/deploy.yml` redeploys over SSH on demand once three repo secrets are set.
+
 ## ✅ CI / CD & Testing
 
 Every push to `main` runs the GitHub Actions pipeline (`.github/workflows/ci.yml`):

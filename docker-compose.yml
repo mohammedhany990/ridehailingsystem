@@ -257,6 +257,9 @@ services:
       args:
         GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
 
+    networks:
+      - ride-net
+
     ports:
       - "8080:80"
 

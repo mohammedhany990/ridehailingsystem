@@ -1,0 +1,66 @@
+services:
+  ride-hailing-postgres:
+    ports: []
+  mongodb:
+    ports: []
+  redis:
+    ports: []
+  kafka:
+    ports: []
+  pgadmin:
+    profiles: ["disabled"]
+  config-server:
+    ports: []
+  eureka-server:
+    ports: []
+  auth-service:
+    ports: []
+  user-service:
+    ports: []
+  ride-service:
+    ports: []
+  pricing-service:
+    ports: []
+  rating-service:
+    ports: []
+  location-service:
+    ports: []
+  payment-service:
+    ports: []
+  notification-service:
+    ports: []
+  map-service:
+    ports: []
+  api-gateway:
+    ports: []
+  frontend:
+    ports: []
+    build:
+      context: ./frontend
+      args:
+        GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        GATEWAY_URL: ""
+        STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ride-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      api-gateway:
+        condition: service_started
+      frontend:
+        condition: service_started
+    networks:
+      - ride-net
+
+volumes:
+  caddy-data:

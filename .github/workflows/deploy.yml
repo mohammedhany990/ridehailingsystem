@@ -1,0 +1,29 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy over SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" <<'REMOTE'
+            set -e
+            cd ~/ridehailingsystem
+            git pull --ff-only origin main
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+            docker image prune -f
+          REMOTE
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          VM_USER: ${{ secrets.DEPLOY_VM_USER }}
+          VM_HOST: ${{ secrets.DEPLOY_VM_HOST }}

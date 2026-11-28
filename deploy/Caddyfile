@@ -1,0 +1,15 @@
+{$DOMAIN} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy api-gateway:8888
+	}
+
+	handle /ws/* {
+		reverse_proxy api-gateway:8888
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}
