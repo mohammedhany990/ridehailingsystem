@@ -142,4 +142,38 @@ class RideClaimConcurrencyTest {
                 .status(RideStatus.REQUESTED).vehicleType("STANDARD").build());
         assertThat(next.getId()).isNotNull();
     }
+
+    @Test
+    void oneDriverCannotHoldTwoRidesEvenWhenClaimingThemAtTheSameTime() throws Exception {
+        UUID driver = UUID.randomUUID();
+        List<Ride> rides = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            rides.add(newRide());
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(rides.size());
+        CountDownLatch ready = new CountDownLatch(rides.size());
+        CountDownLatch go = new CountDownLatch(1);
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        List<Future<Integer>> results = new ArrayList<>();
+        for (Ride ride : rides) {
+            results.add(pool.submit(() -> {
+                ready.countDown();
+                go.await();
+                try {
+                    return tx.execute(s -> rideRepository.claimForDriver(ride.getId(), driver, Instant.now()));
+                } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                    return 0;
+                }
+            }));
+        }
+        ready.await();
+        go.countDown();
+        int won = 0;
+        for (Future<Integer> f : results) {
+            won += f.get(30, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+        assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(won).isEqualTo(1);
+    }
 }

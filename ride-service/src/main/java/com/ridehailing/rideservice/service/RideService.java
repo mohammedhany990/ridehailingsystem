@@ -91,7 +91,12 @@ public class RideService {
             throw new DriverNotAvailableException("Driver is busy");
         }
 
-        int claimed = rideRepository.claimForDriver(rideId, request.getDriverId(), Instant.now());
+        int claimed;
+        try {
+            claimed = rideRepository.claimForDriver(rideId, request.getDriverId(), Instant.now());
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new DriverNotAvailableException("Driver is busy");
+        }
 
         if (claimed == 0) {
             throw new InvalidRideStateException("Ride is no longer open for acceptance");

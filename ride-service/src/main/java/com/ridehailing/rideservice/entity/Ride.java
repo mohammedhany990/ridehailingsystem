@@ -35,6 +35,9 @@ public class Ride {
     @Column(unique = true)
     private UUID activeRiderKey;
 
+    @Column(unique = true)
+    private UUID activeDriverKey;
+
     @Version
     @Column(nullable = false, columnDefinition = "bigint default 0")
     @Builder.Default
@@ -83,6 +86,7 @@ public class Ride {
     public void accept(UUID driverId) {
         assertStatus(RideStatus.REQUESTED);
         this.driverId = driverId;
+        this.activeDriverKey = driverId;
         this.status = RideStatus.ACCEPTED;
         this.acceptedAt = Instant.now();
     }
@@ -97,6 +101,7 @@ public class Ride {
         assertStatus(RideStatus.IN_PROGRESS);
         this.status = RideStatus.COMPLETED;
         this.activeRiderKey = null;
+        this.activeDriverKey = null;
         this.completedAt = Instant.now();
     }
 
@@ -106,6 +111,7 @@ public class Ride {
         }
         this.status = RideStatus.CANCELLED;
         this.activeRiderKey = null;
+        this.activeDriverKey = null;
         this.cancellation = RideCancellation.builder()
                 .ride(this)
                 .cancelledBy(cancelledBy)

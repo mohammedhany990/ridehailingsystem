@@ -34,7 +34,7 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Ride r SET r.status = com.ridehailing.rideservice.entity.RideStatus.ACCEPTED, "
-            + "r.driverId = :driverId, r.acceptedAt = :now, r.version = r.version + 1 "
+            + "r.driverId = :driverId, r.activeDriverKey = :driverId, r.acceptedAt = :now, r.version = r.version + 1 "
             + "WHERE r.id = :rideId AND r.status = com.ridehailing.rideservice.entity.RideStatus.REQUESTED")
     int claimForDriver(@Param("rideId") UUID rideId, @Param("driverId") UUID driverId, @Param("now") Instant now);
 }
