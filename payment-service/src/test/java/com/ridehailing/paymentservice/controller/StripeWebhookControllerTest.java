@@ -42,12 +42,14 @@ class StripeWebhookControllerTest {
             """;
 
     private PaymentService paymentService;
+    private com.ridehailing.paymentservice.repository.ProcessedWebhookEventRepository processedEvents;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         paymentService = mock(PaymentService.class);
-        StripeWebhookController controller = new StripeWebhookController(paymentService);
+        processedEvents = mock(com.ridehailing.paymentservice.repository.ProcessedWebhookEventRepository.class);
+        StripeWebhookController controller = new StripeWebhookController(paymentService, processedEvents);
         ReflectionTestUtils.setField(controller, "webhookSecret", SECRET);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -71,6 +73,33 @@ class StripeWebhookControllerTest {
                 .andExpect(status().isOk());
 
         verify(paymentService).syncStatus("pi_test_123", "succeeded");
+    }
+
+    @Test
+    void replayedEventIdIsNotProcessedTwice() throws Exception {
+        long t = Instant.now().getEpochSecond();
+        org.mockito.Mockito.when(processedEvents.existsById("evt_test_1")).thenReturn(true);
+
+        mvc.perform(post("/api/payments/webhook")
+                        .contentType("application/json")
+                        .content(PAYLOAD)
+                        .header("Stripe-Signature", signatureFor(PAYLOAD, t)))
+                .andExpect(status().isOk());
+
+        verify(paymentService, never()).syncStatus(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void processedEventIdIsRecorded() throws Exception {
+        long t = Instant.now().getEpochSecond();
+
+        mvc.perform(post("/api/payments/webhook")
+                        .contentType("application/json")
+                        .content(PAYLOAD)
+                        .header("Stripe-Signature", signatureFor(PAYLOAD, t)))
+                .andExpect(status().isOk());
+
+        verify(processedEvents).save(org.mockito.ArgumentMatchers.any(com.ridehailing.paymentservice.entity.ProcessedWebhookEvent.class));
     }
 
     @Test

@@ -45,3 +45,7 @@ Local tests (local JDK is 17, repo is 21): export JAVA_HOME=/tmp/jdk-17.0.21.1+2
 Standing instructions from the user (Mohammed Hany): honest CV wording and honest coverage, never claim zero defects; no comments in code; documents as English PDF; Stripe test mode only, never --live; UI/UX is the top priority and must work on phone and any desktop screen; config YAML must have no duplicate keys; tell the user nothing until the WHOLE project is finished, then send one final message with the single command: git pull, then docker compose up -d --build (full rebuild, Java 21 images). No interim commands or updates to him. Parent agent messages are relayed to him in Egyptian Arabic.
 
 Next waves: rating participation check (see above), pagination and N+1 review, indexes, Flyway, per-service correlation-id MDC, Stripe webhook event-id store, multi-driver dispatch, websocket for driver requests, destination place search, re-baseline k6 thresholds, final README and PDF doc update, then the final report.
+
+## Status 00:20 EET Nov 29
+
+CI run 46193324423 green on 6be381f: rating participation check (ride-service lookup with caller bearer, COMPLETED only, ratee must be the other participant). Added Stripe webhook event-id store (processed_webhook_events, recorded after successful sync, replays ignored; unit tested locally). Still open: pagination and N+1 review, indexes, Flyway, MDC correlation ids, multi-driver dispatch, websocket driver requests, destination search, k6 threshold rebaseline, README and PDF refresh.
