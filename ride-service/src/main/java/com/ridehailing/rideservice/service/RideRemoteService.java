@@ -21,7 +21,7 @@ public class RideRemoteService {
     private final MapClient mapClient;
     private final UserServiceClient userServiceClient;
 
-    @org.springframework.beans.factory.annotation.Value("${app.internal.token:}")
+    @org.springframework.beans.factory.annotation.Value("${app.internal-token:}")
     private String internalToken;
 
     @Retry(name = "map")

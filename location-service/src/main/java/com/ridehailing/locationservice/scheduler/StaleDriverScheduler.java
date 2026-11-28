@@ -22,7 +22,7 @@ public class StaleDriverScheduler {
     private final DriverLocationRepository locationRepository;
     private final UserServiceClient userServiceClient;
 
-    @org.springframework.beans.factory.annotation.Value("${app.internal.token:}")
+    @org.springframework.beans.factory.annotation.Value("${app.internal-token:}")
     private String internalToken;
 
     @Scheduled(fixedDelay = 60_000)
