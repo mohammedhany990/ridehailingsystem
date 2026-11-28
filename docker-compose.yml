@@ -162,6 +162,8 @@ services:
     depends_on:
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
 
   config-server:
     <<: *spring-service
@@ -267,6 +269,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -321,6 +325,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
 
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health || exit 1"]
@@ -357,6 +363,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       location-service:
         condition: service_healthy
       user-service:
@@ -398,6 +406,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
@@ -429,6 +439,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
 
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8088/actuator/health || exit 1"]
@@ -497,6 +509,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       kafka:
         condition: service_healthy
     healthcheck:
@@ -532,6 +546,8 @@ services:
         condition: service_healthy
       ride-hailing-postgres:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       db-init:
         condition: service_completed_successfully
       kafka:
