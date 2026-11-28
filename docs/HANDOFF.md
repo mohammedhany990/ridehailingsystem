@@ -28,4 +28,4 @@ Done and CI-verified: atomic ride claim, one active ride per rider and per drive
 
 k6 first real numbers (CI runner, 45s, 40 req/s sustained across estimates, locations and history): 3002 requests, p95 33 ms, max 85 ms, 0 failures on the sustained scenarios; a 120/s burst on one token got 968 HTTP 429 responses, as designed.
 
-Not done: driver-busy check inside fare negotiation acceptOffer is still non-atomic, no Stripe webhook event-id store, single-driver dispatch, 4s polling instead of websocket for driver requests, no Flyway migrations, no pagination or N+1 review, IDOR review of user, rating, notification services still pending, no per-service correlation-id MDC, destination place search not built.
+Not done: no Stripe webhook event-id store, single-driver dispatch, 4s polling instead of websocket for driver requests, no Flyway migrations, no pagination or N+1 review, IDOR review of user, rating, notification services still pending, no per-service correlation-id MDC, destination place search not built.

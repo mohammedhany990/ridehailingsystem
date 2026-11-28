@@ -80,8 +80,13 @@ public class FareNegotiationService {
                 .filter(o -> !o.getId().equals(offerId))
                 .forEach(FareOffer::supersede);
 
-        fareOfferRepository.save(offer);
-        rideRepository.save(ride);
+        try {
+            fareOfferRepository.save(offer);
+            rideRepository.saveAndFlush(ride);
+        } catch (org.springframework.dao.DataIntegrityViolationException
+                 | org.springframework.orm.ObjectOptimisticLockingFailureException e) {
+            throw new com.ridehailing.rideservice.exception.InvalidRideStateException("Ride was already taken or the driver is busy");
+        }
 
         rideEventPublisher.publish(RideEvent.of(
                 "FARE_OFFER_ACCEPTED", ride.getId(), ride.getRiderId(), offer.getDriverId(),
