@@ -64,6 +64,7 @@ jobs:
           MONGO_PASSWORD=ci_mongo
           SPRING_DATA_REDIS_PASSWORD=ci_redis
           JWT_SECRET=$JWT_SECRET
+          INTERNAL_SERVICE_TOKEN=ci_internal_token
           SPRING_MAIL_HOST=localhost
           SPRING_MAIL_PORT=1025
           SPRING_MAIL_USERNAME=ci
@@ -125,6 +126,7 @@ jobs:
           MONGO_PASSWORD=ci_mongo
           SPRING_DATA_REDIS_PASSWORD=ci_redis
           JWT_SECRET=$JWT_SECRET
+          INTERNAL_SERVICE_TOKEN=ci_internal_token
           SPRING_MAIL_HOST=mailhog
           SPRING_MAIL_PORT=1025
           SPRING_MAIL_USERNAME=e2e

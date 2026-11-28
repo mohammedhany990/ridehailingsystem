@@ -22,7 +22,11 @@ import static org.awaitility.Awaitility.await;
 @SpringBootTest
 @DirtiesContext
 @EmbeddedKafka(partitions = 1, topics = {"ride-events"})
-@TestPropertySource(properties = "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}")
+@TestPropertySource(properties = {
+        "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
+        "spring.mail.host=localhost",
+        "spring.mail.port=3025"
+})
 class RideEventListenerTest {
 
     @Autowired

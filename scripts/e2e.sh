@@ -192,6 +192,15 @@ say "trip receipt"
 RECEIPT=$(curl -fsS "$GW/api/payments/ride/$RIDE_ID/receipt" -H "Authorization: Bearer $RIDER_TOKEN" | jq -r '.data.receiptNumber')
 echo "$RECEIPT" | grep -q "^RCT-" || fail "receipt missing, got $RECEIPT"
 
+say "payment email delivered"
+EMAIL_OK=""
+for i in $(seq 1 30); do
+  EMAIL_OK=$(curl -fsS "$MAILHOG/api/v2/messages?limit=50"     | jq -r --arg to "$RIDER_EMAIL" '[.items[] | select(.To[0].Mailbox + "@" + .To[0].Domain == $to) | select(.Content.Headers.Subject[0] | contains("Payment successful"))] | length' || echo 0)
+  [ "$EMAIL_OK" != "0" ] && break
+  sleep 2
+done
+[ "$EMAIL_OK" != "0" ] || fail "no payment confirmation email for $RIDER_EMAIL"
+
 say "notifications delivered"
 UNREAD=""
 for i in $(seq 1 30); do
@@ -205,4 +214,4 @@ say "driver earnings endpoint"
 curl -fsS "$GW/api/payments/earnings/me/daily" -H "Authorization: Bearer $DRIVER_TOKEN" \
   | jq -e '.success == true' > /dev/null || fail "driver earnings endpoint"
 
-echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> notifications (unread=$UNREAD) -> earnings"
+echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings"

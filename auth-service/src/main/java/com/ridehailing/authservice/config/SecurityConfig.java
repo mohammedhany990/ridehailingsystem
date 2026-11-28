@@ -29,7 +29,8 @@ public class SecurityConfig {
     private final UserRepository userRepository;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter,
+                                                   com.ridehailing.authservice.security.filter.InternalTokenFilter internalTokenFilter) throws Exception {
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -40,6 +41,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/admin/**").hasRole("ADMIN")
                         .requestMatchers(
                                 "/api/auth/**"                                ,
+                                "/api/internal/**",
                                 "/api/auth/oauth2/**",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
@@ -48,6 +50,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())
+                .addFilterBefore(internalTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
         //                .oauth2Login(oauth2 -> oauth2
         //                        .successHandler((request, response, authentication) -> {

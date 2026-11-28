@@ -46,6 +46,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
 
         if (PUBLIC_PATHS.contains(path) ||
+                path.startsWith("/api/internal/") ||
                 path.startsWith("/api/auth/oauth2/") ||
                 path.startsWith("/actuator/") ||
                 path.startsWith("/swagger-ui/") ||

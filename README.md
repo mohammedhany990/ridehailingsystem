@@ -67,7 +67,7 @@ graph TD
 | **Rating Service** | `8088` | Stores, records, and aggregates ratings between riders and drivers post-ride. | Spring Data JPA, PostgreSQL |
 | **Map Service** | `8089` | Internal routing proxy, distance computations, and external mapping provider integration. | Spring Boot |
 | **Payment Service** | `8086` | Creates a payment per completed ride from Kafka events, charges via Stripe (test mode) with idempotency keys, verifies webhooks by signature, and publishes payment events. Falls back to a simulated gateway without a key. | Spring Kafka, Stripe, PostgreSQL |
-| **Notification Service** | `8090` | Consumes ride lifecycle events from Kafka and delivers notifications in-app (REST), over WebSocket (STOMP), with a pluggable channel design. | Spring Kafka, WebSocket, PostgreSQL |
+| **Notification Service** | `8090` | Consumes ride and payment events from Kafka and delivers notifications in-app (REST), over WebSocket (STOMP), and by email (payment confirmations), with a pluggable channel design. Looks up rider contact details from the auth service over a token-secured internal endpoint. | Spring Kafka, WebSocket, Spring Mail, PostgreSQL |
 
 ---
 
@@ -177,7 +177,7 @@ A mobile-first **Angular 20** app (standalone components + signals) lives in `./
 - **Event-driven payments:** a Kafka ride-completed event creates the payment; charges go through a pluggable gateway with idempotency keys; receipts are ownership-checked. With Stripe keys set (`STRIPE_ENABLED=true`) the rider pays through a real Stripe Payment Intent in an embedded Stripe Elements card sheet, final status arrives via a signature-verified webhook (`/api/payments/webhook`, public at the gateway, authenticated by Stripe's HMAC signature), and a status-refresh endpoint covers local dev where webhooks can't reach the machine. Without keys, a simulated gateway keeps the full flow runnable.
 - **Scheduled jobs under ShedLock** (one replica runs each job): stale-ride expiry, daily driver-earnings rollups, location cleanup, stale-driver sweep.
 - **Driver earnings** daily chart and **admin dashboards** (users by role, rides by status, revenue) gated by `ROLE_ADMIN`.
-- **Security:** OTP email verification, Google sign-in with server-side ID token verification (audience + issuer checked against your client ID), JWT access/refresh tokens, gateway-edge token validation, security headers, per-route Redis rate limiting.
+- **Security:** OTP email verification, Google sign-in with server-side ID token verification (audience + issuer checked against your client ID), JWT access/refresh tokens, gateway-edge token validation, service-to-service internal API secured with a shared token (constant-time comparison), security headers, per-route Redis rate limiting.
 
 ## ✅ CI / CD & Testing
 
@@ -185,7 +185,7 @@ Every push to `main` runs the GitHub Actions pipeline (`.github/workflows/ci.yml
 
 1. **Build + unit tests** for all 12 backend services and the Eureka/Config servers.
 2. **Compose smoke test:** the full `docker compose` stack must come up healthy, which includes the Angular production build (`ng build --configuration production` inside the frontend image).
-3. **End-to-end suite** (`scripts/e2e.sh`, 15 steps) against the real running stack: register -> OTP verify (via MailHog) -> login -> profile + avatar -> driver online + location -> promo + tiered estimates -> ride request/accept/start/complete with breadcrumbs -> Kafka payment -> charge + receipt -> notifications -> driver earnings.
+3. **End-to-end suite** (`scripts/e2e.sh`, 16 steps) against the real running stack: register -> OTP verify (via MailHog) -> login -> profile + avatar -> driver online + location -> promo + tiered estimates -> ride request/accept/start/complete with breadcrumbs -> Kafka payment -> charge + receipt -> payment confirmation email (via MailHog) -> notifications -> driver earnings.
 
 ## 📚 Documentation
 
