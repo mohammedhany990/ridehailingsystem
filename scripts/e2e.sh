@@ -188,6 +188,12 @@ RIDE_ID=$(req -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_T
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"COMFORT"}' \
   | jq -r '.data.id')
 [ -n "$RIDE_ID" ] && [ "$RIDE_ID" != "null" ] || fail "ride request"
+say "authorization: rider cannot act as the driver"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+[ "$(code -X PUT "$GW/api/rides/$RIDE_ID/accept" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' -d "{\"driverId\":\"$DRIVER_ID\"}")" = "403" ] || fail "rider accepted as driver"
+[ "$(code -X PUT "$GW/api/rides/$RIDE_ID/start" -H "Authorization: Bearer $RIDER_TOKEN")" = "403" ] || fail "rider started ride"
+[ "$(code "$GW/api/rides/driver/$DRIVER_ID/history" -H "Authorization: Bearer $RIDER_TOKEN")" = "403" ] || fail "rider read driver history"
+
 say "rider lists offers (jwt user id resolved)"
 req "$FRONTEND/api/rides/$RIDE_ID/offers" -H "Authorization: Bearer $RIDER_TOKEN" | jq -e ".success == true" > /dev/null || fail "rider list offers"
 

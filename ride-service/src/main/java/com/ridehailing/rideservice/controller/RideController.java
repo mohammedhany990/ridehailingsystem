@@ -40,43 +40,50 @@ public class RideController {
     @PutMapping("/{rideId}/accept")
     public ResponseEntity<ApiResponse<RideResponse>> acceptRide(
             @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody AcceptRideRequest request
     ) {
-        return ResponseEntity.ok(rideService.acceptRide(rideId, request));
+        return ResponseEntity.ok(rideService.acceptRide(rideId, jwtUtils.getUserId(jwt), request));
     }
 
 
     @PutMapping("/{rideId}/start")
     public ResponseEntity<ApiResponse<RideResponse>> startRide(
             @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestHeader("Authorization") String bearerToken
     ) {
-        return ResponseEntity.ok(rideService.startRide(rideId, bearerToken));
+        return ResponseEntity.ok(rideService.startRide(rideId, jwtUtils.getUserId(jwt), bearerToken));
     }
 
 
     @PutMapping("/{rideId}/complete")
     public ResponseEntity<ApiResponse<RideResponse>> completeRide(
             @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestHeader("Authorization") String bearerToken
     ) {
-        return ResponseEntity.ok(rideService.completeRide(rideId, bearerToken));
+        return ResponseEntity.ok(rideService.completeRide(rideId, jwtUtils.getUserId(jwt), bearerToken));
     }
 
 
     @PutMapping("/{rideId}/cancel")
     public ResponseEntity<ApiResponse<RideResponse>> cancelRide(
             @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CancelRideRequest request
     ) {
-        return ResponseEntity.ok(rideService.cancelRide(rideId, request));
+        return ResponseEntity.ok(rideService.cancelRide(rideId, jwtUtils.getUserId(jwt), request));
     }
 
 
     @GetMapping("/{rideId}")
-    public ResponseEntity<ApiResponse<RideResponse>> getRide(@PathVariable UUID rideId) {
+    public ResponseEntity<ApiResponse<RideResponse>> getRide(
+            @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
         return ResponseEntity
-                .ok(rideService.getRide(rideId));
+                .ok(rideService.getRide(rideId, jwtUtils.getUserId(jwt)));
     }
 
 
@@ -91,8 +98,12 @@ public class RideController {
 
     @GetMapping("/driver/{driverId}/history")
     public ResponseEntity<ApiResponse<List<RideResponse>>> getDriverHistory(
-            @PathVariable UUID driverId
+            @PathVariable UUID driverId,
+            @AuthenticationPrincipal Jwt jwt
     ) {
+        if (!driverId.equals(jwtUtils.getUserId(jwt))) {
+            throw new com.ridehailing.rideservice.exception.ForbiddenRideAccessException("Not your history");
+        }
         return ResponseEntity.ok(rideService.getDriverHistory(driverId));
     }
 }

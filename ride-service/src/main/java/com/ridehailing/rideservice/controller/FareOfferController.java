@@ -27,8 +27,12 @@ public class FareOfferController {
     @PostMapping
     public ResponseEntity<ApiResponse<FareOfferResponse>> makeOffer(
             @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody FareOfferRequest request
     ) {
+        if (!jwtUtils.getUserId(jwt).equals(request.getDriverId())) {
+            throw new com.ridehailing.rideservice.exception.ForbiddenRideAccessException("You can only offer as yourself");
+        }
         FareOfferResponse offer = fareNegotiationService.driverOffer(
                 rideId, request.getDriverId(), request.getAmount());
         return ResponseEntity.ok(ApiResponse.success("Fare offer sent to rider", offer));

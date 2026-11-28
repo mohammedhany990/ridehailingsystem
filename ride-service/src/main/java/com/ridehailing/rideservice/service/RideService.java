@@ -68,7 +68,11 @@ public class RideService {
         return ApiResponse.success("Ride requested", rideMapper.toResponse(saved));
     }
 
-    public ApiResponse<RideResponse> acceptRide(UUID rideId, AcceptRideRequest request) {
+    public ApiResponse<RideResponse> acceptRide(UUID rideId, UUID callerId, AcceptRideRequest request) {
+
+        if (!callerId.equals(request.getDriverId())) {
+            throw new ForbiddenRideAccessException("You can only accept rides as yourself");
+        }
 
         Ride ride = findRide(rideId);
 
@@ -97,9 +101,10 @@ public class RideService {
     }
 
 
-    public ApiResponse<RideResponse> startRide(UUID rideId, String bearerToken) {
+    public ApiResponse<RideResponse> startRide(UUID rideId, UUID callerId, String bearerToken) {
 
         Ride ride = findRide(rideId);
+        requireAssignedDriver(ride, callerId);
 
         ride.start();
 
@@ -113,9 +118,10 @@ public class RideService {
         return ApiResponse.success("Ride started", rideMapper.toResponse(saved));
     }
 
-    public ApiResponse<RideResponse> completeRide(UUID rideId, String bearerToken) {
+    public ApiResponse<RideResponse> completeRide(UUID rideId, UUID callerId, String bearerToken) {
 
         Ride ride = findRide(rideId);
+        requireAssignedDriver(ride, callerId);
 
         ride.complete();
 
@@ -160,11 +166,20 @@ public class RideService {
     }
 
 
-    public ApiResponse<RideResponse> cancelRide(UUID rideId, CancelRideRequest request) {
+    public ApiResponse<RideResponse> cancelRide(UUID rideId, UUID callerId, CancelRideRequest request) {
 
         Ride ride = findRide(rideId);
 
-        ride.cancel(request.getCancelledBy(), request.getReason());
+        String actualRole;
+        if (callerId.equals(ride.getRiderId())) {
+            actualRole = "RIDER";
+        } else if (callerId.equals(ride.getDriverId())) {
+            actualRole = "DRIVER";
+        } else {
+            throw new ForbiddenRideAccessException("Not a participant of this ride");
+        }
+
+        ride.cancel(actualRole, request.getReason());
 
         if (ride.getAcceptedAt() != null && ride.getCancellation() != null) {
             ride.getCancellation().setCancellationFee(cancellationFee);
@@ -178,10 +193,14 @@ public class RideService {
         return ApiResponse.success("Ride cancelled", rideMapper.toResponse(saved));
     }
 
-    public ApiResponse<RideResponse> getRide(UUID rideId) {
+    public ApiResponse<RideResponse> getRide(UUID rideId, UUID callerId) {
 
         Ride ride = rideRepository.findByIdWithDetails(rideId)
                 .orElseThrow(() -> new RideNotFoundException("Ride not found"));
+
+        if (!callerId.equals(ride.getRiderId()) && !callerId.equals(ride.getDriverId())) {
+            throw new RideNotFoundException("Ride not found");
+        }
 
         return ApiResponse.success("Ride found", rideMapper.toResponse(ride));
     }
@@ -204,6 +223,12 @@ public class RideService {
                 .toList();
 
         return ApiResponse.success("Driver history", rides);
+    }
+
+    private void requireAssignedDriver(Ride ride, UUID callerId) {
+        if (!callerId.equals(ride.getDriverId())) {
+            throw new ForbiddenRideAccessException("Only the assigned driver can do this");
+        }
     }
 
     private Ride findRide(UUID rideId) {
