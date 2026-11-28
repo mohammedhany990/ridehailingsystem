@@ -34,6 +34,9 @@ spring:
           default:
             connectTimeout: 1000
             readTimeout: 2000
+          map-service:
+            connectTimeout: 1000
+            readTimeout: 8000
 
 jwt:
   secret: ${JWT_SECRET}
@@ -78,7 +81,9 @@ resilience4j:
     configs:
       default:
         maxAttempts: 3
-        waitDuration: 500ms
+        waitDuration: 300ms
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
     instances:
       user:
         baseConfig: default
