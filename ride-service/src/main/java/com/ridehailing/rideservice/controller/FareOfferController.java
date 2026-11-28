@@ -20,6 +20,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FareOfferController {
 
+    private final com.ridehailing.rideservice.utils.JwtUtils jwtUtils;
+
     private final FareNegotiationService fareNegotiationService;
 
     @PostMapping
@@ -37,7 +39,7 @@ public class FareOfferController {
             @PathVariable UUID rideId,
             @AuthenticationPrincipal Jwt jwt
     ) {
-        UUID riderId = UUID.fromString(jwt.getSubject());
+        UUID riderId = jwtUtils.getUserId(jwt);
         return ResponseEntity.ok(ApiResponse.success(
                 "Offers fetched", fareNegotiationService.listOffers(rideId, riderId)));
     }
@@ -48,7 +50,7 @@ public class FareOfferController {
             @PathVariable UUID offerId,
             @AuthenticationPrincipal Jwt jwt
     ) {
-        UUID riderId = UUID.fromString(jwt.getSubject());
+        UUID riderId = jwtUtils.getUserId(jwt);
         FareOfferResponse offer = fareNegotiationService.acceptOffer(rideId, offerId, riderId);
         return ResponseEntity.ok(ApiResponse.success("Offer accepted, driver assigned", offer));
     }
@@ -59,7 +61,7 @@ public class FareOfferController {
             @PathVariable UUID offerId,
             @AuthenticationPrincipal Jwt jwt
     ) {
-        UUID riderId = UUID.fromString(jwt.getSubject());
+        UUID riderId = jwtUtils.getUserId(jwt);
         FareOfferResponse offer = fareNegotiationService.declineOffer(rideId, offerId, riderId);
         return ResponseEntity.ok(ApiResponse.success("Offer declined", offer));
     }

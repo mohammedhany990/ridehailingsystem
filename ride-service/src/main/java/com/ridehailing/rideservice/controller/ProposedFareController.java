@@ -18,6 +18,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProposedFareController {
 
+    private final com.ridehailing.rideservice.utils.JwtUtils jwtUtils;
+
     private final FareNegotiationService fareNegotiationService;
 
     @PutMapping
@@ -26,7 +28,7 @@ public class ProposedFareController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody ProposedFareUpdate request
     ) {
-        UUID riderId = UUID.fromString(jwt.getSubject());
+        UUID riderId = jwtUtils.getUserId(jwt);
         FareOfferResponse pending = fareNegotiationService.updateProposedFare(
                 rideId, riderId, request.getAmount());
         return ResponseEntity.ok(ApiResponse.success("Proposed fare updated", pending));

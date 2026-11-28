@@ -188,6 +188,8 @@ RIDE_ID=$(req -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_T
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"COMFORT"}' \
   | jq -r '.data.id')
 [ -n "$RIDE_ID" ] && [ "$RIDE_ID" != "null" ] || fail "ride request"
+say "rider lists offers (jwt user id resolved)"
+req "$FRONTEND/api/rides/$RIDE_ID/offers" -H "Authorization: Bearer $RIDER_TOKEN" | jq -e ".success == true" > /dev/null || fail "rider list offers"
 
 say "driver accepts"
 req -X PUT "$GW/api/rides/$RIDE_ID/accept" -H "Authorization: Bearer $DRIVER_TOKEN" -H 'Content-Type: application/json' \
