@@ -21,6 +21,7 @@ public class RatingService {
 
     private final RatingRepository ratingRepository;
 
+    @Transactional(Transactional.TxType.NOT_SUPPORTED)
     public ApiResponse<RatingResponse> submitRating(UUID raterId, PartyType raterType,
                                                     SubmitRatingRequest request) {
 
@@ -38,7 +39,12 @@ public class RatingService {
                 .comment(request.getComment())
                 .build();
 
-        Rating saved = ratingRepository.save(rating);
+        Rating saved;
+        try {
+            saved = ratingRepository.save(rating);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            return ApiResponse.error("You already rated this ride");
+        }
 
         log.info("Rating created: rideId={}, raterId={}, rateeId={}, score={}",
                 saved.getRideId(),
