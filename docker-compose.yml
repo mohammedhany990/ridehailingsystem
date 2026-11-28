@@ -53,14 +53,20 @@ services:
     container_name: ride-db-init
     restart: "no"
     environment:
+      PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        until psql -h ride-hailing-postgres -U "$$POSTGRES_USER" -d postgres -c 'SELECT 1' > /dev/null 2>&1; do sleep 2; done
+        ok=0
+        for i in $$(seq 1 60); do
+          if psql -h ride-hailing-postgres -d postgres -c 'SELECT 1' > /dev/null 2>&1; then ok=1; break; fi
+          sleep 2
+        done
+        [ "$$ok" = "1" ] || { echo "postgres never accepted connections"; exit 1; }
         for db in auth_db user_db ride_db pricing_db rating_db notification_db payment_db; do
-          psql -h ride-hailing-postgres -U "$$POSTGRES_USER" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='$$db'" | grep -q 1 \
-            || psql -h ride-hailing-postgres -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE $$db"
+          psql -h ride-hailing-postgres -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='$$db'" | grep -q 1 \
+            || psql -h ride-hailing-postgres -d postgres -c "CREATE DATABASE $$db"
         done
     depends_on:
       ride-hailing-postgres:
@@ -294,7 +300,7 @@ services:
       - "8080:80"
 
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:80/ || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
