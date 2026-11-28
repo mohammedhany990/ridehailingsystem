@@ -29,3 +29,7 @@ Done and CI-verified: atomic ride claim, one active ride per rider and per drive
 k6 first real numbers (CI runner, 45s, 40 req/s sustained across estimates, locations and history): 3002 requests, p95 33 ms, max 85 ms, 0 failures on the sustained scenarios; a 120/s burst on one token got 968 HTTP 429 responses, as designed.
 
 Not done: no Stripe webhook event-id store, single-driver dispatch, 4s polling instead of websocket for driver requests, no Flyway migrations, no pagination or N+1 review, IDOR review of user, rating, notification services still pending, no per-service correlation-id MDC, destination place search not built.
+
+## IDOR review, user, rating, notification (23:40 EET)
+
+user-service: every driver and vehicle endpoint derives the user from the JWT userId claim; /api/internal/** is permitAll in the filter chain but guarded by InternalTokenFilter (X-Internal-Token, 503 if unconfigured, 401 if wrong). notification-service: all endpoints use the JWT userId, mark-read is scoped to the owner. rating-service: rater comes from the JWT; self-rating is now rejected. Remaining rating gap: the service does not verify that the rater and ratee took part in a completed ride. Suggested fix for a successor: call ride-service GET /api/rides/{id} with the caller bearer forwarded (it already returns 404 to non-participants), require COMPLETED and ratee equals the other participant.

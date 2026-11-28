@@ -25,6 +25,10 @@ public class RatingService {
     public ApiResponse<RatingResponse> submitRating(UUID raterId, PartyType raterType,
                                                     SubmitRatingRequest request) {
 
+        if (raterId.equals(request.getRateeId())) {
+            return ApiResponse.error("You cannot rate yourself");
+        }
+
         if (ratingRepository.existsByRideIdAndRaterId(request.getRideId(), raterId)) {
             return ApiResponse.error("You already rated this ride");
         }
