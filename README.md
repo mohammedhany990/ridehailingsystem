@@ -1,18 +1,39 @@
-# 🚗 Ride-Hailing Microservices Platform
+# Ryde - Ride-Hailing Microservices Platform
 
-A production-ready, cloud-native microservices ecosystem designed to power a scalable ride-hailing platform. Built with **Spring Boot 3.x**, **Spring Cloud**, **PostgreSQL**, **MongoDB**, **Redis**, and orchestrated with **Docker Compose**.
+[![CI](https://github.com/mohammedhany990/ridehailingsystem/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mohammedhany990/ridehailingsystem/actions/workflows/ci.yml)
+
+A full-stack, event-driven ride-hailing platform: **12 Spring Boot microservices** behind an API gateway, an **Angular 20 mobile-first app** (dark/light themes, English + Arabic RTL), and a one-command Docker Compose stack. Payments run through **Stripe in test mode** (or a simulated gateway with no keys), sign-in works with **email + OTP** or **Google**, and the whole flow is exercised end-to-end in CI on every push.
+
+---
+
+## 📸 Screenshots
+
+| Rider | | |
+| :---: | :---: | :---: |
+| ![Sign in](docs/screenshots/login.png) | ![Fare estimates - dark](docs/screenshots/home-estimates-dark.png) | ![Fare estimates - light](docs/screenshots/home-estimates-light.png) |
+| Sign in with Google or email | Tiered estimates, promo codes, fare offers (dark) | Same flow in the light theme |
+| ![Fare negotiation](docs/screenshots/fare-negotiation.png) | ![Driver on the way](docs/screenshots/trip-active.png) | ![Payment](docs/screenshots/payment.png) |
+| inDrive-style fare negotiation | Live driver tracking + ETA | Test-mode payment |
+| ![Receipt](docs/screenshots/payment-receipt.png) | ![Trip history](docs/screenshots/trip-history.png) | ![Trip replay](docs/screenshots/trip-replay.png) |
+| Itemized receipt | Trip history | Animated trail replay |
+| **Driver** | | |
+| ![Driver online](docs/screenshots/driver-online.png) | ![Incoming request](docs/screenshots/driver-request.png) | ![Earnings](docs/screenshots/driver-earnings.png) |
+| Online, waiting for requests | Incoming request + counter-offer | Daily earnings chart |
+| **Platform** | | |
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Arabic RTL](docs/screenshots/profile-arabic-rtl.png) | |
+| Admin dashboard (users, rides, revenue) | Full Arabic RTL support | |
 
 ---
 
 ## 🏗️ System Architecture
 
-The platform uses a decentralized microservices architecture where each service has a single responsibility and maintains its own database schema (Database-per-Service pattern). 
+The platform uses a decentralized microservices architecture where each service has a single responsibility and maintains its own database schema (Database-per-Service pattern).
 
 ```mermaid
 graph TD
     Client([Riders & Drivers]) -->|Port: 8888| Gateway[API Gateway]
     Gateway --> Discovery[Eureka Service Discovery]
-    
+
     subgraph Microservices
         Gateway --> Auth[Auth Service]
         Gateway --> User[User Service]
@@ -24,7 +45,7 @@ graph TD
         Gateway --> Payment[Payment Service]
         Gateway --> Notif[Notification Service]
     end
-    
+
     Ride -->|ride events| Kafka[(Kafka)]
     Kafka --> Payment
     Kafka --> Notif
@@ -35,9 +56,9 @@ graph TD
         Ride -.-> PG
         Pricing -.-> PG
         Rating -.-> PG
-        
+
         Location -.-> Mongo[(MongoDB)]
-        
+
         Auth -.-> Cache[(Redis)]
         Pricing -.-> Cache
         Location -.-> Cache
@@ -85,58 +106,44 @@ All database schemas are automatically initialized, schemas built, and sample da
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Quick Start
 
 ### Prerequisites
-* Java 17 SDK (or higher)
-* Maven 3.8+ (or use the included `./mvnw`)
 * Docker and Docker Compose
+* (Only for building without Docker) Java 17+ and Maven 3.8+, or the included `./mvnw`
 
-### 1. Environment Configuration
-Create a `.env` file in the root directory (based on the sample properties below):
-
-```env
-# Database Credentials
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
-MONGO_USER=mongo
-MONGO_PASSWORD=mongo
-SPRING_DATA_REDIS_PASSWORD=redis123
-
-# Security
-JWT_SECRET=generate_a_long_random_base64_secret
-
-# Optional Integrations
-SPRING_MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_USERNAME=your_smtp_user
-MAIL_PASSWORD=your_smtp_password
-# Payment gateway: simulated by default; set STRIPE_ENABLED=true with a test key for Stripe test mode
-STRIPE_ENABLED=false
-STRIPE_SECRET_KEY=
-STRIPE_PUBLISHABLE_KEY=
-STRIPE_WEBHOOK_SECRET=
-# Google sign-in: create an OAuth 2.0 Client ID (Web) in Google Cloud Console and paste it here;
-# add your app origins (e.g. http://localhost:8080) under Authorized JavaScript origins.
-# Leave empty to hide the Google button and disable the endpoint.
-GOOGLE_CLIENT_ID=
-```
-
-### 2. Building the Project
-From the root directory, compile and build the JARs for all services:
+### 1. Clone and configure
 ```bash
-./mvnw clean package -DskipTests
+git clone https://github.com/mohammedhany990/ridehailingsystem.git
+cd ridehailingsystem
+cp .env.example .env
 ```
 
-### 3. Launching Infrastructure & Microservices
-Run the entire stack using Docker Compose:
+Fill these values in `.env` (everything else can stay empty/false for a first run):
+
+| Variable | What to put |
+| :--- | :--- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` | Any credentials - the databases initialize with them on first run |
+| `MONGO_USER` / `MONGO_PASSWORD` | Same idea for MongoDB |
+| `SPRING_DATA_REDIS_PASSWORD` | Any password for Redis |
+| `JWT_SECRET` | A long random base64 secret, e.g. `openssl rand -base64 48` |
+| `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | A Gmail address + [app password](https://myaccount.google.com/apppasswords), needed for OTP signup emails |
+
+Optional (documented in `.env.example`): Stripe **test** keys for the real card sheet, a Google OAuth Client ID for the Google button, an RS256 keypair (`./scripts/generate-jwt-keys.sh`), and `INTERNAL_SERVICE_TOKEN` (`openssl rand -hex 32`, recommended).
+
+### 2. Run the whole stack
 ```bash
 docker compose up --build -d
+docker compose ps
 ```
 
-Verify that all services are up and healthy:
+### 3. Open the app
+* **Angular app:** [http://localhost:8080](http://localhost:8080) - register, verify the OTP from your email, and book a ride
+* **API Gateway:** `http://localhost:8888` · **Eureka dashboard:** [http://localhost:8761](http://localhost:8761) · **pgAdmin:** [http://localhost:5050](http://localhost:5050) (`admin@admin.com` / `admin123`)
+
+To exercise the running stack end to end (16 checks, from registration to payment email):
 ```bash
-docker compose ps
+bash scripts/e2e.sh
 ```
 
 ---
@@ -157,6 +164,8 @@ All client traffic goes through the **API Gateway** on port `8888`, which valida
 | **Notification Service** | `/api/notifications/**` | `GET http://localhost:8888/api/notifications/me` |
 | **WebSockets** | `/ws/location/**`, `/ws/notifications/**` | live driver location + notification streams |
 
+Service-to-service endpoints (`/api/internal/**`) are **not routed by the gateway** and require a shared internal token.
+
 ---
 
 ## 📱 Angular Frontend
@@ -175,9 +184,10 @@ A mobile-first **Angular 20** app (standalone components + signals) lives in `./
 - **5 ride tiers** (MOTO, STANDARD, COMFORT, XL, PREMIUM) with per-tier base + per-km pricing.
 - **Fare negotiation:** rider proposes a price, driver counters or accepts - inDrive-style on top of metered estimates.
 - **Event-driven payments:** a Kafka ride-completed event creates the payment; charges go through a pluggable gateway with idempotency keys; receipts are ownership-checked. With Stripe keys set (`STRIPE_ENABLED=true`) the rider pays through a real Stripe Payment Intent in an embedded Stripe Elements card sheet, final status arrives via a signature-verified webhook (`/api/payments/webhook`, public at the gateway, authenticated by Stripe's HMAC signature), and a status-refresh endpoint covers local dev where webhooks can't reach the machine. Without keys, a simulated gateway keeps the full flow runnable.
+- **Email notifications:** payment confirmations are delivered by email through the notification service's pluggable channel design, in addition to in-app and WebSocket delivery.
 - **Scheduled jobs under ShedLock** (one replica runs each job): stale-ride expiry, daily driver-earnings rollups, location cleanup, stale-driver sweep.
 - **Driver earnings** daily chart and **admin dashboards** (users by role, rides by status, revenue) gated by `ROLE_ADMIN`.
-- **Security:** OTP email verification, Google sign-in with server-side ID token verification (audience + issuer checked against your client ID), JWT access/refresh tokens with RS256 asymmetric signing (auth service signs with the private key; every other service verifies with the public key only, HS256 kept as a dev fallback), gateway-edge token validation, service-to-service internal APIs (contact lookup, driver status, stale-driver cleanup) secured with a shared token (constant-time comparison) on paths the gateway never routes, security headers, per-route Redis rate limiting.
+- **Security:** OTP email verification, Google sign-in with server-side ID token verification (audience + issuer checked against your client ID), JWT access/refresh tokens with **RS256 asymmetric signing** (auth service signs with the private key; every other service verifies with the public key only, HS256 kept as a dev fallback), gateway-edge token validation, **service-to-service internal APIs** (contact lookup, driver status, stale-driver cleanup) secured with a shared token (constant-time comparison) on paths the gateway never routes, security headers, per-route Redis rate limiting.
 
 ## 🌐 Live Deployment
 
@@ -193,8 +203,9 @@ Every push to `main` runs the GitHub Actions pipeline (`.github/workflows/ci.yml
 
 ## 📚 Documentation
 
-- Milestone docs: `docs/milestones/M0` ... `M8` (what each milestone shipped, in plain language).
+- Milestone docs: `docs/milestones/M0` ... `M15` (what each milestone shipped, in plain language).
 - Runbooks: `docs/runbooks/` (e.g. JWT secret rotation).
+- Production deployment guide: `docs/deployment.md`.
 
 ---
 
