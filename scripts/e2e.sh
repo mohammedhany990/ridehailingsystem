@@ -295,3 +295,7 @@ say "ride-service reached pricing-service with a valid token (no fallback fare)"
 if docker logs ride-service 2>&1 | grep -q "Pricing service unavailable"; then fail "ride-service fell back to the default fare, pricing call was rejected"; fi
 
 echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> jwt(${ALG:-HS256}) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings"
+
+if [ -n "${E2E_TOKENS_FILE:-}" ]; then
+  printf 'RIDER_TOKEN=%s\nDRIVER_TOKEN=%s\nDRIVER_ID=%s\n' "$RIDER_TOKEN" "$DRIVER_TOKEN" "$DRIVER_ID" > "$E2E_TOKENS_FILE"
+fi

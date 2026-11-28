@@ -160,7 +160,7 @@ jobs:
             [ "$ok" = true ] || { echo "service on $svc never became healthy"; docker compose logs --tail=200; exit 1; }
           done
       - name: Run the end-to-end flow
-        run: ./scripts/e2e.sh
+        run: E2E_TOKENS_FILE=/tmp/e2e-tokens.env ./scripts/e2e.sh
       - name: Install browser journey dependencies
         working-directory: e2e-browser
         run: |
@@ -169,6 +169,20 @@ jobs:
       - name: Run the browser journey
         working-directory: e2e-browser
         run: node journey.mjs
+      - name: Load test (k6)
+        continue-on-error: true
+        run: |
+          set -a; . /tmp/e2e-tokens.env; set +a
+          mkdir -p loadtest/out
+          docker run --rm --network host -v "$PWD/loadtest:/s" \
+            -e RIDER_TOKEN -e DRIVER_TOKEN -e DRIVER_ID -e BURST_TOKEN="$DRIVER_TOKEN" \
+            grafana/k6:0.54.0 run /s/k6.js --summary-export /s/out/summary.json | tee loadtest/out/k6.txt
+      - name: Upload load test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results
+          path: loadtest/out
       - name: Upload journey screenshots
         if: always()
         uses: actions/upload-artifact@v4
