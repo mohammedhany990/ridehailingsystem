@@ -7,6 +7,7 @@ import com.ridehailing.rideservice.entity.RideStatus;
 import com.ridehailing.rideservice.kafka.RideEventPublisher;
 import com.ridehailing.rideservice.repository.FareOfferRepository;
 import com.ridehailing.rideservice.repository.RideRepository;
+import com.ridehailing.rideservice.service.DispatchService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -35,6 +36,9 @@ class StaleRideExpiryJobTest {
 
     @Mock
     private RideEventPublisher rideEventPublisher;
+
+    @Mock
+    private DispatchService dispatchService;
 
     @InjectMocks
     private StaleRideExpiryJob job;

@@ -11,6 +11,7 @@ FRONTEND="${FRONTEND:-http://localhost:8080}"
 TS=$(date +%s)
 RIDER_EMAIL="rider_${TS}@e2e.test"
 DRIVER_EMAIL="driver_${TS}@e2e.test"
+DRIVER2_EMAIL="driver2_${TS}@e2e.test"
 PASS="Password123!"
 
 say() { echo "== $*"; }
@@ -72,6 +73,7 @@ login() {
 
 register_and_verify "E2E Rider" "$RIDER_EMAIL" RIDER "$FRONTEND"
 register_and_verify "E2E Driver" "$DRIVER_EMAIL" DRIVER
+register_and_verify "E2E Driver Two" "$DRIVER2_EMAIL" DRIVER
 
 RIDER_TOKEN=$(login "$RIDER_EMAIL"); [ -n "$RIDER_TOKEN" ] || fail "rider login"
 if [ -n "${JWT_PRIVATE_KEY:-}" ]; then
@@ -150,6 +152,17 @@ req -X POST "$GW/api/location/update" -H "Authorization: Bearer $DRIVER_TOKEN" -
   -d "{\"driverId\":\"$DRIVER_ID\",\"latitude\":30.0444,\"longitude\":31.2357}" > /dev/null || fail "location update"
 sleep 2
 
+say "second driver far outside the search radius"
+DRIVER2_TOKEN=$(login "$DRIVER2_EMAIL"); [ -n "$DRIVER2_TOKEN" ] || fail "driver2 login"
+DRIVER2_ID=$(echo "$DRIVER2_TOKEN" | cut -d. -f2 | tr '_-' '/+' | { read p; pad=$(( (4 - ${#p} % 4) % 4 )); echo "$p$(printf '=%.0s' $(seq 1 $pad))"; } | base64 -d 2>/dev/null | jq -r .userId)
+[ -n "$DRIVER2_ID" ] || fail "driver2 id from JWT"
+req -X POST "$GW/api/drivers" -H "Authorization: Bearer $DRIVER2_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"licenseNumber":"E2E-LIC-2"}' > /dev/null || fail "create driver2 profile"
+req -X PUT "$GW/api/drivers/me/online" -H "Authorization: Bearer $DRIVER2_TOKEN" > /dev/null || fail "driver2 online"
+req -X POST "$GW/api/location/update" -H "Authorization: Bearer $DRIVER2_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"driverId\":\"$DRIVER2_ID\",\"latitude\":29.0,\"longitude\":30.0}" > /dev/null || fail "driver2 location update"
+sleep 2
+
 say "promo code validates"
 PROMO_VALID=$(req -X POST "$GW/api/pricing/promo/validate" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"code":"RIDE20"}' | jq -r '.data.valid')
@@ -188,6 +201,17 @@ RIDE_ID=$(req -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_T
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"COMFORT"}' \
   | jq -r '.data.id')
 [ -n "$RIDE_ID" ] && [ "$RIDE_ID" != "null" ] || fail "ride request"
+
+say "dispatch: nearby driver sees the pending offer"
+PENDING=$(req "$GW/api/rides/driver/$DRIVER_ID/pending" -H "Authorization: Bearer $DRIVER_TOKEN")
+echo "$PENDING" | jq -e --arg r "$RIDE_ID" '[.data[]?.id] | index($r) != null' > /dev/null || fail "ride not in driver pending offers"
+
+say "dispatch: far-away driver got no offer and cannot accept"
+PENDING2=$(req "$GW/api/rides/driver/$DRIVER2_ID/pending" -H "Authorization: Bearer $DRIVER2_TOKEN")
+echo "$PENDING2" | jq -e --arg r "$RIDE_ID" '[.data[]?.id] | index($r) == null' > /dev/null || fail "far driver wrongly offered the ride"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+[ "$(code -X PUT "$GW/api/rides/$RIDE_ID/accept" -H "Authorization: Bearer $DRIVER2_TOKEN" -H 'Content-Type: application/json' -d "{\"driverId\":\"$DRIVER2_ID\"}")" = "403" ] || fail "non-offered driver accepted the ride"
+
 say "authorization: rider cannot act as the driver"
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 [ "$(code -X PUT "$GW/api/rides/$RIDE_ID/accept" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' -d "{\"driverId\":\"$DRIVER_ID\"}")" = "403" ] || fail "rider accepted as driver"

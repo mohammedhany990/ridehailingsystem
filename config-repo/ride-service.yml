@@ -2,6 +2,9 @@ server:
   port: 8083
 
 spring:
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
   threads:
     virtual:
       enabled: true
@@ -15,7 +18,7 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
@@ -106,3 +109,5 @@ app:
 
 ride:
   cancellation-fee: 10.00
+  dispatch:
+    batch-size: ${DISPATCH_BATCH_SIZE:5}

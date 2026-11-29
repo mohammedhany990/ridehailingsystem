@@ -106,4 +106,16 @@ public class RideController {
         }
         return ResponseEntity.ok(rideService.getDriverHistory(driverId));
     }
+
+
+    @GetMapping("/driver/{driverId}/pending")
+    public ResponseEntity<ApiResponse<List<RideResponse>>> getPendingForDriver(
+            @PathVariable UUID driverId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        if (!driverId.equals(jwtUtils.getUserId(jwt))) {
+            throw new com.ridehailing.rideservice.exception.ForbiddenRideAccessException("Not your offers");
+        }
+        return ResponseEntity.ok(rideService.getPendingForDriver(driverId));
+    }
 }

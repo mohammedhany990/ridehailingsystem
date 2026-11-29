@@ -1,11 +1,12 @@
 import { Component, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Subscription, interval, switchMap } from 'rxjs';
+import { Subscription, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService } from '../../core/driver.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { NotificationService } from '../../core/notification.service';
 import { Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 
@@ -168,6 +169,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
 
   private driverService = inject(DriverService);
   private auth = inject(AuthService);
+  private notifications = inject(NotificationService);
   private fb = inject(FormBuilder);
 
   readonly stage = signal<DriverStage>('offline');
@@ -180,6 +182,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
 
   private locationSub?: Subscription;
   private pollSub?: Subscription;
+  private wsSub?: Subscription;
   private simLat = 30.0444;
   private simLng = 31.2357;
   private geoWatch?: number;
@@ -221,6 +224,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
       next: () => {
         this.locationSub?.unsubscribe();
         this.pollSub?.unsubscribe();
+        this.wsSub?.unsubscribe();
         if (driverId) this.driverService.removeLocation(driverId).subscribe({ error: () => {} });
         this.stage.set('offline');
       },
@@ -264,26 +268,49 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
   }
 
   private startRequestPolling(): void {
+    this.pollSub = interval(15000).subscribe(() => this.refreshRides());
+    this.wsSub = this.notifications.incoming$.subscribe((n) => {
+      if ([
+        'RIDE_OFFERED',
+        'RIDE_OFFER_CLOSED',
+        'RIDE_CANCELLED',
+        'FARE_COUNTERED',
+        'FARE_OFFER_ACCEPTED',
+        'FARE_OFFER_DECLINED',
+      ].includes(n.type)) {
+        this.refreshRides();
+      }
+    });
+  }
+
+  private refreshRides(): void {
     const driverId = this.auth.currentUserId();
     if (!driverId) return;
-    this.pollSub = interval(4000)
-      .pipe(switchMap(() => this.driverService.rides(driverId)))
-      .subscribe({
-        next: (rides) => {
-          const active = rides.find((r) => r.status === 'IN_PROGRESS' || r.status === 'ACCEPTED');
-          const pending = rides.find((r) => r.status === 'REQUESTED');
-          if (active) {
-            this.activeRide.set(active);
-            this.showRide(active);
-            this.stage.set(active.status === 'ACCEPTED' ? 'accepted' : 'in_progress');
-          } else if (pending && this.stage() === 'online') {
-            this.activeRide.set(pending);
-            this.showRide(pending);
-            this.stage.set('request');
-          }
-        },
-        error: () => {},
-      });
+    forkJoin({
+      history: this.driverService.rides(driverId),
+      pending: this.driverService.pending(driverId),
+    }).subscribe({
+      next: ({ history, pending }) => {
+        const active = history.find((r) => r.status === 'IN_PROGRESS' || r.status === 'ACCEPTED');
+        if (active) {
+          this.activeRide.set(active);
+          this.showRide(active);
+          this.stage.set(active.status === 'ACCEPTED' ? 'accepted' : 'in_progress');
+          return;
+        }
+        const current = this.activeRide();
+        if (this.stage() === 'online' && pending.length > 0) {
+          this.activeRide.set(pending[0]);
+          this.showRide(pending[0]);
+          this.stage.set('request');
+        } else if (this.stage() === 'request' && !pending.some((r) => r.id === current?.id)) {
+          this.activeRide.set(null);
+          this.stars.set(0);
+          this.stage.set('online');
+        }
+      },
+      error: () => {},
+    });
   }
 
   private showRide(ride: Ride): void {
@@ -333,7 +360,10 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
         this.activeRide.set(updated);
         this.stage.set('accepted');
       },
-      error: (e) => this.fail(e),
+      error: (e) => {
+        this.fail(e);
+        this.refreshRides();
+      },
     });
   }
 
@@ -371,6 +401,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.locationSub?.unsubscribe();
     this.pollSub?.unsubscribe();
+    this.wsSub?.unsubscribe();
     if (this.geoWatch !== undefined) navigator.geolocation.clearWatch(this.geoWatch);
   }
 }

@@ -7,6 +7,7 @@ import com.ridehailing.rideservice.event.RideEvent;
 import com.ridehailing.rideservice.kafka.RideEventPublisher;
 import com.ridehailing.rideservice.repository.FareOfferRepository;
 import com.ridehailing.rideservice.repository.RideRepository;
+import com.ridehailing.rideservice.service.DispatchService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -26,6 +27,7 @@ public class StaleRideExpiryJob {
 
     private final RideRepository rideRepository;
     private final FareOfferRepository fareOfferRepository;
+    private final DispatchService dispatchService;
     private final RideEventPublisher rideEventPublisher;
 
     @Value("${app.jobs.stale-ride-timeout-minutes:5}")
@@ -45,6 +47,8 @@ public class StaleRideExpiryJob {
                     });
             ride.cancel("SYSTEM", "No driver accepted in time");
             rideRepository.save(ride);
+            dispatchService.closeAll(ride, com.ridehailing.rideservice.entity.DispatchOfferStatus.EXPIRED,
+                    "No driver accepted in time");
             rideEventPublisher.publish(RideEvent.of(
                     "RIDE_CANCELLED", ride.getId(), ride.getRiderId(), ride.getDriverId(),
                     "No driver accepted in time"));

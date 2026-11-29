@@ -35,6 +35,10 @@ export class DriverService {
     return this.api.get(`/api/rides/driver/${driverId}/history`);
   }
 
+  pending(driverId: string): Observable<Ride[]> {
+    return this.api.get(`/api/rides/driver/${driverId}/pending`);
+  }
+
   offerFare(rideId: string, driverId: string, amount: number): Observable<unknown> {
     return this.api.post(`/api/rides/${rideId}/offers`, { driverId, amount });
   }

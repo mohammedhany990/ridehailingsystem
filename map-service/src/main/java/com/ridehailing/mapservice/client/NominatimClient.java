@@ -1,0 +1,64 @@
+package com.ridehailing.mapservice.client;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.ridehailing.mapservice.dto.PlaceResult;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Component
+@RequiredArgsConstructor
+public class NominatimClient {
+
+    private final RestClient restClient;
+
+    @Value("${nominatim.base-url:https://nominatim.openstreetmap.org}")
+    private String nominatimBaseUrl;
+
+    @Value("${nominatim.user-agent:ridehailing-system/1.0 (portfolio project)}")
+    private String userAgent;
+
+    public List<PlaceResult> search(String query, int limit) {
+
+        String url = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/search")
+                .queryParam("q", query)
+                .queryParam("format", "jsonv2")
+                .queryParam("limit", limit)
+                .queryParam("addressdetails", 0)
+                .build()
+                .toUriString();
+
+        JsonNode results = restClient.get()
+                .uri(url)
+                .header("User-Agent", userAgent)
+                .header("Accept-Language", "en,ar")
+                .retrieve()
+                .body(JsonNode.class);
+
+        List<PlaceResult> places = new ArrayList<>();
+        if (results == null || !results.isArray()) {
+            return places;
+        }
+        for (JsonNode node : results) {
+            double lat = node.path("lat").asDouble(Double.NaN);
+            double lng = node.path("lon").asDouble(Double.NaN);
+            String displayName = node.path("display_name").asText("");
+            if (Double.isNaN(lat) || Double.isNaN(lng) || displayName.isBlank()) {
+                continue;
+            }
+            String name = node.path("name").asText("");
+            places.add(PlaceResult.builder()
+                    .name(name.isBlank() ? displayName.split(",")[0].trim() : name)
+                    .displayName(displayName)
+                    .lat(lat)
+                    .lng(lng)
+                    .build());
+        }
+        return places;
+    }
+}

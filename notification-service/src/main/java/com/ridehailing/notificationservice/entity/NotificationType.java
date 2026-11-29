@@ -2,6 +2,8 @@ package com.ridehailing.notificationservice.entity;
 
 public enum NotificationType {
     RIDE_REQUESTED,
+    RIDE_OFFERED,
+    RIDE_OFFER_CLOSED,
     RIDE_ACCEPTED,
     RIDE_STARTED,
     RIDE_COMPLETED,

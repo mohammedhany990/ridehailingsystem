@@ -40,6 +40,9 @@ class FareNegotiationServiceTest {
     @Mock
     private RideEventPublisher rideEventPublisher;
 
+    @Mock
+    private DispatchService dispatchService;
+
     @InjectMocks
     private FareNegotiationService service;
 

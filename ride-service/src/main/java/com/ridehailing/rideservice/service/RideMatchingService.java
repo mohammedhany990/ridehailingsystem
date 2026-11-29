@@ -25,11 +25,12 @@ public class RideMatchingService {
     @Retry(name = "location")
     @CircuitBreaker(name = "location", fallbackMethod = "locationFallback")
     @Bulkhead(name = "location")
-    public UUID findClosestDriver(
+    public List<UUID> findNearbyDrivers(
             double pickupLat,
             double pickupLng,
             double radiusKm,
-            String bearerToken
+            String bearerToken,
+            int limit
     ) {
 
         if (radiusKm <= 0) {
@@ -40,7 +41,7 @@ public class RideMatchingService {
                 .latitude(pickupLat)
                 .longitude(pickupLng)
                 .radiusKm(radiusKm)
-                .limit(10)
+                .limit(limit)
                 .includeDistance(true)
                 .build();
 
@@ -64,28 +65,33 @@ public class RideMatchingService {
             );
         }
 
-        NearbyDriversResponse closest = response.getData().get(0);
+        List<UUID> driverIds = response.getData().stream()
+                .filter(d -> d.getDriverId() != null && !d.getDriverId().isBlank())
+                .map(d -> UUID.fromString(d.getDriverId()))
+                .distinct()
+                .toList();
 
-        if (closest.getDriverId() == null || closest.getDriverId().isBlank()) {
-            throw new NoAvailableDriverException("Invalid driver returned from Location Service.");
+        if (driverIds.isEmpty()) {
+            throw new NoAvailableDriverException("Invalid drivers returned from Location Service.");
         }
 
-        UUID driverId = UUID.fromString(closest.getDriverId());
-
         log.info(
-                "Matched driver {} at {} km from pickup.",
-                driverId,
-                closest.getDistanceKm()
+                "Dispatch candidates near ({}, {}): {} driver(s), closest {} km away.",
+                pickupLat,
+                pickupLng,
+                driverIds.size(),
+                response.getData().get(0).getDistanceKm()
         );
 
-        return driverId;
+        return driverIds;
     }
 
-    public UUID locationFallback(
+    public List<UUID> locationFallback(
             double pickupLat,
             double pickupLng,
             double radiusKm,
             String bearerToken,
+            int limit,
             Exception ex
     ) {
         log.error(

@@ -2,6 +2,9 @@ server:
   port: 8086
 
 spring:
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
   threads:
     virtual:
       enabled: true
@@ -15,7 +18,7 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:

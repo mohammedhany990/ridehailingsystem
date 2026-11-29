@@ -4,6 +4,10 @@ server:
 osrm:
   base-url: ${OSRM_BASE_URL:https://router.project-osrm.org}
 
+nominatim:
+  base-url: ${NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
+  user-agent: ${NOMINATIM_USER_AGENT:ridehailing-system/1.0 (portfolio project, contact: local-dev)}
+
 logging:
   level:
     com.ridehailing.mapservice: INFO

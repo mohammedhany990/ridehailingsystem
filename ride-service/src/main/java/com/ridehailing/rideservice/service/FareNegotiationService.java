@@ -26,13 +26,16 @@ public class FareNegotiationService {
     private final RideRepository rideRepository;
     private final FareOfferRepository fareOfferRepository;
     private final RideEventPublisher rideEventPublisher;
+    private final DispatchService dispatchService;
 
     @Transactional
     public FareOfferResponse driverOffer(UUID rideId, UUID driverId, BigDecimal amount) {
         Ride ride = findRide(rideId);
         assertNegotiable(ride);
-        if (!driverId.equals(ride.getDriverId())) {
-            throw new InvalidRideStateException("Only the matched driver can make an offer on this ride");
+        boolean assigned = driverId.equals(ride.getDriverId());
+        boolean offered = ride.getDriverId() == null && dispatchService.isOffered(rideId, driverId);
+        if (!assigned && !offered) {
+            throw new InvalidRideStateException("Only a driver this ride was offered to can make an offer on it");
         }
 
         fareOfferRepository
@@ -88,6 +91,8 @@ public class FareNegotiationService {
             throw new com.ridehailing.rideservice.exception.InvalidRideStateException("Ride was already taken or the driver is busy");
         }
 
+        dispatchService.resolveOnAccept(ride, offer.getDriverId());
+
         rideEventPublisher.publish(RideEvent.of(
                 "FARE_OFFER_ACCEPTED", ride.getId(), ride.getRiderId(), offer.getDriverId(),
                 offer.getAmount().toPlainString()));
@@ -124,9 +129,13 @@ public class FareNegotiationService {
         ride.setProposedFare(amount);
         rideRepository.save(ride);
 
-        rideEventPublisher.publish(RideEvent.of(
-                "FARE_COUNTERED", ride.getId(), ride.getRiderId(), ride.getDriverId(),
-                amount.toPlainString()));
+        if (ride.getDriverId() != null) {
+            rideEventPublisher.publish(RideEvent.of(
+                    "FARE_COUNTERED", ride.getId(), ride.getRiderId(), ride.getDriverId(),
+                    amount.toPlainString()));
+        } else {
+            dispatchService.notifyOfferedDrivers(ride, "FARE_COUNTERED", amount.toPlainString());
+        }
 
         return fareOfferRepository
                 .findByRideIdAndDriverIdAndStatus(rideId, ride.getDriverId(), FareOfferStatus.PENDING)

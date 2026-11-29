@@ -1,18 +1,23 @@
 package com.ridehailing.mapservice.service;
 
 
+import com.ridehailing.mapservice.client.NominatimClient;
 import com.ridehailing.mapservice.client.OsrmClient;
 import com.ridehailing.mapservice.dto.OsrmResponse;
+import com.ridehailing.mapservice.dto.PlaceResult;
 import com.ridehailing.mapservice.dto.RouteInfo;
 import com.ridehailing.mapservice.dto.RouteRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class MapService {
 
     private final OsrmClient osrmClient;
+    private final NominatimClient nominatimClient;
 
     public RouteInfo calculateRoute( RouteRequest request) {
 
@@ -32,5 +37,9 @@ public class MapService {
                 .durationMinutes(route.getDuration() / 60.0)
                 .geometry(route.getGeometry() != null ? route.getGeometry().getCoordinates() : null)
                 .build();
+    }
+
+    public List<PlaceResult> searchPlaces(String query, int limit) {
+        return nominatimClient.search(query, limit);
     }
 }

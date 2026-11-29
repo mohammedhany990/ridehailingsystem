@@ -32,7 +32,14 @@ public class NotificationService {
         NotificationType type = NotificationType.valueOf(event.eventType());
         List<Notification> created = new ArrayList<>();
 
-        created.add(build(event.riderId(), type, riderTitle(type), riderBody(type, event), event));
+        boolean riderVisible = switch (type) {
+            case RIDE_OFFERED, RIDE_OFFER_CLOSED, FARE_COUNTERED -> false;
+            default -> true;
+        };
+
+        if (riderVisible) {
+            created.add(build(event.riderId(), type, riderTitle(type), riderBody(type, event), event));
+        }
         if (event.driverId() != null) {
             created.add(build(event.driverId(), type, driverTitle(type), driverBody(type, event), event));
         }
@@ -142,6 +149,8 @@ public class NotificationService {
     private String driverTitle(NotificationType type) {
         return switch (type) {
             case RIDE_REQUESTED -> "New ride request";
+            case RIDE_OFFERED -> "New ride request";
+            case RIDE_OFFER_CLOSED -> "Request closed";
             case RIDE_ACCEPTED -> "Ride assigned to you";
             case RIDE_STARTED -> "Ride in progress";
             case RIDE_COMPLETED -> "Ride completed";
@@ -157,6 +166,9 @@ public class NotificationService {
     private String driverBody(NotificationType type, RideEvent event) {
         return switch (type) {
             case RIDE_REQUESTED -> "A rider near you requested a ride. Open the app to accept.";
+            case RIDE_OFFERED -> "A rider near you requested a ride. Open the app to accept.";
+            case RIDE_OFFER_CLOSED -> "This request is no longer available."
+                    + (event.reason() != null ? " " + event.reason() + "." : "");
             case RIDE_ACCEPTED -> "You accepted this ride. Head to the pickup point.";
             case RIDE_STARTED -> "You started this ride.";
             case RIDE_COMPLETED -> "You completed this ride. The fare is available in your history.";

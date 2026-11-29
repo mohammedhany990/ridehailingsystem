@@ -90,6 +90,13 @@ export interface AppNotification {
   createdAt: string;
 }
 
+export interface PlaceResult {
+  name: string;
+  displayName: string;
+  lat: number;
+  lng: number;
+}
+
 export interface Payment {
   id: string;
   rideId: string;

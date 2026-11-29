@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { AppNotification } from './models';
-import { Observable, tap } from 'rxjs';
+import { Observable, Subject, tap } from 'rxjs';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { environment } from '../../environments/environment';
@@ -15,6 +15,9 @@ export class NotificationService {
   readonly unreadCount = signal(0);
   readonly notifications = signal<AppNotification[]>([]);
   readonly toast = signal<AppNotification | null>(null);
+
+  private incomingSubject = new Subject<AppNotification>();
+  readonly incoming$: Observable<AppNotification> = this.incomingSubject.asObservable();
 
   private stomp?: Client;
   private toastTimer?: ReturnType<typeof setTimeout>;
@@ -53,6 +56,7 @@ export class NotificationService {
             this.notifications.update((list) => [notification, ...list]);
             this.unreadCount.update((n) => n + 1);
             this.showToast(notification);
+            this.incomingSubject.next(notification);
           } catch {}
         });
       },

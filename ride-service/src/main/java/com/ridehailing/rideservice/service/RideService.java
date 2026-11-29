@@ -30,7 +30,9 @@ import java.util.UUID;
 public class RideService {
     private final RideRemoteService rideRemoteService;
     private final RideRepository rideRepository;
+    private final DispatchOfferRepository dispatchOfferRepository;
     private final RideMatchingService rideMatchingService;
+    private final DispatchService dispatchService;
     private final FareCalculationService fareCalculationService;
     private final RideMapper rideMapper;
     private final RideEventPublisher rideEventPublisher;
@@ -38,19 +40,22 @@ public class RideService {
     @Value("${ride.cancellation-fee:10.00}")
     private BigDecimal cancellationFee;
 
+    @Value("${ride.dispatch.batch-size:5}")
+    private int dispatchBatchSize;
+
     public ApiResponse<RideResponse> requestRide(UUID riderId, RideRequest request, String bearerToken) {
 
-        UUID driverId = rideMatchingService.findClosestDriver(
+        List<UUID> driverIds = rideMatchingService.findNearbyDrivers(
                 request.getPickupLat(),
                 request.getPickupLng(),
                 request.getSearchRadiusKm(),
-                bearerToken
+                bearerToken,
+                dispatchBatchSize
         );
 
         Ride ride = Ride.builder()
                 .riderId(riderId)
                 .activeRiderKey(riderId)
-                .driverId(driverId)
                 .pickupLat(request.getPickupLat())
                 .pickupLng(request.getPickupLng())
                 .dropoffLat(request.getDropoffLat())
@@ -69,7 +74,9 @@ public class RideService {
         }
 
         rideEventPublisher.publish(RideEvent.of(
-                "RIDE_REQUESTED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));
+                "RIDE_REQUESTED", saved.getId(), saved.getRiderId(), null, null));
+
+        dispatchService.createOffers(saved, driverIds);
 
         return ApiResponse.success("Ride requested", rideMapper.toResponse(saved));
     }
@@ -81,6 +88,12 @@ public class RideService {
         }
 
         Ride ride = findRide(rideId);
+
+        if (ride.getStatus() == RideStatus.REQUESTED
+                && ride.getDriverId() == null
+                && !dispatchService.isOffered(rideId, request.getDriverId())) {
+            throw new ForbiddenRideAccessException("This ride was not offered to you");
+        }
 
         boolean busy = rideRepository.existsByDriverIdAndStatusIn(
                 request.getDriverId(),
@@ -104,6 +117,7 @@ public class RideService {
 
         Ride saved = findRide(rideId);
 
+        dispatchService.resolveOnAccept(saved, request.getDriverId());
 
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_ACCEPTED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));
@@ -198,6 +212,9 @@ public class RideService {
 
         Ride saved = rideRepository.save(ride);
 
+        dispatchService.closeAll(saved, com.ridehailing.rideservice.entity.DispatchOfferStatus.EXPIRED,
+                "The rider cancelled this request");
+
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_CANCELLED", saved.getId(), saved.getRiderId(), saved.getDriverId(), request.getReason()));
 
@@ -238,6 +255,16 @@ public class RideService {
                 .toList();
 
         return ApiResponse.success("Driver history", rides);
+    }
+
+    public ApiResponse<List<RideResponse>> getPendingForDriver(UUID driverId) {
+
+        List<RideResponse> rides = dispatchOfferRepository.findPendingRidesForDriver(driverId)
+                .stream()
+                .map(rideMapper::toResponse)
+                .toList();
+
+        return ApiResponse.success("Pending ride offers", rides);
     }
 
     private void requireAssignedDriver(Ride ride, UUID callerId) {

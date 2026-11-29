@@ -7,7 +7,7 @@ import { DriverHomeComponent } from '../driver/driver-home.component';
 import { ProfileService } from '../../core/profile.service';
 import { RideService } from '../../core/ride.service';
 import { TPipe } from '../../shared/t.pipe';
-import { FareEstimate, FareOffer, Ride } from '../../core/models';
+import { FareEstimate, FareOffer, PlaceResult, Ride } from '../../core/models';
 import { StripeSheetComponent } from '../pay/stripe-sheet.component';
 import { ApiService } from '../../core/api.service';
 
@@ -43,6 +43,35 @@ const TIERS: TierOption[] = [
       <div class="hint-card">
         <strong>{{ (stage() === 'pickup' ? 'home.pickup' : 'home.dropoff') | t }}</strong>
         <span>{{ 'home.whereTo' | t }}</span>
+      </div>
+    }
+
+    @if (stage() === 'dropoff') {
+      <div class="search-card">
+        <input
+          id="destination-search"
+          type="text"
+          [placeholder]="'home.searchDestination' | t"
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+          autocomplete="off"
+        />
+        @if (searching()) {
+          <p class="search-status">{{ 'home.searching' | t }}</p>
+        } @else if (searchResults().length) {
+          <ul class="search-results">
+            @for (place of searchResults(); track place.displayName) {
+              <li>
+                <button type="button" class="search-result" (click)="choosePlace(place)">
+                  <strong>{{ place.name }}</strong>
+                  <span>{{ place.displayName }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        } @else if (searchTried() && searchQuery().trim().length >= 3) {
+          <p class="search-status">{{ 'home.noResults' | t }}</p>
+        }
       </div>
     }
 
@@ -243,6 +272,28 @@ const TIERS: TierOption[] = [
     .star.on { color: #f5b301; }
     .rate-submit { padding: 9px 22px; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
+    .search-card {
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 150px); left: 50%; transform: translateX(-50%);
+      width: min(420px, calc(100% - 32px)); z-index: 450;
+      background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md); overflow: hidden; animation: pop var(--dur-med) var(--ease-out);
+    }
+    .search-card input {
+      width: 100%; padding: 13px 16px; border: none; background: transparent; color: var(--text);
+      font-size: 14px; min-height: 44px;
+    }
+    .search-card input:focus { outline: none; }
+    .search-status { margin: 0; padding: 10px 16px; font-size: 13px; color: var(--text-dim); border-top: 1px solid var(--line); }
+    .search-results { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; border-top: 1px solid var(--line); }
+    .search-result {
+      display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: start;
+      padding: 10px 16px; min-height: 44px; background: transparent; border: none; color: var(--text);
+      border-bottom: 1px solid var(--line); cursor: pointer;
+    }
+    .search-result:last-child { border-bottom: none; }
+    .search-result:hover, .search-result:focus-visible { background: var(--brand-soft); }
+    .search-result strong { font-size: 14px; }
+    .search-result span { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sheet {
       position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); left: 0; right: 0; z-index: 400;
       background: var(--bg-elev); border: 1px solid var(--line); border-bottom: none;
@@ -378,6 +429,12 @@ export class HomeComponent implements OnDestroy {
   readonly receipt = signal('');
   readonly proposedFare = signal<number | null>(null);
   readonly offers = signal<FareOffer[]>([]);
+  readonly searchQuery = signal('');
+  readonly searchResults = signal<PlaceResult[]>([]);
+  readonly searching = signal(false);
+  readonly searchTried = signal(false);
+  private searchDebounce?: ReturnType<typeof setTimeout>;
+  private searchSeq = 0;
 
   readonly pendingOffers = computed(() => this.offers().filter((o) => o.status === 'PENDING'));
   readonly suggestedFare = computed(() => {
@@ -435,6 +492,48 @@ export class HomeComponent implements OnDestroy {
       this.map.setDropoff(point.lat, point.lng);
       this.loadRouteAndEstimates();
     }
+  }
+
+  onSearchInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.searchQuery.set(value);
+    clearTimeout(this.searchDebounce);
+    if (value.trim().length < 3) {
+      this.searchSeq++;
+      this.searching.set(false);
+      this.searchTried.set(false);
+      this.searchResults.set([]);
+      return;
+    }
+    this.searchDebounce = setTimeout(() => this.runSearch(value.trim()), 350);
+  }
+
+  private runSearch(query: string): void {
+    const seq = ++this.searchSeq;
+    this.searching.set(true);
+    this.api.get<{ results: PlaceResult[] }>('/api/maps/search', { q: query, limit: 5 }).subscribe({
+      next: (res) => {
+        if (seq !== this.searchSeq) return;
+        this.searching.set(false);
+        this.searchTried.set(true);
+        this.searchResults.set(res?.results ?? []);
+      },
+      error: () => {
+        if (seq !== this.searchSeq) return;
+        this.searching.set(false);
+        this.searchTried.set(true);
+        this.searchResults.set([]);
+      },
+    });
+  }
+
+  choosePlace(place: PlaceResult): void {
+    this.searchSeq++;
+    this.searchResults.set([]);
+    this.searchTried.set(false);
+    this.searching.set(false);
+    this.searchQuery.set(place.name);
+    this.onTap({ lat: place.lat, lng: place.lng });
   }
 
   private loadRouteAndEstimates(): void {
@@ -733,5 +832,6 @@ export class HomeComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.stopPolling();
     clearTimeout(this.searchTimer);
+    clearTimeout(this.searchDebounce);
   }
 }
