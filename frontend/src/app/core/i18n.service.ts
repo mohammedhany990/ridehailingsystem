@@ -172,6 +172,9 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'status.IN_PROGRESS': 'IN_PROGRESS',
     'status.COMPLETED': 'COMPLETED',
     'status.CANCELLED': 'CANCELLED',
+    'receipt.no': 'Receipt no.',
+    'receipt.paid': 'Paid',
+    'receipt.unpaid': 'Not paid yet',
     'common.loading': 'Loading',
     'common.error': 'Something went wrong',
     'common.retry': 'Retry',
@@ -346,6 +349,9 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'status.IN_PROGRESS': 'جارية',
     'status.COMPLETED': 'مكتملة',
     'status.CANCELLED': 'ملغاة',
+    'receipt.no': 'إيصال رقم',
+    'receipt.paid': 'تم الدفع',
+    'receipt.unpaid': 'لم يتم الدفع بعد',
     'common.loading': 'جاري التحميل',
     'common.error': 'حدث خطأ ما',
     'common.retry': 'إعادة المحاولة',
@@ -364,6 +370,11 @@ export class I18nService {
       if (saved === 'ar' || saved === 'en') return saved;
     } catch {}
     return 'en';
+  }
+
+  receiptLine(r: { receiptNumber: string; amount: number; currency: string; status: string }): string {
+    const state = this.t(r.status === 'SUCCEEDED' ? 'receipt.paid' : 'receipt.unpaid');
+    return `${state} · ${r.amount} ${r.currency} · ${this.t('receipt.no')} ${r.receiptNumber}`;
   }
 
   t(key: string): string {

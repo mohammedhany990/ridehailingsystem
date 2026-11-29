@@ -757,6 +757,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
           } else if (ride.status === 'COMPLETED') {
             this.stage.set('done');
             this.stopPolling();
+            setTimeout(() => this.map?.fitAll(0.5), 300);
           } else if (ride.status === 'CANCELLED') {
             this.stopPolling();
             this.reset();
@@ -864,7 +865,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     const ride = this.ride();
     if (ride) {
       this.rideService.receipt(ride.id).subscribe({
-        next: (r) => this.receipt.set(`${r.receiptNumber} · ${r.amount} ${r.currency} · ${r.status}`),
+        next: (r) => this.receipt.set(this.i18n.receiptLine(r)),
         error: () => {},
       });
     }

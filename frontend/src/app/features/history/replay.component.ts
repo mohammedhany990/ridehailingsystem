@@ -4,6 +4,7 @@ import { DecimalPipe } from '@angular/common';
 import { MapComponent } from '../../shared/map/map.component';
 import { RideService } from '../../core/ride.service';
 import { Ride, Trail } from '../../core/models';
+import { I18nService } from '../../core/i18n.service';
 import { TPipe } from '../../shared/t.pipe';
 
 @Component({
@@ -71,6 +72,7 @@ export class ReplayComponent implements OnInit, OnDestroy {
 
   private route = inject(ActivatedRoute);
   private rideService = inject(RideService);
+  private i18n = inject(I18nService);
 
   readonly ride = signal<Ride | null>(null);
   readonly trail = signal<Trail | null>(null);
@@ -110,7 +112,7 @@ export class ReplayComponent implements OnInit, OnDestroy {
       error: () => {},
     });
     this.rideService.receipt(id).subscribe({
-      next: (r) => this.receiptText.set(`${r.receiptNumber} · ${r.amount} ${r.currency} · ${r.status}`),
+      next: (r) => this.receiptText.set(this.i18n.receiptLine(r)),
       error: () => {},
     });
   }
