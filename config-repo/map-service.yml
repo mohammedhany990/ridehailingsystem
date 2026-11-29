@@ -6,7 +6,7 @@ osrm:
 
 nominatim:
   base-url: ${NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
-  user-agent: ${NOMINATIM_USER_AGENT:ridehailing-system/1.0 (portfolio project, contact: local-dev)}
+  user-agent: '${NOMINATIM_USER_AGENT:ridehailing-system/1.0 (portfolio project, contact local-dev)}'
 
 logging:
   level:
