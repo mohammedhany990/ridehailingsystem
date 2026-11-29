@@ -1,14 +1,15 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { RideService } from '../../core/ride.service';
 import { Ride } from '../../core/models';
+import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
 
 @Component({
   selector: 'app-history',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterLink, TPipe],
+  imports: [DecimalPipe, RouterLink, TPipe, LDatePipe],
   template: `
     <div class="page">
       <h1>{{ 'trip.history' | t }}</h1>
@@ -23,11 +24,11 @@ import { TPipe } from '../../shared/t.pipe';
           @for (ride of rides(); track ride.id) {
             <a class="ride-card" [routerLink]="['/trips', ride.id, 'replay']">
               <div class="row">
-                <span class="status" [attr.data-status]="ride.status">{{ ride.status }}</span>
-                <span class="date">{{ ride.requestedAt | date: 'MMM d, h:mm a' }}</span>
+                <span class="status" [attr.data-status]="ride.status">{{ ('status.' + ride.status) | t }}</span>
+                <span class="date">{{ ride.requestedAt | ldate: 'dateTime' }}</span>
               </div>
               <div class="row">
-                <span class="tier">{{ ride.vehicleType }}</span>
+                <span class="tier">{{ ('tier.' + ride.vehicleType + '.label') | t }}</span>
                 @if (ride.fare) {
                   <span class="fare">{{ ride.fare.totalAmount | number: '1.2-2' }} {{ ride.fare.currency }}</span>
                 }

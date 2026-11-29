@@ -1,12 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { DailyEarning, EarningsService } from '../../core/earnings.service';
+import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
 
 @Component({
   selector: 'app-earnings',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, TPipe],
+  imports: [DecimalPipe, TPipe, LDatePipe],
   template: `
     <div class="page">
       <h1>{{ 'earnings.title' | t }}</h1>
@@ -36,14 +37,14 @@ import { TPipe } from '../../shared/t.pipe';
             <div class="bar-col">
               <span class="bar-value">{{ day.totalAmount | number: '1.0-0' }}</span>
               <div class="bar" [style.height.%]="barHeight(day)"></div>
-              <span class="bar-date">{{ day.earningDate | date: 'd MMM' }}</span>
+              <span class="bar-date">{{ day.earningDate | ldate: 'dayMonth' }}</span>
             </div>
           }
         </div>
         <div class="list">
           @for (day of days(); track day.earningDate) {
             <div class="day-row">
-              <span class="date">{{ day.earningDate | date: 'EEEE, MMM d' }}</span>
+              <span class="date">{{ day.earningDate | ldate: 'weekdayDay' }}</span>
               <span class="rides">{{ day.rideCount }} {{ 'earnings.ridesUnit' | t }}</span>
               <span class="amount">{{ day.totalAmount | number: '1.2-2' }} {{ day.currency }}</span>
             </div>

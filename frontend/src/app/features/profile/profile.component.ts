@@ -1,15 +1,17 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ProfileService } from '../../core/profile.service';
 import { AuthService } from '../../core/auth.service';
+import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
+import { I18nService } from '../../core/i18n.service';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, TPipe],
+  imports: [ReactiveFormsModule, DecimalPipe, TPipe, LDatePipe],
   template: `
     <div class="page">
       <h1>{{ 'profile.title' | t }}</h1>
@@ -36,7 +38,7 @@ import { TPipe } from '../../shared/t.pipe';
           <span>{{ 'profile.rating' | t }}</span>
         </div>
         <div class="stat">
-          <strong>{{ profile()?.createdAt | date: 'MMM y' }}</strong>
+          <strong>{{ profile()?.createdAt | ldate: 'monthYear' }}</strong>
           <span>{{ 'profile.member' | t }}</span>
         </div>
       </div>
@@ -116,6 +118,7 @@ export class ProfileComponent implements OnInit {
   private auth = inject(AuthService);
   private router = inject(Router);
   private fb = inject(FormBuilder);
+  private i18n = inject(I18nService);
 
   readonly profile = this.profileService.profile;
   readonly avatarSrc = signal<string | null>(null);
@@ -163,7 +166,7 @@ export class ProfileComponent implements OnInit {
     }
     this.profileService.uploadAvatar(file).subscribe({
       next: () => this.bustCache(),
-      error: (err) => this.avatarError.set(err?.error?.message ?? 'Upload failed'),
+      error: (err) => this.avatarError.set(err?.error?.message ?? this.i18n.t('profile.uploadFailed')),
     });
     input.value = '';
   }

@@ -16,7 +16,7 @@ import { TPipe } from '../../shared/t.pipe';
     <div class="panel">
       <h2>{{ 'trip.replay' | t }}</h2>
       @if (ride(); as r) {
-        <p class="meta">{{ r.vehicleType }} · {{ r.status }}</p>
+        <p class="meta">{{ ('tier.' + r.vehicleType + '.label') | t }} · {{ ('status.' + r.status) | t }}</p>
         @if (r.fare) {
           <p class="fare">{{ r.fare.totalAmount | number: '1.2-2' }} {{ r.fare.currency }}</p>
         }
@@ -26,10 +26,10 @@ import { TPipe } from '../../shared/t.pipe';
           <input
             class="scrubber" type="range" min="0" max="100" [value]="progress()"
             (input)="scrub($any($event.target).valueAsNumber)"
-            aria-label="trip replay progress" />
+            [attr.aria-label]="'replay.progress' | t" />
           <button type="button" class="play" (click)="togglePlay()">{{ playing() ? '⏸' : '▶' }}</button>
         } @else {
-          <p class="meta">No trail recorded for this trip yet.</p>
+          <p class="meta">{{ 'replay.noTrail' | t }}</p>
         }
       }
       @if (receiptText()) {

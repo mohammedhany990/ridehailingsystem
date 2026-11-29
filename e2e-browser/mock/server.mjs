@@ -80,7 +80,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/drivers/me/online') { drivers.get(me.id).status = 'ONLINE'; return send(ok(null)); }
     if (p === '/api/drivers/me/offline') { drivers.get(me.id).status = 'OFFLINE'; return send(ok(null)); }
     if (p.startsWith('/api/location')) return send(ok({ lat: 30.31, lng: 31.31 }));
-    if (p === '/api/payments/earnings/me/daily') return send(ok([]));
+    if (p === '/api/payments/earnings/me/daily') { const l = [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED'); return send(ok(l.length ? [{ driverId: me.id, earningDate: new Date().toISOString().slice(0, 10), totalAmount: l.reduce((t, x) => t + x.amount, 0), rideCount: l.length, currency: 'EGP' }] : [])); }
     if (p === '/api/payments/driver/me') return send(ok({ content: [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED') }));
     if (p === '/api/notifications/me') return send(ok([]));
     if (p === '/api/notifications/me/unread-count') return send(ok(0));

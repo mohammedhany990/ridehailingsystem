@@ -1,3 +1,4 @@
+import { I18nService } from '../../core/i18n.service';
 import { Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild, inject, signal } from '@angular/core';
 import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
 import { RideService } from '../../core/ride.service';
@@ -8,7 +9,7 @@ import { RideService } from '../../core/ride.service';
   template: `
     <div class="pay-sheet">
       <div class="grabber"></div>
-      <h2 class="title">Card payment</h2>
+      <h2 class="title">{{ i18n.t('pay.title') }}</h2>
       @if (amount) {
         <p class="amount">{{ amount }} <span>{{ currency }}</span></p>
       }
@@ -17,10 +18,10 @@ import { RideService } from '../../core/ride.service';
         <p class="pay-error" role="alert">{{ error() }}</p>
       }
       <button type="button" class="cta" [disabled]="!ready() || confirming()" (click)="confirm()">
-        {{ confirming() ? 'Processing…' : 'Pay securely' }}
+        {{ confirming() ? i18n.t('pay.processing') : i18n.t('pay.secure') }}
       </button>
-      <p class="secure">Test mode · no real money moves · card 4242 4242 4242 4242, any future date, any CVC</p>
-      <button type="button" class="ghost" [disabled]="confirming()" (click)="cancel()">Cancel</button>
+      <p class="secure">{{ i18n.t('pay.testNote') }}</p>
+      <button type="button" class="ghost" [disabled]="confirming()" (click)="cancel()">{{ i18n.t('common.cancel') }}</button>
     </div>
   `,
   styles: `
@@ -67,6 +68,7 @@ export class StripeSheetComponent implements OnDestroy {
   @ViewChild('cardHost') cardHost?: ElementRef<HTMLElement>;
 
   private rideService = inject(RideService);
+  protected i18n = inject(I18nService);
   private stripe: Stripe | null = null;
   private elements: StripeElements | null = null;
 
@@ -82,7 +84,7 @@ export class StripeSheetComponent implements OnDestroy {
     try {
       this.stripe = await loadStripe(this.publishableKey);
       if (!this.stripe || !this.cardHost) {
-        this.error.set('Stripe failed to load');
+        this.error.set(this.i18n.t('pay.loadFail'));
         return;
       }
       this.elements = this.stripe.elements({
@@ -99,7 +101,7 @@ export class StripeSheetComponent implements OnDestroy {
       paymentElement.mount(this.cardHost.nativeElement);
       paymentElement.on('ready', () => this.ready.set(true));
     } catch {
-      this.error.set('Stripe failed to load');
+      this.error.set(this.i18n.t('pay.loadFail'));
     }
   }
 
@@ -113,13 +115,13 @@ export class StripeSheetComponent implements OnDestroy {
         redirect: 'if_required',
       });
       if (result.error) {
-        this.error.set(result.error.message ?? 'Payment failed');
+        this.error.set(result.error.message ?? this.i18n.t('pay.failed'));
         this.confirming.set(false);
         return;
       }
       this.syncBackend(0);
     } catch {
-      this.error.set('Payment failed');
+      this.error.set(this.i18n.t('pay.failed'));
       this.confirming.set(false);
     }
   }

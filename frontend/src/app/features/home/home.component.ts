@@ -1,3 +1,4 @@
+import { I18nService } from '../../core/i18n.service';
 import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -71,7 +72,7 @@ const TIERS: TierOption[] = [
     }
 
     @if (stage() === 'estimate') {
-      <div class="sheet" role="dialog" aria-label="fare options">
+      <div class="sheet" role="dialog" [attr.aria-label]="'home.fareOptions' | t">
         <div class="grabber"></div>
         <button type="button" class="sheet-close" id="close-estimate" (click)="closeEstimate()" [attr.aria-label]="'common.cancel' | t">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -119,8 +120,8 @@ const TIERS: TierOption[] = [
                 </svg>
               </div>
               <div class="tier-meta">
-                <strong>{{ tier.label }}</strong>
-                <span>{{ tier.blurb }}</span>
+                <strong>{{ ('tier.' + tier.type + '.label') | t }}</strong>
+                <span>{{ ('tier.' + tier.type + '.blurb') | t }}</span>
               </div>
               <div class="tier-price">
                 @if (tier.estimate) {
@@ -137,7 +138,7 @@ const TIERS: TierOption[] = [
 
         <div class="sheet-footer">
           <button type="button" class="cta" [disabled]="requesting()" (click)="requestRide()">
-            {{ requesting() ? ('common.loading' | t) + '…' : ('home.requestRide' | t) + ' · ' + selectedTierLabel() }}
+            {{ requesting() ? ('common.loading' | t) + '…' : ('home.requestRide' | t) + ' · ' + (('tier.' + selectedTier() + '.label') | t) }}
           </button>
           <button type="button" class="cancel-link" (click)="closeEstimate()">{{ 'common.cancel' | t }}</button>
         </div>
@@ -195,7 +196,7 @@ const TIERS: TierOption[] = [
           <div class="fare-total">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency }}</div>
         }
         <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
-          {{ paying() ? ('common.loading' | t) + '…' : 'Pay (test mode)' }}
+          {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
         </button>
         @if (payError()) {
           <p class="pay-error" role="alert">{{ payError() }}</p>
@@ -203,7 +204,7 @@ const TIERS: TierOption[] = [
         @if (paid()) {
           <p class="paid-ok">{{ receipt() }}</p>
         }
-        <div class="rate" role="group" aria-label="rate">
+        <div class="rate" role="group" [attr.aria-label]="'home.rate' | t">
           @if (rated()) {
             <p class="paid-ok" data-testid="rated">{{ 'rate.thanks' | t }}</p>
           } @else {
@@ -393,6 +394,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   @ViewChild('map') map!: MapComponent;
 
   private rideService = inject(RideService);
+  private i18n = inject(I18nService);
   private profileService = inject(ProfileService);
 
   readonly isDriver = () => this.profileService.profile()?.role === 'DRIVER';
@@ -455,7 +457,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     const saved = this.geo.saved();
-    if (saved) setTimeout(() => this.map?.centerOn(saved.lat, saved.lng), 0);
+    if (saved) setTimeout(() => { this.map?.centerOn(saved.lat, saved.lng); this.setter?.useSaved(saved); }, 0);
   }
 
   /** Suggestions rank places near the rider first (otherwise "Tahrir" finds Iraq before Cairo). */
@@ -669,13 +671,13 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.rideService.validatePromo(trimmed).subscribe({
       next: (res) => {
         this.promoBad.set(!res.valid);
-        this.promoMessage.set(res.valid ? `${res.code} applied` : 'Invalid or expired code');
+        this.promoMessage.set(res.valid ? `${res.code} ${this.i18n.t('promo.applied')}` : this.i18n.t('promo.invalid'));
         this.promo.set(res.valid ? res.code : '');
         this.fetchEstimates();
       },
       error: () => {
         this.promoBad.set(true);
-        this.promoMessage.set('Invalid or expired code');
+        this.promoMessage.set(this.i18n.t('promo.invalid'));
       },
     });
   }
@@ -844,6 +846,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.dropoff = null;
     this.routeCoords = null;
     this.stage.set('pickup');
+    if (this.geo.saved()) setTimeout(() => this.setter?.useSaved(), 0);
     this.offers.set([]);
     this.proposedFare.set(null);
     this.etaMin.set(null);
