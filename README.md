@@ -95,11 +95,11 @@ graph TD
 | **API Gateway** | `8888` | Main entry point for clients. Handles routing and security filter integration. | Spring Cloud Gateway |
 | **Auth Service** | `8081` | Core authentication provider: registration with OTP email verification, Google sign-in (ID token verification, account linking, find-or-create), JWT access/refresh issuance, password reset, user profile + avatars, admin user stats. | Spring Boot Security, JWT, Redis, PostgreSQL, Google Identity |
 | **User Service** | `8082` | Handles user roles (Riders/Drivers), vehicle registration, and profile detail management. | Spring Data JPA, PostgreSQL |
-| **Ride Service** | `8083` | Manages the ride lifecycle (`REQUESTED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`), booking calculations, and matches drivers. | Spring Data JPA, PostgreSQL |
+| **Ride Service** | `8083` | Manages the ride lifecycle (`REQUESTED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`), booking calculations, and dispatches each request to a batch of nearby drivers with race-safe offers. | Spring Data JPA, PostgreSQL |
 | **Location Service** | `8084` | Real-time driver location updates, geo-indexing, and geospatial query tracking. | MongoDB (2dsphere), Redis, Spring Boot |
 | **Pricing Service** | `8085` | Dynamic pricing engine utilizing base rates, per-kilometer/per-minute rules, and surge multipliers. | Spring Data JPA, Redis, PostgreSQL |
 | **Rating Service** | `8088` | Stores, records, and aggregates ratings between riders and drivers post-ride. | Spring Data JPA, PostgreSQL |
-| **Map Service** | `8089` | Internal routing proxy, distance computations, and external mapping provider integration. | Spring Boot |
+| **Map Service** | `8089` | Internal routing proxy, distance computations, destination place search (Nominatim), and external mapping provider integration. | Spring Boot |
 | **Payment Service** | `8086` | Creates a payment per completed ride from Kafka events, charges via Stripe (test mode) with idempotency keys, verifies webhooks by signature, and publishes payment events. Falls back to a simulated gateway without a key. | Spring Kafka, Stripe, PostgreSQL |
 | **Notification Service** | `8090` | Consumes ride and payment events from Kafka and delivers notifications in-app (REST), over WebSocket (STOMP), and by email (payment confirmations), with a pluggable channel design. Looks up rider contact details from the auth service over a token-secured internal endpoint. | Spring Kafka, WebSocket, Spring Mail, PostgreSQL |
 
@@ -114,7 +114,7 @@ The platform uses a hybrid storage layer customized for performance constraints:
 
 ### Automated Initialization & Seeding
 All database schemas are automatically initialized, schemas built, and sample data seeded upon running the containerized PostgreSQL and MongoDB servers via:
-* `./postgres/init/00-create-databases.sql` creates the five databases (`auth_db`, `user_db`, `ride_db`, `pricing_db`, `rating_db`); each service then builds its own schema via JPA.
+* `./postgres/init/00-create-databases.sql` creates the five databases (`auth_db`, `user_db`, `ride_db`, `pricing_db`, `rating_db`); each service's schema is managed by **Flyway** migrations (`V1__init.sql` per service, Hibernate runs in `validate` mode).
 * `./mongodb/init/01-seed.js` creates the `location_db.driver_locations` collection with its `2dsphere` geo index.
 
 ---
@@ -154,7 +154,7 @@ docker compose ps
 * **Angular app:** [http://localhost:8080](http://localhost:8080) - register, verify the OTP from your email, and book a ride
 * **API Gateway:** `http://localhost:8888` · **Eureka dashboard:** [http://localhost:8761](http://localhost:8761) · **pgAdmin:** [http://localhost:5050](http://localhost:5050) (`admin@admin.com` / `admin123`)
 
-To exercise the running stack end to end (16 checks, from registration to payment email):
+To exercise the running stack end to end (from registration to payment email):
 ```bash
 bash scripts/e2e.sh
 ```
@@ -186,15 +186,16 @@ Service-to-service endpoints (`/api/internal/**`) are **not routed by the gatewa
 A mobile-first **Angular 20** app (standalone components + signals) lives in `./frontend`:
 
 - Design system with CSS custom-property tokens, **dark and light themes**, full **English + Arabic (RTL)** support, reduced-motion and focus-ring accessibility.
-- **Leaflet + OpenStreetMap** maps with no paid API keys: tap-to-set pickup/dropoff, real OSRM route geometry, theme-matched tiles.
+- **Leaflet + OpenStreetMap** maps with no paid API keys: tap-to-set pickup/dropoff, **destination place search** with autocomplete (Nominatim), real OSRM route geometry, theme-matched tiles.
 - Tiered fare estimates with promo codes, ride request/cancel, **fare negotiation** (offer / counter / accept), test-mode payment and itemized receipt.
-- **Driver mode:** go online, location + breadcrumb reporting loop, incoming-request card, accept/start/complete, earnings chart.
+- **Driver mode:** go online, location + breadcrumb reporting loop, incoming-request card fed by websocket events with a polling fallback, accept/start/complete, earnings chart.
 - Trip history with animated **trail replay**, profile page with avatar upload, live notifications over WebSocket.
 - Served by nginx in Docker (`frontend` service in compose) and production-built in CI.
 
 ## ⭐ Product Highlights
 
 - **5 ride tiers** (MOTO, STANDARD, COMFORT, XL, PREMIUM) with per-tier base + per-km pricing.
+- **Multi-driver dispatch:** a ride request is offered to a batch of nearby drivers at once (configurable batch size); each offered driver gets a RIDE_OFFERED notification, the first atomic accept wins, and the rest are told the offer closed. Fare negotiation counters fan out to every offered driver.
 - **Fare negotiation:** rider proposes a price, driver counters or accepts - inDrive-style on top of metered estimates.
 - **Event-driven payments:** a Kafka ride-completed event creates the payment; charges go through a pluggable gateway with idempotency keys; receipts are ownership-checked. With Stripe keys set (`STRIPE_ENABLED=true`) the rider pays through a real Stripe Payment Intent in an embedded Stripe Elements card sheet, final status arrives via a signature-verified webhook (`/api/payments/webhook`, public at the gateway, authenticated by Stripe's HMAC signature), and a status-refresh endpoint covers local dev where webhooks can't reach the machine. Without keys, a simulated gateway keeps the full flow runnable.
 - **Email notifications:** payment confirmations are delivered by email through the notification service's pluggable channel design, in addition to in-app and WebSocket delivery.
@@ -212,11 +213,11 @@ Every push to `main` runs the GitHub Actions pipeline (`.github/workflows/ci.yml
 
 1. **Build + unit tests** for all 12 backend services and the Eureka/Config servers.
 2. **Compose smoke test:** the full `docker compose` stack must come up healthy, which includes the Angular production build (`ng build --configuration production` inside the frontend image).
-3. **End-to-end suite** (`scripts/e2e.sh`, 16 steps) against the real running stack: register -> OTP verify (via MailHog) -> login -> profile + avatar -> driver online + location -> promo + tiered estimates -> ride request/accept/start/complete with breadcrumbs -> Kafka payment -> charge + receipt -> payment confirmation email (via MailHog) -> notifications -> driver earnings.
+3. **End-to-end suite** (`scripts/e2e.sh`) against the real running stack: register -> OTP verify (via MailHog) -> login -> profile + avatar -> two drivers online with locations -> promo + tiered estimates -> ride request with multi-driver dispatch (nearby driver sees the pending offer, a far-away driver gets none and cannot accept) -> accept/start/complete with breadcrumbs -> Kafka payment -> charge + receipt -> payment confirmation email (via MailHog) -> notifications -> driver earnings.
 
 ## 🛡️ Hardening and load test
 
-Race-safe ride accept, participant-verified ratings, idempotent Stripe webhooks, bounded ride history without N+1 queries, per-request ids in logs. A k6 run in CI (40 req/s sustained for 45 s on a shared runner) measured p95 33 ms with 0 failures. What is verified and what is not covered (no Flyway, polling instead of websocket for driver requests, no destination search) is in `docs/ENGINEERING.md` and `docs/Ryde-Engineering-Report.pdf`.
+Race-safe ride accept with multi-driver dispatch, participant-verified ratings, idempotent Stripe webhooks, Flyway-managed schemas, bounded ride history without N+1 queries, per-request ids in logs. A k6 run in CI (40 req/s sustained for 45 s on a shared runner) measured p95 33 ms with 0 failures. What is verified and what is not covered (no websocket push for driver offers, ride history capped rather than paged) is in `docs/ENGINEERING.md` and `docs/Ryde-Engineering-Report.pdf`.
 
 ## 📚 Documentation
 
