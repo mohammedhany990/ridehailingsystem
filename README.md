@@ -125,29 +125,27 @@ All database schemas are automatically initialized, schemas built, and sample da
 * Docker and Docker Compose
 * (Only for building without Docker) Java 21+ and Maven 3.8+, or the included `./mvnw`
 
-### 1. Clone and configure
+### 1. Clone and run (one command)
 ```bash
 git clone https://github.com/mohammedhany990/ridehailingsystem.git
 cd ridehailingsystem
-cp .env.example .env
+./scripts/start.sh
 ```
 
-Fill these values in `.env` (everything else can stay empty/false for a first run):
+`start.sh` creates `.env` with random secrets for anything missing (your own values are kept), starts every service **plus MailHog and the frontend**, waits until everything is healthy, and prints the URLs:
 
-| Variable | What to put |
-| :--- | :--- |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` | Any credentials - the databases initialize with them on first run |
-| `MONGO_USER` / `MONGO_PASSWORD` | Same idea for MongoDB |
-| `SPRING_DATA_REDIS_PASSWORD` | Any password for Redis |
-| `JWT_SECRET` | A long random base64 secret, e.g. `openssl rand -base64 48` |
-| `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | A Gmail address + [app password](https://myaccount.google.com/apppasswords), needed for OTP signup emails |
+* App: http://localhost:8080
+* **MailHog: http://localhost:8025** - signup OTP emails land here. MailHog is defined in `docker-compose.e2e.yml`, so always start with that file (the script does). If MailHog is down: `docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d mailhog`
+* Gateway: http://localhost:8888
 
-Optional (documented in `.env.example`): Stripe **test** keys for the real card sheet, a Google OAuth Client ID for the Google button, an RS256 keypair (`./scripts/generate-jwt-keys.sh`), and `INTERNAL_SERVICE_TOKEN` (`openssl rand -hex 32`, recommended).
+Wipe everything (containers, volumes, databases) and start again: `./scripts/reset.sh`.
 
-### 2. Run the whole stack
+Optional values in `.env` (see `.env.example`): Stripe **test** keys for the real card sheet, a Google OAuth Client ID for the Google button, and real SMTP credentials if you do not want MailHog (use plain `docker compose up --build -d` then).
+
+### 2. Run manually (same as the script, without the wrapper)
 ```bash
-docker compose up --build -d
-docker compose ps
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml ps
 ```
 
 ### 3. Open the app
