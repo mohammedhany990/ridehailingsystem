@@ -128,8 +128,8 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   `,
   styles: `
     .stars { display: flex; justify-content: center; gap: 6px; margin: 8px 0; }
-    .star { background: none; border: none; font-size: 30px; color: var(--line); padding: 0 2px; line-height: 1; }
-    .star.on { color: #f5b301; }
+      .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
+    .star.on { color: #f5b301; opacity: 1; }
     .err-banner {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 240px); left: 16px; right: 16px; z-index: 450;
       background: var(--bg-elev); border: 1px solid var(--danger); border-radius: var(--radius-md);

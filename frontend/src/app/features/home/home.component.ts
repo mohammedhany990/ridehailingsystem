@@ -281,8 +281,8 @@ const TIERS: TierOption[] = [
 
     .rate { margin: 12px 0 4px; }
     .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
-    .star { background: none; border: none; font-size: 30px; color: var(--line); padding: 0 2px; line-height: 1; }
-    .star.on { color: #f5b301; }
+      .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
+    .star.on { color: #f5b301; opacity: 1; }
     .rate-submit { padding: 9px 22px; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
     .sheet {
