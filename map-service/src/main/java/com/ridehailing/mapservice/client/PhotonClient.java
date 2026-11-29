@@ -10,6 +10,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.StringJoiner;
 
 /** Fallback geocoder (OpenStreetMap data via Photon) used when Nominatim is blocked, slow or rate limited. */
@@ -44,6 +45,26 @@ public class PhotonClient {
                 .retrieve()
                 .body(JsonNode.class);
 
+        return parseFeatures(root);
+    }
+
+    /** Human readable label for a point, or empty when nothing is known there. */
+    public Optional<PlaceResult> reverse(double lat, double lng) {
+        String url = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
+                .queryParam("lat", lat)
+                .queryParam("lon", lng)
+                .queryParam("limit", 1)
+                .build().toUriString();
+        JsonNode root = restClient.get()
+                .uri(url)
+                .header("User-Agent", userAgent)
+                .retrieve()
+                .body(JsonNode.class);
+        List<PlaceResult> found = parseFeatures(root);
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
+    }
+
+    private List<PlaceResult> parseFeatures(JsonNode root) {
         List<PlaceResult> places = new ArrayList<>();
         JsonNode features = root == null ? null : root.path("features");
         if (features == null || !features.isArray()) {

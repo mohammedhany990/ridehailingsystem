@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -53,7 +54,7 @@ public class MapService {
     }
 
     /**
-     * Nominatim first (public instance, needs an identifying User-Agent and is rate limited), Photon as fallback.
+     * Photon first (built for search-as-you-type, OpenStreetMap data), Nominatim as fallback.
      * Throws {@link PlaceSearchUnavailableException} only when every provider failed, so callers can tell
      * "no places match" from "search is down".
      */
@@ -68,24 +69,24 @@ public class MapService {
         if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_TTL_MS) {
             return hit.results();
         }
-        Exception nominatimFailure = null;
+        Exception photonFailure = null;
         List<PlaceResult> results = null;
         try {
-            results = nominatimClient.search(query, limit, lat, lng);
+            results = photonClient.search(query, limit, lat, lng);
         } catch (Exception e) {
-            nominatimFailure = e;
-            log.warn("Nominatim search failed for '{}': {}", query, e.toString());
+            photonFailure = e;
+            log.warn("Photon search failed for '{}': {}", query, e.toString());
         }
         if (results == null || results.isEmpty()) {
             try {
-                List<PlaceResult> fallback = photonClient.search(query, limit, lat, lng);
+                List<PlaceResult> fallback = nominatimClient.search(query, limit, lat, lng);
                 if (!fallback.isEmpty() || results == null) {
                     results = fallback;
                 }
             } catch (Exception e) {
-                log.warn("Photon search failed for '{}': {}", query, e.toString());
-                if (nominatimFailure != null) {
-                    throw new PlaceSearchUnavailableException("Place search is unavailable", nominatimFailure);
+                log.warn("Nominatim search failed for '{}': {}", query, e.toString());
+                if (photonFailure != null) {
+                    throw new PlaceSearchUnavailableException("Place search is unavailable", photonFailure);
                 }
             }
         }
@@ -95,9 +96,19 @@ public class MapService {
         if (searchCache.size() >= CACHE_MAX) {
             searchCache.clear();
         }
-        if (nominatimFailure == null || !results.isEmpty()) {
+        if (photonFailure == null || !results.isEmpty()) {
             searchCache.put(key, new Cached(results, System.currentTimeMillis()));
         }
         return results;
+    }
+
+    /** Name of the place at a point (for "is this where you are?"); empty when no provider knows it. */
+    public Optional<PlaceResult> reversePlace(double lat, double lng) {
+        try {
+            return photonClient.reverse(lat, lng);
+        } catch (Exception e) {
+            log.warn("Photon reverse failed for {},{}: {}", lat, lng, e.toString());
+            return Optional.empty();
+        }
     }
 }

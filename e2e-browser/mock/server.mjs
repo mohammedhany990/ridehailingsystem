@@ -1,0 +1,129 @@
+// Stand-in backend for local UI checks only (the real stack runs in CI). Search/reverse go to real Photon.
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+
+const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser', import.meta.url).pathname;
+const users = new Map();
+const drivers = new Map();
+const rides = new Map();
+const payments = new Map();
+let seq = 1;
+const id = () => 'id-' + seq++;
+const jwt = (u) => 'x.' + Buffer.from(JSON.stringify({ sub: u.id, userId: u.id, role: u.role, exp: 9999999999 })).toString('base64url') + '.y';
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
+const ok = (data) => ({ success: true, message: 'ok', data });
+const delayMs = Number(process.env.SEARCH_DELAY ?? 0);
+export const state = { searchFail: false };
+
+function authUser(req) {
+  const t = (req.headers.authorization ?? '').replace('Bearer ', '');
+  try { return users.get(JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).sub); } catch { return null; }
+}
+const body = (req) => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
+
+async function photon(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'ridehailing-system/1.0 (portfolio project)' } });
+  return r.json();
+}
+function toPlaces(root) {
+  return (root.features ?? []).map((f) => {
+    const p = f.properties ?? {}; const name = p.name ?? p.street ?? '';
+    const parts = [name]; for (const k of ['street', 'district', 'city', 'state', 'country']) if (p[k] && !parts.includes(p[k])) parts.push(p[k]);
+    return { name, displayName: parts.join(', '), lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
+  }).filter((x) => x.name);
+}
+
+const api = http.createServer(async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Allow-Methods', '*');
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  const u = new URL(req.url, 'http://x');
+  const p = u.pathname;
+  const send = (obj, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  const b = ['POST', 'PUT'].includes(req.method) ? await body(req) : {};
+  const me = authUser(req);
+  try {
+    if (p === '/api/auth/register') {
+      const user = { id: id(), name: b.name, email: b.email, phone: b.phone, role: b.role, password: b.password, verified: false, rating: 5, avatarUrl: null, createdAt: new Date().toISOString() };
+      users.set(user.id, user); return send(ok(null));
+    }
+    if (p === '/api/auth/verify-email') { for (const x of users.values()) if (x.email === b.email) x.verified = true; return send(ok(null)); }
+    if (p === '/api/auth/login') {
+      const x = [...users.values()].find((q) => q.email === b.email && q.password === b.password);
+      if (!x) return send({ success: false, message: 'Bad credentials' }, 401);
+      return send(ok({ accessToken: jwt(x), refreshToken: jwt(x) }));
+    }
+    if (p === '/api/auth/profile/me') return send(ok(me));
+    if (p === '/api/maps/search') {
+      if (state.searchFail) return send({ message: 'down' }, 503);
+      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+      const lat = u.searchParams.get('lat'); const lng = u.searchParams.get('lng');
+      const root = await photon(`https://photon.komoot.io/api/?limit=6&q=${encodeURIComponent(u.searchParams.get('q'))}${lat ? `&lat=${lat}&lon=${lng}` : ''}`);
+      return send({ results: toPlaces(root) });
+    }
+    if (p === '/api/maps/reverse') {
+      const root = await photon(`https://photon.komoot.io/reverse?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&limit=1`);
+      return send({ results: toPlaces(root) });
+    }
+    if (p === '/api/maps/route') {
+      const km = Math.hypot(b.pickupLat - b.dropoffLat, b.pickupLng - b.dropoffLng) * 111;
+      return send({ route: { distanceKm: km, durationMinutes: km * 2.5, geometry: [[b.pickupLng, b.pickupLat], [b.dropoffLng, b.dropoffLat]] } });
+    }
+    if (p === '/api/pricing/estimate') {
+      const km = b.distanceKm ?? 5; const mult = { MOTO: 0.7, STANDARD: 1, COMFORT: 1.3, XL: 1.6, PREMIUM: 2 }[b.vehicleType] ?? 1;
+      return send(ok({ estimatedMinFare: Math.round(20 + km * 6 * mult), estimatedMaxFare: Math.round(30 + km * 8 * mult), surgeMultiplier: 1, currency: 'EGP', vehicleType: b.vehicleType, distanceKm: km, durationMinutes: 10, promoCode: null, discountAmount: null }));
+    }
+    if (p === '/api/drivers' && req.method === 'POST') { drivers.set(me.id, { id: me.id, status: 'OFFLINE' }); return send(ok(drivers.get(me.id)), 201); }
+    if (p === '/api/drivers/me') return drivers.has(me.id) ? send(ok(drivers.get(me.id))) : send({ success: false, message: 'none' }, 404);
+    if (p === '/api/drivers/me/online') { drivers.get(me.id).status = 'ONLINE'; return send(ok(null)); }
+    if (p === '/api/drivers/me/offline') { drivers.get(me.id).status = 'OFFLINE'; return send(ok(null)); }
+    if (p.startsWith('/api/location')) return send(ok({ lat: 30.31, lng: 31.31 }));
+    if (p === '/api/payments/earnings/me/daily') return send(ok([]));
+    if (p === '/api/payments/driver/me') return send(ok({ content: [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED') }));
+    if (p === '/api/notifications/me') return send(ok([]));
+    if (p === '/api/notifications/me/unread-count') return send(ok(0));
+    if (p === '/api/rides/request') {
+      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, negotiatedAmount: null, cancellation: null };
+      rides.set(r.id, r); return send(ok(r), 201);
+    }
+    if (p === '/api/rides/rider/history') return send(ok([...rides.values()].filter((r) => r.riderId === me.id)));
+    let m;
+    if ((m = p.match(/^\/api\/rides\/driver\/([^/]+)\/(history|pending)$/))) {
+      const list = [...rides.values()];
+      return send(ok(m[2] === 'pending' ? list.filter((r) => r.status === 'REQUESTED') : list.filter((r) => r.driverId === m[1])));
+    }
+    if ((m = p.match(/^\/api\/rides\/([^/]+)\/(accept|start|complete|cancel)$/))) {
+      const r = rides.get(m[1]);
+      if (m[2] === 'accept') { r.status = 'ACCEPTED'; r.driverId = b.driverId; r.acceptedAt = new Date().toISOString(); }
+      if (m[2] === 'start') { r.status = 'IN_PROGRESS'; r.startedAt = new Date().toISOString(); }
+      if (m[2] === 'complete') {
+        r.status = 'COMPLETED'; r.completedAt = new Date().toISOString(); r.fare = { baseFare: 20, distanceKm: 5, surgeMultiplier: 1, totalAmount: 55, currency: 'EGP' };
+        payments.set(r.id, { id: 'pay-' + r.id, rideId: r.id, driverId: r.driverId, amount: 55, currency: 'EGP', status: 'PENDING', createdAt: new Date().toISOString() });
+      }
+      if (m[2] === 'cancel') { r.status = 'CANCELLED'; r.cancellation = { reason: b.reason ?? '', cancelledBy: 'RIDER', cancelledAt: new Date().toISOString(), cancellationFee: 0 }; }
+      return send(ok(r));
+    }
+    if ((m = p.match(/^\/api\/rides\/([^/]+)\/(offers|trail)$/))) return send(ok(m[2] === 'offers' ? [] : { rideId: m[1], status: 'COMPLETED', pointCount: 0, points: [] }));
+    if ((m = p.match(/^\/api\/rides\/([^/]+)\/breadcrumbs$/))) return send(ok(null));
+    if ((m = p.match(/^\/api\/rides\/([^/]+)$/))) return send(ok(rides.get(m[1])));
+    if (p === '/api/payments/me') return send(ok({ content: [...payments.values()].filter((x) => rides.get(x.rideId)?.riderId === me.id) }));
+    if ((m = p.match(/^\/api\/payments\/([^/]+)\/charge$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); x.status = 'SUCCEEDED'; return send(ok({ ...x, gateway: 'simulated', clientSecret: null })); }
+    if ((m = p.match(/^\/api\/payments\/([^/]+)\/(confirm-simulated|refresh-status)$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); x.status = 'SUCCEEDED'; return send(ok(x)); }
+    if (p === '/api/payments/config') return send(ok({ gateway: 'simulated', publishableKey: null }));
+    if ((m = p.match(/^\/api\/payments\/ride\/([^/]+)\/receipt$/))) { const x = payments.get(m[1]); return send(ok({ receiptNumber: 'R-1', paymentId: x.id, rideId: m[1], amount: x.amount, currency: 'EGP', status: x.status, paymentMethod: 'simulated', issuedAt: new Date().toISOString() })); }
+    if (p === '/api/ratings') return send(ok(null));
+    if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
+    send({ success: false, message: 'mock: unhandled ' + req.method + ' ' + p }, 404);
+  } catch (e) { send({ success: false, message: String(e) }, 500); }
+});
+
+const web = http.createServer((req, res) => {
+  let f = path.join(DIST, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html');
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] ?? 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+api.listen(8888); web.listen(8090);
+console.log('mock on 8090/8888');

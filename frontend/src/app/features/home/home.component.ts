@@ -1,4 +1,4 @@
-import { Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { forkJoin, Subscription, interval, switchMap } from 'rxjs';
@@ -10,7 +10,9 @@ import { TPipe } from '../../shared/t.pipe';
 import { FareEstimate, FareOffer, PlaceResult, Ride } from '../../core/models';
 import { StripeSheetComponent } from '../pay/stripe-sheet.component';
 import { ApiService } from '../../core/api.service';
-import { GOOD_ACCURACY_M, GeoService, describeGeo, isBrave } from '../../core/geo.service';
+import { GeoFix, GeoService } from '../../core/geo.service';
+import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
+import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
 
 type Stage = 'pickup' | 'dropoff' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -33,7 +35,7 @@ const TIERS: TierOption[] = [
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [MapComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
+  imports: [MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
   template: `
     @if (isDriver()) {
       <app-driver-home />
@@ -41,66 +43,31 @@ const TIERS: TierOption[] = [
     <app-map #map (tapped)="onMapTap($event)" (pickupMoved)="onPickupMoved($event)" />
 
     @if (stage() === 'pickup' || stage() === 'dropoff') {
-      <div class="hint-card">
-        <strong>{{ (stage() === 'pickup' ? 'home.pickup' : 'home.dropoff') | t }}</strong>
-        <span>{{ 'home.whereTo' | t }}</span>
-      </div>
-    }
-
-    @if (stage() === 'dropoff') {
-      <div class="search-card">
-        <input
-          id="destination-search"
-          type="text"
-          [placeholder]="'home.searchDestination' | t"
-          [value]="searchQuery()"
-          (input)="onSearchInput($event)"
-          (keydown.enter)="searchNow()"
-          autocomplete="off"
-        />
-        @if (searching()) {
-          <p class="search-status">{{ 'home.searching' | t }}</p>
-        } @else if (searchResults().length) {
-          <ul class="search-results">
-            @for (place of searchResults(); track place.displayName) {
-              <li>
-                <button type="button" class="search-result" (click)="choosePlace(place)">
-                  <strong>{{ place.name }}</strong>
-                  <span>{{ place.displayName }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        } @else if (searchFailed()) {
-          <p class="search-status" role="alert">{{ 'home.searchFailed' | t }}</p>
-        } @else if (searchTried() && searchQuery().trim().length >= 2) {
-          <p class="search-status">{{ 'home.noResults' | t }}</p>
-        }
-      </div>
-    }
-
-    @if (stage() === 'pickup' || stage() === 'dropoff') {
-      <button type="button" class="locate-btn" [class.busy]="locating()" (click)="locate()" [attr.aria-label]="'home.locate' | t">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
-      </button>
-      @if (locateError()) {
-        <div class="locate-error" role="alert">
-          {{ locateError() | t }}
-          @if (locateDiag()) { <small class="diag" data-testid="locate-diag">{{ locateDiag() }}</small> }
-          @if (braveHint()) { <small class="diag">{{ 'home.locateBrave' | t }}</small> }
-        </div>
-      }
-      @if (locateWarn()) {
-        <div class="locate-warn" role="status">
-          {{ locateWarn() | t }}
-          @if (locateWarn() === 'home.locateSaved') {
-            <button type="button" class="warn-link" (click)="locate(true)">{{ 'home.useBrowserLocation' | t }}</button>
-          } @else {
-            @if (locateDiag()) { <small class="diag" data-testid="locate-diag">{{ locateDiag() }}</small> }
-            @if (braveHint()) { <small class="diag">{{ 'home.locateBrave' | t }}</small> }
+      <div class="top-stack">
+        <div class="hint-card">
+          <strong>{{ (stage() === 'pickup' ? 'home.pickup' : 'home.dropoff') | t }}</strong>
+          <span>{{ 'home.whereTo' | t }}</span>
+          @if (stage() === 'dropoff' && pickupLabel()) {
+            <span class="pk" data-testid="pickup-label">{{ pickupLabel() }}</span>
           }
         </div>
-      }
+        @if (stage() === 'pickup') {
+          <app-place-search #pickupSearch inputId="pickup-search" placeholder="home.searchPickup" [bias]="biasPoint()" (picked)="onPickupPicked($event)" />
+        } @else {
+          <app-place-search #destSearch inputId="destination-search" placeholder="home.searchDestination" [bias]="biasPoint()" (picked)="onDestinationPicked($event)" (edited)="onDestEdited()" />
+        }
+        <app-location-setter #setter (chosen)="onLocationChosen($event)" (previewed)="onLocationPreview($event)" (declined)="onLocationDeclined()" />
+      </div>
+      <button type="button" class="locate-btn" [class.raised]="pendingDest()" data-testid="rider-locate" (click)="locate()" [attr.aria-label]="'home.locate' | t">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
+      </button>
+    }
+
+    @if (stage() === 'dropoff' && pendingDest(); as place) {
+      <div class="dest-confirm" data-testid="dest-confirm">
+        <div class="dc-text"><strong>{{ place.name }}</strong><span>{{ place.displayName }}</span></div>
+        <button type="button" class="cta" data-testid="dest-confirm-btn" (click)="confirmDestination()">{{ 'home.confirmDestination' | t }}</button>
+      </div>
     }
 
     @if (stage() === 'estimate') {
@@ -268,13 +235,28 @@ const TIERS: TierOption[] = [
   `,
   styles: `
     :host { display: block; position: absolute; inset: 0; }
-    .hint-card {
+    .top-stack {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 50%; transform: translateX(-50%);
-      background: var(--bg-glass); backdrop-filter: blur(16px); border: 1px solid var(--line);
-      border-radius: var(--radius-lg); padding: 12px 22px; text-align: center; z-index: 400;
-      display: flex; flex-direction: column; gap: 2px; animation: pop var(--dur-med) var(--ease-out);
-      box-shadow: var(--shadow-md); white-space: nowrap;
+      width: min(420px, calc(100% - 32px)); z-index: 450;
+      display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - 190px); overflow: visible;
     }
+    .hint-card {
+      align-self: center; background: var(--bg-glass); backdrop-filter: blur(16px); border: 1px solid var(--line);
+      border-radius: var(--radius-lg); padding: 10px 22px; text-align: center; max-width: 100%;
+      display: flex; flex-direction: column; gap: 2px; animation: pop var(--dur-med) var(--ease-out);
+      box-shadow: var(--shadow-md);
+    }
+    .hint-card .pk { color: var(--brand-strong); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+    .locate-btn.raised { bottom: calc(env(safe-area-inset-bottom, 0px) + 196px); }
+    .dest-confirm {
+      position: absolute; z-index: 460; left: 16px; right: 80px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+      max-width: 420px; margin-inline: auto; padding: 12px 14px; border-radius: var(--radius-lg);
+      background: var(--bg-elev); border: 1px solid var(--brand); box-shadow: var(--shadow-lg);
+      display: flex; flex-direction: column; gap: 10px; animation: pop var(--dur-med) var(--ease-out);
+    }
+    .dc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .dc-text strong { font-size: 15px; }
+    .dc-text span { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .locate-btn {
       position: absolute; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); z-index: 450;
       width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
@@ -283,11 +265,6 @@ const TIERS: TierOption[] = [
     }
     .locate-btn:active { transform: scale(0.92); }
     .locate-btn.busy { opacity: 0.6; }
-    .locate-error {
-      position: absolute; left: 16px; right: 80px; bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); z-index: 450;
-      background: var(--bg-elev); border: 1px solid var(--danger); color: var(--text);
-      border-radius: var(--radius-md); padding: 10px 14px; font-size: 13px; box-shadow: var(--shadow-md);
-    }
 
     .rate { margin: 12px 0 4px; }
     .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
@@ -295,28 +272,6 @@ const TIERS: TierOption[] = [
     .star.on { color: #f5b301; }
     .rate-submit { padding: 9px 22px; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
-    .search-card {
-      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 168px); left: 50%; transform: translateX(-50%);
-      width: min(420px, calc(100% - 32px)); z-index: 450;
-      background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-md); overflow: hidden; animation: pop var(--dur-med) var(--ease-out);
-    }
-    .search-card input {
-      width: 100%; padding: 13px 16px; border: none; background: transparent; color: var(--text);
-      font-size: 14px; min-height: 44px;
-    }
-    .search-card input:focus { outline: none; }
-    .search-status { margin: 0; padding: 10px 16px; font-size: 13px; color: var(--text-dim); border-top: 1px solid var(--line); }
-    .search-results { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; border-top: 1px solid var(--line); }
-    .search-result {
-      display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: start;
-      padding: 10px 16px; min-height: 44px; background: transparent; border: none; color: var(--text);
-      border-bottom: 1px solid var(--line); cursor: pointer;
-    }
-    .search-result:last-child { border-bottom: none; }
-    .search-result:hover, .search-result:focus-visible { background: var(--brand-soft); }
-    .search-result strong { font-size: 14px; }
-    .search-result span { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sheet {
       position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); left: 0; right: 0; z-index: 400;
       background: var(--bg-elev); border: 1px solid var(--line); border-bottom: none;
@@ -434,7 +389,7 @@ const TIERS: TierOption[] = [
     }
   `,
 })
-export class HomeComponent implements OnDestroy {
+export class HomeComponent implements AfterViewInit, OnDestroy {
   @ViewChild('map') map!: MapComponent;
 
   private rideService = inject(RideService);
@@ -445,12 +400,10 @@ export class HomeComponent implements OnDestroy {
   private router = inject(Router);
 
   readonly stage = signal<Stage>('pickup');
-  readonly locating = signal(false);
   readonly stars = signal(0);
   readonly rated = signal(false);
   readonly searchLong = signal(false);
   private searchTimer?: ReturnType<typeof setTimeout>;
-  readonly locateError = signal('');
   readonly tiers = signal<TierOption[]>(TIERS.map((t) => ({ ...t })));
   readonly selectedTier = signal('STANDARD');
   readonly ride = signal<Ride | null>(null);
@@ -468,12 +421,6 @@ export class HomeComponent implements OnDestroy {
   readonly receipt = signal('');
   readonly proposedFare = signal<number | null>(null);
   readonly offers = signal<FareOffer[]>([]);
-  readonly searchQuery = signal('');
-  readonly searchResults = signal<PlaceResult[]>([]);
-  readonly searching = signal(false);
-  readonly searchTried = signal(false);
-  private searchDebounce?: ReturnType<typeof setTimeout>;
-  private searchSeq = 0;
 
   readonly pendingOffers = computed(() => this.offers().filter((o) => o.status === 'PENDING'));
   readonly suggestedFare = computed(() => {
@@ -499,61 +446,97 @@ export class HomeComponent implements OnDestroy {
       .subscribe({ next: () => this.rated.set(true), error: () => this.rated.set(true) });
   }
 
-  locate(ignoreSaved = false): void {
-    this.locateError.set('');
-    this.locateWarn.set('');
-    this.map.clearAccuracy();
-    const saved = ignoreSaved ? null : this.geo.saved();
-    if (saved) {
-      // The user already corrected their position by hand; a laptop's browser guess must not override that.
-      this.map.showMe(saved.lat, saved.lng);
-      this.locateWarn.set('home.locateSaved');
-      this.locateDiag.set('');
-      this.braveHint.set(false);
-      if (this.stage() === 'pickup') this.onTap(saved);
-      return;
-    }
-    if (ignoreSaved) this.geo.clear();
-    this.locating.set(true);
-    this.geo.bestFix().then((r) => {
-      this.locating.set(false);
-      this.locateDiag.set(describeGeo(r));
-      this.braveHint.set(isBrave() && (!r.ok || r.fix.accuracy > GOOD_ACCURACY_M));
-      if (!r.ok) {
-        this.locateError.set(r.reason === 'denied' ? 'home.locateDenied' : r.reason === 'unavailable' ? 'home.locateUnavailable' : 'home.locateFailed');
-        return;
-      }
-      const { fix } = r;
-      this.map.showMe(fix.lat, fix.lng, fix.accuracy);
-      if (fix.accuracy > GOOD_ACCURACY_M) {
-        // Coarse (Wi-Fi/IP based) fix: do not present it as the user's position. Ask them to tap the real spot.
-        this.locateWarn.set('home.locateApprox');
-        return;
-      }
-      this.locateWarn.set('home.locateCheck');
-      // Only the pickup step uses the device position; it never overwrites the destination.
-      if (this.stage() === 'pickup') this.onTap({ lat: fix.lat, lng: fix.lng });
-    });
+  private geo = inject(GeoService);
+  @ViewChild('setter') setter?: LocationSetterComponent;
+  @ViewChild('pickupSearch') pickupSearch?: PlaceSearchComponent;
+  @ViewChild('destSearch') destSearch?: PlaceSearchComponent;
+  readonly pendingDest = signal<PlaceResult | null>(null);
+  readonly pickupLabel = signal('');
+
+  ngAfterViewInit(): void {
+    const saved = this.geo.saved();
+    if (saved) setTimeout(() => this.map?.centerOn(saved.lat, saved.lng), 0);
   }
 
-  private geo = inject(GeoService);
-  readonly locateWarn = signal('');
-  readonly locateDiag = signal('');
-  readonly braveHint = signal(false);
+  /** Suggestions rank places near the rider first (otherwise "Tahrir" finds Iraq before Cairo). */
+  biasPoint(): { lat: number; lng: number } | null {
+    return this.pickup ?? this.geo.saved();
+  }
+
+  locate(): void {
+    this.setter?.locate();
+  }
+
+  onLocationPreview(fix: GeoFix): void {
+    this.map.showMe(fix.lat, fix.lng, fix.accuracy);
+  }
+
+  onLocationDeclined(): void {
+    this.map.clearAccuracy();
+    (this.pickupSearch ?? this.destSearch)?.focus();
+  }
+
+  /** A location the user confirmed (or had saved) becomes the pickup. */
+  onLocationChosen(c: ChosenLocation): void {
+    this.map.clearAccuracy();
+    this.setter?.hide();
+    this.pickupLabel.set(c.label ?? '');
+    this.setPickupPoint({ lat: c.lat, lng: c.lng });
+  }
+
+  private setPickupPoint(point: { lat: number; lng: number }): void {
+    if (this.stage() === 'pickup') {
+      this.onTap(point);
+    } else if (this.stage() === 'dropoff') {
+      this.pickup = point;
+      this.map.setPickup(point.lat, point.lng);
+    }
+    this.map.centerOn(point.lat, point.lng);
+  }
+
+  onPickupPicked(place: PlaceResult): void {
+    const point = { lat: place.lat, lng: place.lng };
+    this.geo.save(point, place.displayName);
+    this.pickupLabel.set(place.name);
+    this.setter?.hide();
+    this.setPickupPoint(point);
+  }
+
+  onDestinationPicked(place: PlaceResult): void {
+    this.pendingDest.set(place);
+    this.map.setDropoff(place.lat, place.lng);
+    this.map.centerOn(place.lat, place.lng);
+  }
+
+  onDestEdited(): void {
+    if (this.pendingDest()) {
+      this.pendingDest.set(null);
+      this.map.clearDropoff();
+    }
+  }
+
+  confirmDestination(): void {
+    const place = this.pendingDest();
+    if (!place) return;
+    this.pendingDest.set(null);
+    this.onTap({ lat: place.lat, lng: place.lng });
+  }
 
   /** A tap on the map while choosing the pickup is the user telling us where they really are: remember it. */
   onMapTap(point: { lat: number; lng: number }): void {
+    this.pendingDest.set(null);
     if (this.stage() === 'pickup') {
-      this.geo.save(point);
-      this.locateWarn.set('');
+      this.setter?.hide();
+      this.pickupLabel.set('');
+      void this.geo.remember(point).then((label) => { if (label) this.pickupLabel.set(label); });
     }
     this.onTap(point);
   }
 
   onPickupMoved(point: { lat: number; lng: number }): void {
     this.pickup = point;
-    this.geo.save(point);
-    this.locateWarn.set('');
+    this.pickupLabel.set('');
+    void this.geo.remember(point).then((label) => { if (label) this.pickupLabel.set(label); });
     if (this.stage() === 'estimate') this.loadRouteAndEstimates();
   }
 
@@ -567,8 +550,7 @@ export class HomeComponent implements OnDestroy {
     this.proposedFare.set(null);
     this.promo.set('');
     this.promoMessage.set('');
-    this.searchQuery.set('');
-    this.searchResults.set([]);
+    this.pendingDest.set(null);
     this.stage.set('dropoff');
   }
 
@@ -582,84 +564,6 @@ export class HomeComponent implements OnDestroy {
       this.map.setDropoff(point.lat, point.lng);
       this.loadRouteAndEstimates();
     }
-  }
-
-  onSearchInput(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    this.searchQuery.set(value);
-    this.searchFailed.set(false);
-    clearTimeout(this.searchDebounce);
-    if (value.trim().length < 2) {
-      this.searchSeq++;
-      this.searching.set(false);
-      this.searchTried.set(false);
-      this.searchResults.set([]);
-      return;
-    }
-    this.searchDebounce = setTimeout(() => this.runSearch(value.trim()), 350);
-  }
-
-  searchNow(): void {
-    const q = this.searchQuery().trim();
-    if (q.length < 2) return;
-    clearTimeout(this.searchDebounce);
-    this.runSearch(q);
-  }
-
-  readonly searchFailed = signal(false);
-
-  /** Rank places near the rider first (otherwise "Tahrir" finds Iraq before Cairo). */
-  private biasParams(): Record<string, number> {
-    return this.pickup ? { lat: this.pickup.lat, lng: this.pickup.lng } : {};
-  }
-
-  private finishSearch(seq: number, results: PlaceResult[], failed: boolean): void {
-    if (seq !== this.searchSeq) return;
-    this.searching.set(false);
-    this.searchTried.set(true);
-    this.searchFailed.set(failed);
-    this.searchResults.set(results);
-  }
-
-  private runSearch(query: string): void {
-    const seq = ++this.searchSeq;
-    this.searching.set(true);
-    this.searchFailed.set(false);
-    // map-service returns { results } directly (no { data } envelope), hence getUnwrapped.
-    this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/search', { q: query, limit: 5, ...this.biasParams() }).subscribe({
-      next: (res) => this.finishSearch(seq, res?.results ?? [], false),
-      error: () => void this.directSearch(query, seq),
-    });
-  }
-
-  /** Last resort when the backend cannot reach any geocoder: ask OpenStreetMap straight from the browser. */
-  private async directSearch(query: string, seq: number): Promise<void> {
-    try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ar,en&q=${encodeURIComponent(query)}${this.pickup ? `&viewbox=${this.pickup.lng - 1.5},${this.pickup.lat + 1.5},${this.pickup.lng + 1.5},${this.pickup.lat - 1.5}` : ''}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(String(res.status));
-      const rows = (await res.json()) as Array<{ lat: string; lon: string; name?: string; display_name?: string }>;
-      const places: PlaceResult[] = rows
-        .map((r) => ({
-          name: r.name || (r.display_name ?? '').split(',')[0].trim(),
-          displayName: r.display_name ?? '',
-          lat: Number(r.lat),
-          lng: Number(r.lon),
-        }))
-        .filter((p) => p.displayName && Number.isFinite(p.lat) && Number.isFinite(p.lng));
-      this.finishSearch(seq, places, false);
-    } catch {
-      this.finishSearch(seq, [], true);
-    }
-  }
-
-  choosePlace(place: PlaceResult): void {
-    this.searchSeq++;
-    this.searchResults.set([]);
-    this.searchTried.set(false);
-    this.searching.set(false);
-    this.searchQuery.set(place.name);
-    this.onTap({ lat: place.lat, lng: place.lng });
   }
 
   private loadRouteAndEstimates(): void {
@@ -960,6 +864,5 @@ export class HomeComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.stopPolling();
     clearTimeout(this.searchTimer);
-    clearTimeout(this.searchDebounce);
   }
 }

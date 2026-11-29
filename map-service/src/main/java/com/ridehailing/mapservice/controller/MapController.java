@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -44,6 +45,17 @@ public class MapController {
 
         return PlaceSearchResponse.builder()
                 .results(mapService.searchPlaces(q.trim(), limit, lat, lng))
+                .build();
+    }
+
+    @GetMapping("/reverse")
+    public PlaceSearchResponse reverse(
+            @RequestParam @Min(-90) @Max(90) double lat,
+            @RequestParam @Min(-180) @Max(180) double lng
+    ) {
+
+        return PlaceSearchResponse.builder()
+                .results(mapService.reversePlace(lat, lng).map(List::of).orElse(List.of()))
                 .build();
     }
 }

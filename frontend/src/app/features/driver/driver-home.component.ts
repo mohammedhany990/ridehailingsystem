@@ -7,8 +7,10 @@ import { DriverService } from '../../core/driver.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
-import { GOOD_ACCURACY_M, GeoPoint, GeoService, describeGeo, isBrave } from '../../core/geo.service';
-import { Ride } from '../../core/models';
+import { GeoFix, GeoPoint, GeoService } from '../../core/geo.service';
+import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
+import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
+import { PlaceResult, Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 
 type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
@@ -16,7 +18,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
 @Component({
   selector: 'app-driver-home',
   standalone: true,
-  imports: [MapComponent, ReactiveFormsModule, DecimalPipe, TPipe],
+  imports: [MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
     <app-map #map (tapped)="onMapTap($event)" />
 
@@ -26,59 +28,62 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
 
     @if (stage() === 'setup') {
       <div class="sheet">
-        <h2>Driver setup</h2>
-        <p class="dim">One-time: add your license to start driving.</p>
+        <h2>{{ 'drv.setup' | t }}</h2>
+        <p class="dim">{{ 'drv.setupHint' | t }}</p>
         <form [formGroup]="setupForm" (ngSubmit)="createProfile()">
-          <label for="lic">License number</label>
+          <label for="lic">{{ 'drv.license' | t }}</label>
           <input id="lic" formControlName="licenseNumber" />
-          <button class="cta" type="submit" [disabled]="setupForm.invalid">Continue</button>
+          <button class="cta" type="submit" [disabled]="setupForm.invalid">{{ 'drv.continue' | t }}</button>
         </form>
       </div>
     }
 
     @if (stage() === 'offline') {
       <div class="sheet center">
-        <h2>You're offline</h2>
-        <p class="dim">Go online to receive ride requests.</p>
-        <button class="cta" type="button" (click)="goOnline()">Go online</button>
+        <h2>{{ 'drv.offline' | t }}</h2>
+        <p class="dim">{{ 'drv.offlineHint' | t }}</p>
+        <button class="cta" type="button" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
           <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} EGP earned</p>
         }
       </div>
     }
 
-    @if (stage() === 'online') {
-      <div class="pill"><span class="pulse"></span> Online · waiting for requests</div>
-      <button class="offline-btn" type="button" data-testid="go-offline" (click)="goOffline()">Go offline</button>
-    }
-
     @if (stage() === 'offline' || stage() === 'online') {
-      <button type="button" class="locate-btn" data-testid="driver-locate" (click)="locate()" aria-label="Use my location">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
-      </button>
-      @if (locMsg()) {
-        <div class="loc-hint" [class.lower]="stage() === 'online'" role="status" data-testid="driver-loc-hint">
-          {{ locMsg() | t }}
-          @if (locMsg() === 'driver.locateSaved') {
-            <button type="button" class="warn-link" (click)="locate(true)">{{ 'home.useBrowserLocation' | t }}</button>
-          } @else {
-            @if (locDiag()) { <small class="diag" data-testid="driver-loc-diag">{{ locDiag() }}</small> }
-            @if (braveHint()) { <small class="diag">{{ 'home.locateBrave' | t }}</small> }
-          }
+      <div class="top-stack">
+        @if (stage() === 'online') {
+          <div class="pill"><span class="pulse"></span> {{ 'drv.onlineWaiting' | t }}</div>
+          <button class="offline-btn" type="button" data-testid="go-offline" (click)="goOffline()">{{ 'drv.goOffline' | t }}</button>
+        }
+        <div class="loc-bar" data-testid="driver-loc-bar">
+          <button type="button" class="lb-text" (click)="panelOpen.set(!panelOpen())" [attr.aria-expanded]="panelOpen()">
+            <small>{{ 'loc.yourLocation' | t }}</small>
+            <strong data-testid="driver-loc-label">{{ locSet() ? (locLabel() || coordsText()) : ('loc.notSet' | t) }}</strong>
+          </button>
+          <button type="button" class="locate-btn" data-testid="driver-locate" (click)="locate()" aria-label="Use my location">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
+          </button>
         </div>
-      }
+        @if (!locSet() && needLocationMsg()) {
+          <p class="need" role="alert" data-testid="driver-need-location">{{ 'driver.setLocationFirst' | t }}</p>
+        }
+        @if (panelOpen()) {
+          <app-place-search #lsearch inputId="driver-location-search" placeholder="driver.searchLocation" [bias]="biasPoint()" (picked)="onPlacePicked($event)" />
+        }
+        <app-location-setter #setter (chosen)="onLocationChosen($event)" (previewed)="onPreview($event)" (declined)="onDeclined()" />
+      </div>
     }
 
     @if (stage() === 'request') {
       <div class="sheet center request-card">
-        <p class="kicker">New ride request</p>
-        <h2>{{ activeRide()?.vehicleType }} ride</h2>
+        <p class="kicker">{{ 'drv.newRequest' | t }}</p>
+        <h2>{{ activeRide()?.vehicleType }} {{ 'drv.ride' | t }}</h2>
         @if (activeRide()?.proposedFare; as proposed) {
           <p class="proposed">{{ 'driver.proposedFare' | t }}: <strong>{{ proposed | number: '1.0-0' }} EGP</strong></p>
-          <button class="cta" type="button" (click)="accept()">Accept {{ proposed | number: '1.0-0' }} EGP</button>
+          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ proposed | number: '1.0-0' }} EGP</button>
         } @else {
-          <p class="dim">Tap accept to take this trip</p>
-          <button class="cta" type="button" (click)="accept()">Accept</button>
+          <p class="dim">{{ 'drv.tapAccept' | t }}</p>
+          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }}</button>
         }
         <div class="counter-row">
           <input #offerAmount type="number" inputmode="decimal" min="1" [placeholder]="'driver.counterPlaceholder' | t" />
@@ -92,18 +97,18 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
 
     @if (stage() === 'accepted' || stage() === 'in_progress') {
       <div class="sheet center">
-        <h2>{{ stage() === 'accepted' ? 'Head to pickup' : 'Trip in progress' }}</h2>
+        <h2>{{ (stage() === 'accepted' ? 'drv.headToPickup' : 'drv.tripInProgress') | t }}</h2>
         @if (stage() === 'accepted') {
-          <button class="cta" type="button" (click)="startTrip()">Start trip</button>
+          <button class="cta" type="button" (click)="startTrip()">{{ 'drv.startTrip' | t }}</button>
         } @else {
-          <button class="cta" type="button" (click)="completeTrip()">Complete trip</button>
+          <button class="cta" type="button" (click)="completeTrip()">{{ 'drv.completeTrip' | t }}</button>
         }
       </div>
     }
 
     @if (stage() === 'completed') {
       <div class="sheet center">
-        <h2>Trip completed</h2>
+        <h2>{{ 'drv.tripCompleted' | t }}</h2>
         @if (activeRide()?.fare; as fare) {
           <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency }}</p>
         }
@@ -117,7 +122,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
           </div>
           <button class="offer-btn" type="button" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
         }
-        <button class="cta" type="button" (click)="backOnline()">Back online</button>
+        <button class="cta" type="button" (click)="backOnline()">{{ 'drv.backOnline' | t }}</button>
       </div>
     }
   `,
@@ -157,30 +162,31 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
     .cta:active:not(:disabled) { transform: scale(0.98); }
     .cta:disabled { opacity: 0.55; }
-    .pill {
+    .top-stack {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 50%; transform: translateX(-50%);
-      background: var(--bg-glass); backdrop-filter: blur(16px); border: 1px solid var(--line);
-      border-radius: 30px; padding: 10px 20px; z-index: 400; display: flex; gap: 9px; align-items: center;
+      width: min(420px, calc(100% - 32px)); z-index: 450; display: flex; flex-direction: column; gap: 8px;
+    }
+    .pill {
+      align-self: center; background: var(--bg-glass); backdrop-filter: blur(16px); border: 1px solid var(--line);
+      border-radius: 30px; padding: 10px 20px; display: flex; gap: 9px; align-items: center;
       font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-md); white-space: nowrap;
       animation: pop var(--dur-med) var(--ease-out);
     }
     .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: pulse-dot 1.4s infinite; }
     .fare { font-size: 32px; font-weight: 800; margin: 4px 0 14px; letter-spacing: -0.02em; }
+    .loc-bar {
+      display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px;
+      background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+    }
+    .lb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: start; background: none; border: none; color: var(--text); cursor: pointer; padding: 4px 0; min-height: 44px; justify-content: center; }
+    .lb-text small { color: var(--text-dim); font-size: 11.5px; }
+    .lb-text strong { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .locate-btn {
-      position: absolute; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 134px); z-index: 450;
-      width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
-      background: var(--bg-elev); color: var(--brand-strong); border: 1px solid var(--line); box-shadow: var(--shadow-md);
+      flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--brand-soft); color: var(--brand-strong); border: 1px solid var(--line); cursor: pointer;
     }
-    .loc-hint {
-      position: absolute; z-index: 420; left: 16px; right: 80px; max-width: 420px; margin: 0 auto;
-      top: calc(env(safe-area-inset-top, 0px) + 84px); text-align: center;
-      background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-md);
-      padding: 9px 14px; font-size: 13px; box-shadow: var(--shadow-md);
-    }
-    .loc-hint.lower { top: calc(env(safe-area-inset-top, 0px) + 190px); }
-    .diag { display: block; margin-top: 4px; color: var(--text-dim); font-size: 11.5px; }
-    .warn-link { display: block; margin: 4px auto 0; padding: 6px 0; background: none; border: none; color: var(--brand-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
-    .offline-btn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 134px); left: 50%; transform: translateX(-50%); z-index: 500; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
+    .need { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--bg-elev); border: 1px solid var(--warn); font-size: 13px; }
+    .offline-btn { align-self: center; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
     .earnings { color: var(--accent); font-weight: 700; margin: 12px 0 0; }
     .request-card { border-color: var(--brand); }
     .proposed { color: var(--text-dim); font-size: 14px; margin: 0 0 10px; }
@@ -217,25 +223,32 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private wsSub?: Subscription;
   private simLat = 30.0444;
   private simLng = 31.2357;
-  private geoWatch?: number;
   private geo = inject(GeoService);
-  readonly locMsg = signal('');
-  readonly locDiag = signal('');
-  readonly braveHint = signal(false);
-  /** True once the user placed themselves on the map: browser guesses must not move the car afterwards. */
-  private manual = false;
+  @ViewChild('setter') setter?: LocationSetterComponent;
+  @ViewChild('lsearch') lsearch?: PlaceSearchComponent;
+  /** True once the driver confirmed, searched for or tapped a position. Nothing is shown or sent before that. */
+  readonly locSet = signal(false);
+  readonly locLabel = signal('');
+  readonly panelOpen = signal(true);
+  readonly needLocationMsg = signal(false);
 
   ngAfterViewInit(): void {
     const saved = this.geo.saved();
     if (saved) {
-      this.manual = true;
+      this.locSet.set(true);
+      this.locLabel.set(saved.label ?? '');
+      this.panelOpen.set(false);
       this.placeDriver(saved);
-      this.locMsg.set('driver.locateSaved');
-    } else {
-      this.map.setDriver(this.simLat, this.simLng);
-      this.locMsg.set('driver.locating');
-      this.fixFromBrowser();
+      setTimeout(() => this.setter?.useSaved(saved), 0);
     }
+  }
+
+  biasPoint(): GeoPoint | null {
+    return this.locSet() ? { lat: this.simLat, lng: this.simLng } : null;
+  }
+
+  coordsText(): string {
+    return `${this.simLat.toFixed(4)}, ${this.simLng.toFixed(4)}`;
   }
 
   private placeDriver(p: GeoPoint, center = true): void {
@@ -253,47 +266,51 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private fixFromBrowser(): void {
-    this.geo.bestFix().then((r) => {
-      this.locMsg.set('driver.locateHint');
-      this.locDiag.set(describeGeo(r));
-      this.braveHint.set(isBrave() && (!r.ok || r.fix.accuracy > GOOD_ACCURACY_M));
-      if (!r.ok || this.manual) return;
-      if (r.fix.accuracy > GOOD_ACCURACY_M) {
-        // Wi-Fi/IP guess (laptops have no GPS): show how vague it is instead of pretending it is exact.
-        this.map.showAccuracy(r.fix.lat, r.fix.lng, r.fix.accuracy);
-        return;
-      }
-      this.map.clearAccuracy();
-      this.placeDriver(r.fix);
-    });
+  locate(): void {
+    this.panelOpen.set(true);
+    this.setter?.locate();
   }
 
-  locate(ignoreSaved = false): void {
-    const saved = ignoreSaved ? null : this.geo.saved();
-    if (saved) {
-      this.manual = true;
-      this.placeDriver(saved);
-      this.locMsg.set('driver.locateSaved');
-      this.locDiag.set('');
-      this.braveHint.set(false);
-      return;
-    }
-    if (ignoreSaved) this.geo.clear();
-    this.manual = false;
-    this.locMsg.set('driver.locating');
-    this.fixFromBrowser();
+  onPreview(fix: GeoFix): void {
+    this.map.showMe(fix.lat, fix.lng, fix.accuracy);
+  }
+
+  onDeclined(): void {
+    this.map.clearMe();
+    this.panelOpen.set(true);
+    setTimeout(() => this.lsearch?.focus(), 0);
+  }
+
+  onLocationChosen(c: ChosenLocation): void {
+    this.map.clearMe();
+    this.locSet.set(true);
+    this.needLocationMsg.set(false);
+    this.locLabel.set(c.label ?? '');
+    this.panelOpen.set(false);
+    this.placeDriver(c);
+  }
+
+  onPlacePicked(place: PlaceResult): void {
+    const p = { lat: place.lat, lng: place.lng };
+    this.geo.save(p, place.displayName);
+    this.setter?.setChosen(p, place.displayName);
+    this.map.clearMe();
+    this.locSet.set(true);
+    this.needLocationMsg.set(false);
+    this.locLabel.set(place.name);
+    this.panelOpen.set(false);
+    this.placeDriver(p);
   }
 
   onMapTap(point: GeoPoint): void {
     if (this.stage() !== 'offline' && this.stage() !== 'online') return;
-    this.manual = true;
-    this.geo.save(point);
-    this.map.clearAccuracy();
+    this.map.clearMe();
+    this.setter?.setChosen(point);
+    this.locSet.set(true);
+    this.needLocationMsg.set(false);
+    this.locLabel.set('');
     this.placeDriver(point, false);
-    this.locDiag.set('');
-    this.braveHint.set(false);
-    this.locMsg.set('driver.locateSaved');
+    void this.geo.remember(point).then((label) => { if (label) this.locLabel.set(label); });
   }
 
   ngOnInit(): void {
@@ -317,6 +334,11 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   goOnline(): void {
+    if (!this.locSet()) {
+      this.needLocationMsg.set(true);
+      this.panelOpen.set(true);
+      return;
+    }
     this.driverService.goOnline().subscribe({
       next: () => {
         this.stage.set('online');
@@ -348,17 +370,6 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private startLocationLoop(): void {
     const driverId = this.auth.currentUserId();
     if (!driverId) return;
-    if (navigator.geolocation) {
-      this.geoWatch = navigator.geolocation.watchPosition(
-        (pos) => {
-          if (this.manual || pos.coords.accuracy > GOOD_ACCURACY_M) return;
-          this.simLat = pos.coords.latitude;
-          this.simLng = pos.coords.longitude;
-        },
-        () => {},
-        { enableHighAccuracy: true },
-      );
-    }
     this.locationSub = interval(5000).subscribe(() => {
       const ride = this.activeRide();
       if (ride && (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS')) {
@@ -512,6 +523,5 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.locationSub?.unsubscribe();
     this.pollSub?.unsubscribe();
     this.wsSub?.unsubscribe();
-    if (this.geoWatch !== undefined) navigator.geolocation.clearWatch(this.geoWatch);
   }
 }

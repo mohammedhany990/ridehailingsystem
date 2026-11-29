@@ -1,6 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { PlaceService } from './place.service';
 
 export interface GeoPoint { lat: number; lng: number }
+export interface SavedPoint extends GeoPoint { label?: string }
 export interface GeoFix extends GeoPoint { accuracy: number }
 export type GeoResult =
   | { ok: true; fix: GeoFix }
@@ -21,24 +23,38 @@ export function isBrave(): boolean {
 export const GOOD_ACCURACY_M = 300;
 
 /**
- * Laptops have no GPS, so the browser often returns a city-level guess (e.g. central Cairo).
- * The user can correct it by tapping the map; that choice is remembered here and wins over browser guesses.
+ * The browser can report a precise but wrong position (Brave on Linux, VPNs, Wi-Fi databases), so a detected
+ * fix is never used until the user confirms it. What the user confirmed, searched for or tapped is remembered
+ * here and wins over any later browser guess.
  */
 @Injectable({ providedIn: 'root' })
 export class GeoService {
   private readonly key = 'ryde.manualLocation';
+  private places = inject(PlaceService);
 
-  saved(): GeoPoint | null {
+  saved(): SavedPoint | null {
     try {
       const v = JSON.parse(localStorage.getItem(this.key) ?? 'null');
-      return v && Number.isFinite(v.lat) && Number.isFinite(v.lng) ? { lat: v.lat, lng: v.lng } : null;
+      return v && Number.isFinite(v.lat) && Number.isFinite(v.lng)
+        ? { lat: v.lat, lng: v.lng, label: typeof v.label === 'string' ? v.label : undefined }
+        : null;
     } catch {
       return null;
     }
   }
 
-  save(p: GeoPoint): void {
-    try { localStorage.setItem(this.key, JSON.stringify({ lat: p.lat, lng: p.lng })); } catch { /* private mode */ }
+  save(p: GeoPoint, label?: string): void {
+    try { localStorage.setItem(this.key, JSON.stringify({ lat: p.lat, lng: p.lng, label })); } catch { /* private mode */ }
+  }
+
+  /** Save now, then look up a readable name for the point and attach it if the saved point is still this one. */
+  async remember(p: GeoPoint, label?: string): Promise<string | undefined> {
+    this.save(p, label);
+    if (label) return label;
+    const name = await this.places.reverse(p.lat, p.lng);
+    const cur = this.saved();
+    if (name && cur && cur.lat === p.lat && cur.lng === p.lng) this.save(p, name);
+    return name ?? undefined;
   }
 
   clear(): void {

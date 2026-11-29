@@ -125,6 +125,14 @@ try {
   await driver.click('button:has-text("Continue")');
   await driver.waitForSelector('button:has-text("Go online")', { timeout: 30000 });
   await shot(driver, 'driver-04-offline');
+  // A browser position is only a suggestion: Go online needs a location the driver confirmed.
+  await driver.click('button:has-text("Go online")');
+  await driver.waitForSelector('[data-testid=driver-need-location]', { timeout: 10000 });
+  expect(true, 'driver: Go online without a confirmed location asks to set it first');
+  await driver.click('[data-testid=driver-locate]');
+  await driver.waitForSelector('[data-testid=loc-yes]', { timeout: 20000 });
+  await shot(driver, 'driver-04c-confirm-location');
+  await driver.click('[data-testid=loc-yes]');
   await driver.click('button:has-text("Go online")');
   await driver.waitForSelector('.pill', { timeout: 30000 });
   expect(true, 'driver: setup, go online');
@@ -145,8 +153,12 @@ try {
   await driver.waitForTimeout(7000);
 
   await rider.click('.locate-btn');
+  await rider.waitForSelector('[data-testid=loc-yes]', { timeout: 20000 });
+  expect(await rider.locator('.hint-card >> text=Pickup').count() === 1, 'rider: browser location is not used until the user confirms it');
+  await shot(rider, 'rider-03b-confirm-location');
+  await rider.click('[data-testid=loc-yes]');
   await rider.waitForSelector('.hint-card >> text=Dropoff', { timeout: 15000 });
-  expect(true, 'rider: locate-me sets pickup (hint moves to Dropoff)');
+  expect(true, 'rider: confirming the detected location sets pickup (hint moves to Dropoff)');
   await rider.waitForTimeout(1500);
   await shot(rider, 'rider-04-pickup-set');
   // Destination search must return real places through the real backend, near the pickup.
@@ -156,12 +168,14 @@ try {
   expect(nResults > 0, `rider: destination search shows ${nResults} places`);
   await shot(rider, 'rider-04b-search-results');
   const hintBox = await rider.locator('.hint-card').boundingBox();
-  const searchBox = await rider.locator('.search-card').boundingBox();
-  expect(hintBox.y + hintBox.height <= searchBox.y, 'rider: hint card does not overlap the search card');
-  await rider.fill('#destination-search', '');
-
-  const box = await rider.locator('.map-host').boundingBox();
-  await rider.mouse.click(box.x + box.width / 2 + 160, box.y + box.height / 2 - 120);
+  const searchBox = await rider.locator('app-place-search').boundingBox();
+  expect(hintBox.y + hintBox.height <= searchBox.y, 'rider: hint card does not overlap the search box');
+  await rider.locator('.search-result').first().click();
+  await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 10000 });
+  expect(await rider.locator('.leaflet-marker-icon').count() >= 2, 'rider: picking a suggestion drops a marker on the place');
+  await rider.waitForTimeout(1200);
+  await shot(rider, 'rider-04c-destination-marker');
+  await rider.click('[data-testid=dest-confirm-btn]');
   await rider.waitForSelector('.sheet .tier', { timeout: 60000 });
   await rider.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 5, null, { timeout: 60000 });
   const km = await rider.textContent('.route-summary').catch(() => '');

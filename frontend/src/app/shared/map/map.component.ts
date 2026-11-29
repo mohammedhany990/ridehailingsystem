@@ -11,7 +11,7 @@ const CAIRO: L.LatLngExpression = [30.0444, 31.2357];
   standalone: true,
   template: '<div #host class="map-host" role="application" aria-label="map"></div>',
   styles: `
-    .map-host { position: absolute; inset: 0; z-index: 1; }
+    .map-host { position: absolute; inset: 0; z-index: 1; background: var(--bg-card); }
     :host { display: block; position: absolute; inset: 0; }
   `,
 })
@@ -34,6 +34,13 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private meAccuracy?: L.Circle;
   private themeSub?: ReturnType<typeof setInterval>;
   private lastTheme = '';
+  private resizeObs?: ResizeObserver;
+  private timers: ReturnType<typeof setTimeout>[] = [];
+  private destroyed = false;
+
+  private resize(): void {
+    if (!this.destroyed) this.map?.invalidateSize();
+  }
 
   ngAfterViewInit(): void {
     this.zone.runOutsideAngular(() => {
@@ -49,6 +56,12 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       });
       L.control.zoom({ position: 'bottomleft' }).addTo(this.map);
     });
+    // The container can be laid out after Leaflet measured it (then only a patch of tiles loads): re-measure on any size change.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObs = new ResizeObserver(() => this.resize());
+      this.resizeObs.observe(this.host.nativeElement);
+    }
+    this.timers.push(setTimeout(() => this.resize(), 0), setTimeout(() => this.resize(), 400));
     this.lastTheme = this.theme.theme();
     this.themeSub = setInterval(() => {
       if (this.theme.theme() !== this.lastTheme) {
@@ -58,18 +71,53 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     }, 400);
   }
 
-  private setTiles(): void {
+  private tileProviders(dark: boolean): { url: string; attribution: string; subdomains?: string }[] {
+    const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    return dark
+      ? [
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: osm + ' &copy; Esri' },
+        { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', subdomains: 'abcd', attribution: osm + ' &copy; CARTO' },
+      ]
+      : [
+        { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: osm },
+        { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', subdomains: 'abcd', attribution: osm + ' &copy; CARTO' },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attribution: osm + ' &copy; Esri' },
+      ];
+  }
+
+  private provider = 0;
+
+  /** Use the next tile provider when the current one is blocked or failing, so the map is never left blank. */
+  private setTiles(provider = 0): void {
     const dark = this.theme.theme() === 'dark';
-    const url = dark
-      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const list = this.tileProviders(dark);
+    this.provider = provider % list.length;
+    const cfg = list[this.provider];
     if (this.tileLayer) this.tileLayer.remove();
-    this.tileLayer = L.tileLayer(url, {
+    let loaded = 0;
+    let failed = 0;
+    this.tileLayer = L.tileLayer(cfg.url, {
       maxZoom: 19,
-      attribution: dark
-        ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; Esri'
-        : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(this.map);
+      subdomains: cfg.subdomains ?? 'abc',
+      attribution: cfg.attribution,
+      updateWhenIdle: false,
+      keepBuffer: 4,
+    });
+    this.tileLayer.on('tileload', () => { loaded++; });
+    this.tileLayer.on('tileerror', (e: L.TileErrorEvent) => {
+      failed++;
+      const tile = e.tile as HTMLImageElement;
+      const tries = Number(tile.dataset['retry'] ?? 0);
+      if (tries < 2) {
+        tile.dataset['retry'] = String(tries + 1);
+        const src = tile.src.split('#')[0];
+        setTimeout(() => { tile.src = src + '#r' + (tries + 1); }, 800 * (tries + 1));
+      }
+      if (failed >= 6 && loaded === 0 && this.provider < list.length - 1) {
+        this.setTiles(this.provider + 1);
+      }
+    });
+    this.tileLayer.addTo(this.map);
   }
 
   private pinIcon(kind: 'pickup' | 'dropoff'): L.DivIcon {
@@ -107,7 +155,14 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   }
 
   centerOn(lat: number, lng: number, zoom = 16): void {
+    this.resize();
     this.map.flyTo([lat, lng], Math.max(this.map.getZoom(), zoom), { duration: 0.6 });
+  }
+
+  clearMe(): void {
+    this.meMarker?.remove();
+    this.meMarker = undefined;
+    this.clearAccuracy();
   }
 
   /** Accuracy circle for an approximate fix; does not move any pin. */
@@ -195,6 +250,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.themeSub) clearInterval(this.themeSub);
+    this.destroyed = true;
+    this.timers.forEach(clearTimeout);
+    this.resizeObs?.disconnect();
     this.map?.remove();
   }
 }

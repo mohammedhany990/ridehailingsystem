@@ -39,18 +39,18 @@ class MapServiceSearchTest {
     }
 
     @Test
-    void usesNominatimAndCachesTheAnswer() {
-        when(nominatim.search(anyString(), anyInt(), any(), any())).thenReturn(List.of(place("Tahrir")));
+    void usesPhotonAndCachesTheAnswer() {
+        when(photon.search(anyString(), anyInt(), any(), any())).thenReturn(List.of(place("Tahrir")));
         assertThat(service.searchPlaces("Tahrir", 5)).hasSize(1);
         assertThat(service.searchPlaces("tahrir", 5)).hasSize(1);
-        verify(nominatim, times(1)).search(anyString(), anyInt(), any(), any());
-        verify(photon, never()).search(anyString(), anyInt(), any(), any());
+        verify(photon, times(1)).search(anyString(), anyInt(), any(), any());
+        verify(nominatim, never()).search(anyString(), anyInt(), any(), any());
     }
 
     @Test
-    void fallsBackToPhotonWhenNominatimFails() {
-        when(nominatim.search(anyString(), anyInt(), any(), any())).thenThrow(new RestClientException("403 blocked"));
-        when(photon.search(anyString(), anyInt(), any(), any())).thenReturn(List.of(place("Benha")));
+    void fallsBackToNominatimWhenPhotonFails() {
+        when(photon.search(anyString(), anyInt(), any(), any())).thenThrow(new RestClientException("503"));
+        when(nominatim.search(anyString(), anyInt(), any(), any())).thenReturn(List.of(place("Benha")));
         assertThat(service.searchPlaces("Benha", 5)).extracting(PlaceResult::getName).containsExactly("Benha");
     }
 
@@ -66,5 +66,13 @@ class MapServiceSearchTest {
         when(nominatim.search(anyString(), anyInt(), any(), any())).thenReturn(List.of());
         when(photon.search(anyString(), anyInt(), any(), any())).thenReturn(List.of());
         assertThat(service.searchPlaces("zzzzqq", 5)).isEmpty();
+    }
+
+    @Test
+    void reverseReturnsThePlaceOrEmptyNeverThrows() {
+        when(photon.reverse(30.3, 31.3)).thenReturn(java.util.Optional.of(place("Shibin")));
+        assertThat(service.reversePlace(30.3, 31.3)).isPresent();
+        when(photon.reverse(1.0, 1.0)).thenThrow(new RestClientException("down"));
+        assertThat(service.reversePlace(1.0, 1.0)).isEmpty();
     }
 }
