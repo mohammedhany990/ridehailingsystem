@@ -342,6 +342,7 @@ public class DriverProfileService {
 
         return VehicleResponse.builder()
                 .id(vehicle.getId())
+                .vehicleType(vehicle.getVehicleType())
                 .plateNumber(vehicle.getPlateNumber())
                 .make(vehicle.getMake())
                 .model(vehicle.getModel())
