@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from "@angular/router";
 import { AuthService } from '../../core/auth.service';
@@ -27,13 +27,22 @@ import { AUTH_STYLES } from './auth.styles';
             {{ loading() ? ('common.loading' | t) + '…' : ('auth.verify' | t) }}
           </button>
         </form>
-        <p class="alt"><a href="javascript:void(0)" (click)="resend()">{{ 'auth.resend' | t }}</a></p>
+        @if (info()) {
+          <p class="alt" role="status">{{ info() | t }}</p>
+        }
+        <p class="alt">
+          @if (cooldown() > 0) {
+            <span id="resend-timer" class="resend-wait" aria-live="polite">{{ 'auth.resendIn' | t }} {{ cooldown() }}{{ 's' }}</span>
+          } @else {
+            <a id="resend-link" href="javascript:void(0)" (click)="resend()">{{ 'auth.resend' | t }}</a>
+          }
+        </p>
       </div>
     </div>
   `,
   styles: AUTH_STYLES,
 })
-export class VerifyComponent implements OnInit {
+export class VerifyComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
@@ -42,6 +51,10 @@ export class VerifyComponent implements OnInit {
   email = '';
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly info = signal('');
+  readonly cooldown = signal(0);
+  private timer?: ReturnType<typeof setInterval>;
+  private static readonly RESEND_SECONDS = 60; // matches auth-service OtpService resend limit
 
   form = this.fb.nonNullable.group({
     otp: ['', [Validators.required, Validators.pattern(/^[0-9]{6}$/)]],
@@ -50,6 +63,22 @@ export class VerifyComponent implements OnInit {
   ngOnInit(): void {
     this.email = this.route.snapshot.queryParamMap.get('email') ?? '';
     if (!this.email) this.router.navigateByUrl('/register');
+    // A code was just emailed on registration, so the backend blocks another one for 60 s.
+    this.startCooldown();
+  }
+
+  private startCooldown(): void {
+    clearInterval(this.timer);
+    this.cooldown.set(VerifyComponent.RESEND_SECONDS);
+    this.timer = setInterval(() => {
+      const next = this.cooldown() - 1;
+      this.cooldown.set(Math.max(0, next));
+      if (next <= 0) clearInterval(this.timer);
+    }, 1000);
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.timer);
   }
 
   submit(): void {
@@ -66,6 +95,16 @@ export class VerifyComponent implements OnInit {
   }
 
   resend(): void {
-    this.auth.resendOtp(this.email).subscribe({ error: () => {} });
+    if (this.cooldown() > 0) return;
+    this.info.set('');
+    this.error.set('');
+    this.auth.resendOtp(this.email).subscribe({
+      next: () => { this.info.set('auth.codeSent'); this.startCooldown(); },
+      error: (err) => {
+        // 429 means the backend window is still open: restart the visible countdown.
+        if (err?.status === 429) this.startCooldown();
+        this.error.set(err?.error?.message ?? 'Could not resend the code');
+      },
+    });
   }
 }
