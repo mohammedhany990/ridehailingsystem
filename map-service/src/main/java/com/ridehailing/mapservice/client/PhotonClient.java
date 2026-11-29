@@ -29,12 +29,12 @@ public class PhotonClient {
         return search(query, limit, null, null);
     }
 
-    public List<PlaceResult> search(String query, int limit, Double lat, Double lng) {
+    public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/api/")
                 .queryParam("q", query)
                 .queryParam("limit", limit);
-        if (lat != null && lng != null) {
-            builder.queryParam("lat", lat).queryParam("lon", lng);
+        if (biasLat != null && biasLng != null) {
+            builder.queryParam("lat", biasLat).queryParam("lon", biasLng);
         }
         String url = builder.build().toUriString();
 

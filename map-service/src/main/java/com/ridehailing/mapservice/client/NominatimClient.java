@@ -28,16 +28,16 @@ public class NominatimClient {
     }
 
     /** lat/lng (optional) only bias the ranking toward the rider's area; they never exclude results. */
-    public List<PlaceResult> search(String query, int limit, Double lat, Double lng) {
+    public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng) {
 
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/search")
                 .queryParam("q", query)
                 .queryParam("format", "jsonv2")
                 .queryParam("limit", limit)
                 .queryParam("addressdetails", 0);
-        if (lat != null && lng != null) {
+        if (biasLat != null && biasLng != null) {
             // viewbox = left,top,right,bottom (lon,lat); bounded is left off so far-away places still appear.
-            builder.queryParam("viewbox", (lng - 1.5) + "," + (lat + 1.5) + "," + (lng + 1.5) + "," + (lat - 1.5));
+            builder.queryParam("viewbox", (biasLng - 1.5) + "," + (biasLat + 1.5) + "," + (biasLng + 1.5) + "," + (biasLat - 1.5));
         }
         String url = builder.build().toUriString();
 
