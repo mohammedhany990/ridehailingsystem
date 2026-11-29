@@ -25,6 +25,14 @@ interface TierOption {
   estimate?: FareEstimate;
 }
 
+const MIN_TRIP_KM = 0.1;
+
+function straightKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = Math.PI / 180;
+  const x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+
 const TIERS: TierOption[] = [
   { type: 'MOTO', label: 'Moto', blurb: 'Fastest through traffic', capacity: 1 },
   { type: 'STANDARD', label: 'Standard', blurb: 'Everyday rides', capacity: 4 },
@@ -48,6 +56,9 @@ const TIERS: TierOption[] = [
         <div class="hint-card">
           <strong>{{ (stage() === 'pickup' ? 'home.pickup' : 'home.dropoff') | t }}</strong>
           <span>{{ 'home.whereTo' | t }}</span>
+          @if (tripError()) {
+            <span class="trip-error" role="alert" data-testid="trip-error">{{ tripError() | t }}</span>
+          }
           @if (stage() === 'dropoff' && pickupLabel()) {
             <span class="pk" data-testid="pickup-label">{{ pickupLabel() }}</span>
           }
@@ -137,7 +148,7 @@ const TIERS: TierOption[] = [
         </div>
 
         <div class="sheet-footer">
-          <button type="button" class="cta" [disabled]="requesting()" (click)="requestRide()">
+          <button type="button" class="cta" [disabled]="requesting() || routeKm() < 0.1" (click)="requestRide()">
             {{ requesting() ? ('common.loading' | t) + '…' : ('home.requestRide' | t) + ' · ' + (('tier.' + selectedTier() + '.label') | t) }}
           </button>
           <button type="button" class="cancel-link" (click)="closeEstimate()">{{ 'common.cancel' | t }}</button>
@@ -247,6 +258,7 @@ const TIERS: TierOption[] = [
       display: flex; flex-direction: column; gap: 2px; animation: pop var(--dur-med) var(--ease-out);
       box-shadow: var(--shadow-md);
     }
+    .hint-card .trip-error { color: var(--danger); font-size: 12px; max-width: 300px; white-space: normal; text-align: center; }
     .hint-card .pk { color: var(--brand-strong); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
     .locate-btn.raised { bottom: calc(env(safe-area-inset-bottom, 0px) + 196px); }
     .dest-confirm {
@@ -409,6 +421,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly tiers = signal<TierOption[]>(TIERS.map((t) => ({ ...t })));
   readonly selectedTier = signal('STANDARD');
   readonly ride = signal<Ride | null>(null);
+  readonly tripError = signal('');
   readonly routeKm = signal(0);
   readonly routeMin = signal(0);
   readonly etaMin = signal<number | null>(null);
@@ -568,23 +581,45 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private rejectTrip(messageKey: string): void {
+    this.dropoff = null;
+    this.routeCoords = null;
+    this.routeKm.set(0);
+    this.routeMin.set(0);
+    this.map.clearDropoff();
+    this.map.drawRoute(null);
+    this.tripError.set(messageKey);
+    this.stage.set('dropoff');
+  }
+
   private loadRouteAndEstimates(): void {
     if (!this.pickup || !this.dropoff) return;
+    this.tripError.set('');
+    this.routeKm.set(0);
+    this.routeMin.set(0);
+    if (straightKm(this.pickup, this.dropoff) < MIN_TRIP_KM) {
+      this.rejectTrip('home.tooClose');
+      return;
+    }
     this.stage.set('estimate');
     const { pickup, dropoff } = this;
     this.rideService.route(pickup.lat, pickup.lng, dropoff.lat, dropoff.lng).subscribe({
       next: (res) => {
         const route = res?.route;
+        if (!route || !(route.distanceKm >= MIN_TRIP_KM)) {
+          this.rejectTrip(route ? 'home.tooClose' : 'home.routeFailed');
+          return;
+        }
         if (route) {
           this.routeKm.set(route.distanceKm);
           this.routeMin.set(route.durationMinutes);
           this.routeCoords = route.geometry;
           this.map.drawRoute(route.geometry);
-          this.map.fitAll();
+          this.map.fitAll(0.55);
         }
         this.fetchEstimates();
       },
-      error: () => this.fetchEstimates(),
+      error: () => this.rejectTrip('home.routeFailed'),
     });
   }
 
@@ -683,7 +718,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   requestRide(): void {
-    if (!this.pickup || !this.dropoff || this.requesting()) return;
+    if (!this.pickup || !this.dropoff || this.requesting() || this.routeKm() < MIN_TRIP_KM) return;
     this.requesting.set(true);
     this.rideService
       .request({

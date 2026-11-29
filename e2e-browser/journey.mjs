@@ -161,6 +161,14 @@ try {
   expect(true, 'rider: confirming the detected location sets pickup (hint moves to Dropoff)');
   await rider.waitForTimeout(1500);
   await shot(rider, 'rider-04-pickup-set');
+  {
+    const mb = await rider.locator('.map-host').boundingBox();
+    await rider.mouse.click(mb.x + mb.width / 2 + 3, mb.y + mb.height / 2 + 3);
+    await rider.waitForSelector('[data-testid=trip-error]', { timeout: 8000 });
+    expect((await rider.locator('.sheet').count()) === 0, 'rider: a destination on top of the pickup shows an error and no fare sheet');
+    expect((await rider.locator('.sheet .cta').count()) === 0, 'rider: no ride can be requested for a 0 km trip');
+    await shot(rider, 'rider-04b-too-close');
+  }
   // Destination search must return real places through the real backend, near the pickup.
   await rider.fill('#destination-search', 'Tahrir');
   await rider.waitForSelector('.search-result', { timeout: 40000 });

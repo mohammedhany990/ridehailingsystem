@@ -234,14 +234,20 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
   }
 
-  fitAll(): void {
+  fitAll(sheetFraction = 0): void {
     const layers: L.LatLng[] = [];
     for (const m of [this.pickupMarker, this.dropoffMarker, this.driverMarker]) {
       if (m) layers.push(m.getLatLng());
     }
     if (this.routeLine) layers.push(...(this.routeLine.getLatLngs() as L.LatLng[]));
     if (!layers.length) return;
-    this.map.flyToBounds(L.latLngBounds(layers).pad(0.25), { duration: 0.6 });
+    const h = this.map.getSize().y;
+    this.map.flyToBounds(L.latLngBounds(layers), {
+      duration: 0.6,
+      maxZoom: 17,
+      paddingTopLeft: [40, 110],
+      paddingBottomRight: [40, Math.round(h * sheetFraction) + 40],
+    });
   }
 
   invalidate(): void {
