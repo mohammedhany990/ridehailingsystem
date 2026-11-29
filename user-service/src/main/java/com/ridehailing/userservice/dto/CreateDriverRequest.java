@@ -10,4 +10,7 @@ public class CreateDriverRequest {
 
     @NotBlank(message = "License number is required")
     private String licenseNumber;
+
+    @jakarta.validation.Valid
+    private CreateVehicleRequest vehicle;
 }

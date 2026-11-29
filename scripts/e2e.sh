@@ -156,7 +156,9 @@ DRIVER_ID=$(echo "$DRIVER_TOKEN" | cut -d. -f2 | tr '_-' '/+' | { read p; pad=$(
 
 say "driver profile + online"
 req -X POST "$GW/api/drivers" -H "Authorization: Bearer $DRIVER_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"licenseNumber":"E2E-LIC-1"}' > /dev/null || fail "create driver profile"
+  -d '{"licenseNumber":"E2E-LIC-1","vehicle":{"vehicleType":"COMFORT","plateNumber":"E2E-111","make":"Toyota","model":"Corolla","color":"White","year":2021}}' > /dev/null || fail "create driver profile with vehicle"
+MY_VT=$(req "$GW/api/drivers/me" -H "Authorization: Bearer $DRIVER_TOKEN" | jq -r '.data.vehicle.vehicleType')
+[ "$MY_VT" = "COMFORT" ] || fail "driver profile vehicle type is '$MY_VT', expected COMFORT"
 req -X PUT "$GW/api/drivers/me/online" -H "Authorization: Bearer $DRIVER_TOKEN" > /dev/null || fail "driver online"
 
 say "driver location update"
@@ -171,7 +173,7 @@ DRIVER2_ID=$(echo "$DRIVER2_BODY" | jq -r '.data.userId // empty')
 [ -n "$DRIVER2_TOKEN" ] && [ "$DRIVER2_TOKEN" != "null" ] || fail "driver2 login returned no token; body keys: $(echo "$DRIVER2_BODY" | jq -c 'keys' 2>/dev/null)"
 [ -n "$DRIVER2_ID" ] && [ "$DRIVER2_ID" != "null" ] || fail "driver2 id missing in login response; data keys: $(echo "$DRIVER2_BODY" | jq -c '.data | keys' 2>/dev/null)"
 req -X POST "$GW/api/drivers" -H "Authorization: Bearer $DRIVER2_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"licenseNumber":"E2E-LIC-2"}' > /dev/null || fail "create driver2 profile"
+  -d '{"licenseNumber":"E2E-LIC-2","vehicle":{"vehicleType":"MOTO","plateNumber":"E2E-222","make":"Honda","model":"CG","color":"Black","year":2020}}' > /dev/null || fail "create driver2 profile with vehicle"
 req -X PUT "$GW/api/drivers/me/online" -H "Authorization: Bearer $DRIVER2_TOKEN" > /dev/null || fail "driver2 online"
 req -X POST "$GW/api/location/update" -H "Authorization: Bearer $DRIVER2_TOKEN" -H 'Content-Type: application/json' \
   -d "{\"driverId\":\"$DRIVER2_ID\",\"latitude\":29.0,\"longitude\":30.0}" > /dev/null || fail "driver2 location update"
@@ -216,6 +218,17 @@ say "fare estimate with route distance via frontend origin"
 req -X POST "$FRONTEND/api/pricing/estimate" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
   -d "{\"pickupLat\":30.0444,\"pickupLng\":31.2357,\"dropoffLat\":30.0626,\"dropoffLng\":31.2497,\"vehicleType\":\"STANDARD\",\"distanceKm\":$ROUTE_KM,\"durationMin\":11}" \
   | jq -e '.data.estimatedMinFare' > /dev/null || fail "estimate with route distance"
+
+say "vehicle matching: no MOTO driver nearby, so a MOTO request is refused"
+MOTO_CODE=$(curl -s -o /tmp/moto-req.json -w '%{http_code}' -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"MOTO"}')
+[ "$MOTO_CODE" = "503" ] || fail "MOTO request should be refused (no MOTO driver near pickup), got $MOTO_CODE: $(cat /tmp/moto-req.json)"
+grep -qi 'MOTO' /tmp/moto-req.json || fail "refusal should name the vehicle type: $(cat /tmp/moto-req.json)"
+
+say "vehicle matching: invalid vehicle type is rejected"
+BAD_VT=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"vehicleType":"SPACESHIP"}')
+[ "$BAD_VT" = "400" ] || fail "unknown vehicle type returned $BAD_VT, expected 400"
 
 say "rider requests ride (COMFORT tier)"
 RIDE_ID=$(req -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \

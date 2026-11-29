@@ -75,9 +75,11 @@ const api = http.createServer(async (req, res) => {
       const km = b.distanceKm ?? 5; const mult = { MOTO: 0.7, STANDARD: 1, COMFORT: 1.3, XL: 1.6, PREMIUM: 2 }[b.vehicleType] ?? 1;
       return send(ok({ estimatedMinFare: Math.round(20 + km * 6 * mult), estimatedMaxFare: Math.round(30 + km * 8 * mult), surgeMultiplier: 1, currency: 'EGP', vehicleType: b.vehicleType, distanceKm: km, durationMinutes: 10, promoCode: null, discountAmount: null }));
     }
-    if (p === '/api/drivers' && req.method === 'POST') { drivers.set(me.id, { id: me.id, status: 'OFFLINE' }); return send(ok(drivers.get(me.id)), 201); }
+    if (p === '/api/drivers' && req.method === 'POST') { drivers.set(me.id, { id: me.id, status: 'OFFLINE', vehicle: b.vehicle ?? null }); return send(ok(drivers.get(me.id)), 201); }
+    if (p === '/api/vehicles' && req.method === 'POST') { drivers.get(me.id).vehicle = b; return send(ok(b)); }
+    if (p === '/api/vehicles/me' && req.method === 'PUT') { Object.assign(drivers.get(me.id).vehicle, b); return send(ok(drivers.get(me.id).vehicle)); }
     if (p === '/api/drivers/me') return drivers.has(me.id) ? send(ok(drivers.get(me.id))) : send({ success: false, message: 'none' }, 404);
-    if (p === '/api/drivers/me/online') { drivers.get(me.id).status = 'ONLINE'; return send(ok(null)); }
+    if (p === '/api/drivers/me/online') { const d = drivers.get(me.id); if (!d.vehicle) return send({ success: false, message: 'Add your vehicle before going online' }, 409); d.status = 'ONLINE'; return send(ok(null)); }
     if (p === '/api/drivers/me/offline') { drivers.get(me.id).status = 'OFFLINE'; return send(ok(null)); }
     if (p.startsWith('/api/location')) return send(ok({ lat: 30.31, lng: 31.31 }));
     if (p === '/api/payments/earnings/me/daily') { const l = [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED'); return send(ok(l.length ? [{ driverId: me.id, earningDate: new Date().toISOString().slice(0, 10), totalAmount: l.reduce((t, x) => t + x.amount, 0), rideCount: l.length, currency: 'EGP' }] : [])); }
@@ -85,6 +87,8 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/notifications/me') return send(ok([]));
     if (p === '/api/notifications/me/unread-count') return send(ok(0));
     if (p === '/api/rides/request') {
+      if (!/^(MOTO|STANDARD|COMFORT|XL|PREMIUM)$/i.test(b.vehicleType ?? 'STANDARD')) return send({ success: false, message: 'Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM' }, 400);
+      if (![...drivers.values()].some((d) => d.status === 'ONLINE' && d.vehicle?.vehicleType === b.vehicleType)) return send({ success: false, message: 'No available ' + b.vehicleType + ' drivers found in your area.' }, 503);
       const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, negotiatedAmount: null, cancellation: null };
       rides.set(r.id, r); return send(ok(r), 201);
     }
@@ -92,7 +96,8 @@ const api = http.createServer(async (req, res) => {
     let m;
     if ((m = p.match(/^\/api\/rides\/driver\/([^/]+)\/(history|pending)$/))) {
       const list = [...rides.values()];
-      return send(ok(m[2] === 'pending' ? list.filter((r) => r.status === 'REQUESTED') : list.filter((r) => r.driverId === m[1])));
+      const myType = drivers.get(m[1])?.vehicle?.vehicleType;
+      return send(ok(m[2] === 'pending' ? list.filter((r) => r.status === 'REQUESTED' && r.vehicleType === myType) : list.filter((r) => r.driverId === m[1])));
     }
     if ((m = p.match(/^\/api\/rides\/([^/]+)\/(accept|start|complete|cancel)$/))) {
       const r = rides.get(m[1]);

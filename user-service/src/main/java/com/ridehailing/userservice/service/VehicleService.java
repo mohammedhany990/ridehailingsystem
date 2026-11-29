@@ -47,6 +47,7 @@ public class VehicleService {
         Vehicle vehicle = Vehicle.builder()
                 .driverProfile(driver)
                 .plateNumber(request.getPlateNumber())
+                .vehicleType(request.getVehicleType())
                 .make(request.getMake())
                 .model(request.getModel())
                 .color(request.getColor())
@@ -91,6 +92,9 @@ public class VehicleService {
                 .orElseThrow(() ->
                         new RuntimeException("Vehicle not found"));
 
+        if (request.getVehicleType() != null) {
+            vehicle.setVehicleType(request.getVehicleType());
+        }
         vehicle.setMake(request.getMake());
         vehicle.setModel(request.getModel());
         vehicle.setColor(request.getColor());
@@ -131,6 +135,7 @@ public class VehicleService {
         return VehicleResponse.builder()
                 .id(vehicle.getId())
                 .plateNumber(vehicle.getPlateNumber())
+                .vehicleType(vehicle.getVehicleType())
                 .make(vehicle.getMake())
                 .model(vehicle.getModel())
                 .color(vehicle.getColor())

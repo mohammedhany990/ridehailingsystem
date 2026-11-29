@@ -34,6 +34,9 @@ public class RideRequest {
     @DecimalMax(value = "180.0",  message = "Invalid dropoff longitude")
     private Double dropoffLng;
 
+    @jakarta.validation.constraints.Pattern(
+            regexp = "(?i)MOTO|STANDARD|COMFORT|XL|PREMIUM",
+            message = "Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM")
     @Builder.Default
     private String vehicleType = "STANDARD";
 

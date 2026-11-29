@@ -3,7 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subscription, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
-import { DriverService } from '../../core/driver.service';
+import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -27,13 +27,39 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
 
     @if (stage() === 'setup') {
-      <div class="sheet">
-        <h2>{{ 'drv.setup' | t }}</h2>
+      <div class="sheet setup-sheet" data-testid="driver-setup">
+        <h2>{{ (editingVehicle() ? 'drv.editVehicle' : 'drv.setup') | t }}</h2>
         <p class="dim">{{ 'drv.setupHint' | t }}</p>
-        <form [formGroup]="setupForm" (ngSubmit)="createProfile()">
-          <label for="lic">{{ 'drv.license' | t }}</label>
-          <input id="lic" formControlName="licenseNumber" />
-          <button class="cta" type="submit" [disabled]="setupForm.invalid">{{ 'drv.continue' | t }}</button>
+        <form [formGroup]="setupForm" (ngSubmit)="saveSetup()">
+          <label>{{ 'drv.vehicleType' | t }}</label>
+          <div class="vt-grid" role="radiogroup" [attr.aria-label]="'drv.vehicleType' | t">
+            @for (vt of vehicleTypes; track vt) {
+              <button type="button" role="radio" class="vt" [attr.data-vehicle]="vt" [attr.aria-checked]="setupForm.controls.vehicleType.value === vt" [class.on]="setupForm.controls.vehicleType.value === vt" (click)="pickType(vt)">
+                <strong>{{ ('tier.' + vt + '.label') | t }}</strong>
+                <span>{{ ('tier.' + vt + '.blurb') | t }}</span>
+              </button>
+            }
+          </div>
+          @if (!hasProfile()) {
+            <label for="lic">{{ 'drv.license' | t }}</label>
+            <input id="lic" formControlName="licenseNumber" />
+          }
+          @if (!editingVehicle()) {
+            <label for="plate">{{ 'drv.plate' | t }}</label>
+            <input id="plate" formControlName="plateNumber" />
+          }
+          <div class="two">
+            <div><label for="make">{{ 'drv.make' | t }}</label><input id="make" formControlName="make" /></div>
+            <div><label for="model">{{ 'drv.model' | t }}</label><input id="model" formControlName="model" /></div>
+          </div>
+          <div class="two">
+            <div><label for="color">{{ 'drv.color' | t }}</label><input id="color" formControlName="color" /></div>
+            <div><label for="year">{{ 'drv.year' | t }}</label><input id="year" type="number" inputmode="numeric" formControlName="year" /></div>
+          </div>
+          <button class="cta" type="submit" [disabled]="setupForm.invalid">{{ (editingVehicle() ? 'drv.save' : 'drv.continue') | t }}</button>
+          @if (editingVehicle()) {
+            <button class="cancel-link" type="button" (click)="stage.set('offline')">{{ 'common.cancel' | t }}</button>
+          }
         </form>
       </div>
     }
@@ -42,6 +68,13 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
       <div class="sheet center">
         <h2>{{ 'drv.offline' | t }}</h2>
         <p class="dim">{{ 'drv.offlineHint' | t }}</p>
+        @if (vehicle(); as v) {
+          <button type="button" class="my-vehicle" data-testid="my-vehicle" (click)="editVehicle()" [attr.aria-label]="'drv.editVehicle' | t">
+            <span class="mv-type">{{ ('tier.' + v.vehicleType + '.label') | t }}</span>
+            <span class="mv-desc">{{ v.make }} {{ v.model }} · {{ v.color }} · {{ v.plateNumber }}</span>
+            <span class="mv-edit">{{ 'drv.editVehicle' | t }}</span>
+          </button>
+        }
         <button class="cta" type="button" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
           <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} EGP earned</p>
@@ -77,7 +110,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     @if (stage() === 'request') {
       <div class="sheet center request-card">
         <p class="kicker">{{ 'drv.newRequest' | t }}</p>
-        <h2>{{ activeRide()?.vehicleType }} {{ 'drv.ride' | t }}</h2>
+        <h2>{{ ('tier.' + activeRide()?.vehicleType + '.label') | t }} {{ 'drv.ride' | t }}</h2>
         @if (activeRide()?.proposedFare; as proposed) {
           <p class="proposed">{{ 'driver.proposedFare' | t }}: <strong>{{ proposed | number: '1.0-0' }} EGP</strong></p>
           <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ proposed | number: '1.0-0' }} EGP</button>
@@ -144,6 +177,17 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
       box-shadow: var(--shadow-lg); animation: pop var(--dur-med) var(--ease-out);
     }
     .center { text-align: center; }
+    .setup-sheet { max-height: calc(100dvh - 190px); overflow-y: auto; overscroll-behavior: contain; }
+    .vt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .vt { display: flex; flex-direction: column; gap: 2px; text-align: start; padding: 10px 12px; min-height: 56px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+    .vt span { font-size: 11.5px; color: var(--text-dim); }
+    .vt.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .cancel-link { width: 100%; margin-top: 8px; background: none; border: none; color: var(--text-dim); font-weight: 600; min-height: 44px; cursor: pointer; }
+    .my-vehicle { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: start; padding: 10px 14px; margin: 0 0 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); color: var(--text); cursor: pointer; min-height: 56px; }
+    .mv-type { font-weight: 800; }
+    .mv-desc { font-size: 12.5px; color: var(--text-dim); }
+    .mv-edit { font-size: 12px; color: var(--brand-strong); font-weight: 700; }
     .kicker { color: var(--brand-strong); font-weight: 700; font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 4px; }
     h2 { margin: 4px 0 10px; font-size: 19px; }
     .dim { color: var(--text-dim); font-size: 13.5px; margin: 0 0 12px; }
@@ -214,9 +258,44 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly activeRide = signal<Ride | null>(null);
   readonly todayEarnings = signal(0);
 
+  readonly vehicleTypes: VehicleType[] = ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM'];
+  readonly hasProfile = signal(false);
+  readonly editingVehicle = signal(false);
+  readonly vehicle = signal<DriverVehicle | null>(null);
+
   setupForm = this.fb.nonNullable.group({
+    vehicleType: ['' as VehicleType | '', [Validators.required]],
     licenseNumber: ['', [Validators.required, Validators.minLength(4)]],
+    plateNumber: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(20)]],
+    make: ['', [Validators.required, Validators.maxLength(50)]],
+    model: ['', [Validators.required, Validators.maxLength(50)]],
+    color: ['', [Validators.required, Validators.maxLength(30)]],
+    year: [new Date().getFullYear() - 3, [Validators.required, Validators.min(1980), Validators.max(2100)]],
   });
+
+  pickType(vt: VehicleType): void {
+    this.setupForm.controls.vehicleType.setValue(vt);
+    this.setupForm.controls.vehicleType.markAsDirty();
+  }
+
+  private applySetupMode(): void {
+    const c = this.setupForm.controls;
+    const needLicense = !this.hasProfile();
+    const needPlate = !this.editingVehicle();
+    needLicense ? c.licenseNumber.enable() : c.licenseNumber.disable();
+    needPlate ? c.plateNumber.enable() : c.plateNumber.disable();
+  }
+
+  editVehicle(): void {
+    const v = this.vehicle();
+    if (!v) return;
+    this.editingVehicle.set(true);
+    this.setupForm.patchValue({
+      vehicleType: v.vehicleType, make: v.make, model: v.model, color: v.color, year: v.year,
+    });
+    this.applySetupMode();
+    this.stage.set('setup');
+  }
 
   private locationSub?: Subscription;
   private pollSub?: Subscription;
@@ -314,9 +393,19 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.applySetupMode();
     this.driverService.myProfile().subscribe({
-      next: () => this.stage.set('offline'),
-      error: (err) => this.stage.set(err?.status === 404 ? 'setup' : 'offline'),
+      next: (p) => {
+        this.hasProfile.set(true);
+        this.vehicle.set(p.vehicle ?? null);
+        this.applySetupMode();
+        this.stage.set(p.vehicle ? 'offline' : 'setup');
+      },
+      error: (err) => {
+        this.hasProfile.set(false);
+        this.applySetupMode();
+        this.stage.set(err?.status === 404 ? 'setup' : 'offline');
+      },
     });
     this.driverService.earnings().subscribe({
       next: (page) => this.todayEarnings.set(
@@ -325,12 +414,28 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  createProfile(): void {
+  saveSetup(): void {
     if (this.setupForm.invalid) return;
-    this.driverService.createProfile(this.setupForm.getRawValue().licenseNumber).subscribe({
-      next: () => this.stage.set('offline'),
-      error: (e) => this.fail(e),
-    });
+    const v = this.setupForm.getRawValue();
+    const vehicleType = v.vehicleType as VehicleType;
+    const done = (vehicle: DriverVehicle) => {
+      this.vehicle.set(vehicle);
+      this.hasProfile.set(true);
+      this.editingVehicle.set(false);
+      this.applySetupMode();
+      this.stage.set('offline');
+    };
+    const detail = { vehicleType, make: v.make.trim(), model: v.model.trim(), color: v.color.trim(), year: Number(v.year) };
+    if (this.editingVehicle()) {
+      const plate = this.vehicle()?.plateNumber ?? '';
+      this.driverService.updateVehicle(detail).subscribe({ next: () => done({ ...detail, plateNumber: plate }), error: (e) => this.fail(e) });
+      return;
+    }
+    const full = { ...detail, plateNumber: v.plateNumber.trim() };
+    const call = this.hasProfile()
+      ? this.driverService.createVehicle(full)
+      : this.driverService.createProfile(v.licenseNumber.trim(), full);
+    call.subscribe({ next: () => done(full), error: (e) => this.fail(e) });
   }
 
   goOnline(): void {

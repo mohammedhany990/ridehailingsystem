@@ -43,6 +43,22 @@ public class RideRemoteService {
 
 
 
+    @Retry(name = "user")
+    @CircuitBreaker(name = "user", fallbackMethod = "vehicleTypesFallback")
+    public java.util.Map<UUID, String> driverVehicleTypes(java.util.List<UUID> driverIds) {
+        var response = userServiceClient.vehicleTypes(internalToken, driverIds);
+        java.util.Map<UUID, String> out = new java.util.HashMap<>();
+        if (response != null && response.getData() != null) {
+            response.getData().forEach((k, v) -> out.put(UUID.fromString(k), v));
+        }
+        return out;
+    }
+
+    public java.util.Map<UUID, String> vehicleTypesFallback(java.util.List<UUID> driverIds, Exception ex) {
+        log.error("User Service unavailable while reading vehicle types: {}", ex.getMessage());
+        throw new ServiceUnavailableException("Unable to match drivers right now. Please try again.");
+    }
+
     public RouteResponse routeFallback(RouteRequest request, Exception ex) {
         log.error("Map Service unavailable: {}", ex.getMessage());
         throw new ServiceUnavailableException(

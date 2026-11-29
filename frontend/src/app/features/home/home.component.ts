@@ -15,7 +15,7 @@ import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
 
-type Stage = 'pickup' | 'dropoff' | 'estimate' | 'requested' | 'active' | 'done';
+type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
 interface TierOption {
   type: string;
@@ -82,6 +82,58 @@ const TIERS: TierOption[] = [
       </div>
     }
 
+    @if (stage() === 'vehicle') {
+      <div class="sheet vehicle-sheet" role="dialog" data-testid="vehicle-sheet" [attr.aria-label]="'home.chooseVehicle' | t">
+        <div class="grabber"></div>
+        <button type="button" class="sheet-close" id="close-vehicle" (click)="closeEstimate()" [attr.aria-label]="'common.cancel' | t">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <div class="sheet-body">
+          <h3 class="vh">{{ 'home.chooseVehicle' | t }}</h3>
+          <p class="vsub">{{ 'home.chooseVehicleHint' | t }}</p>
+          @if (routeKm() > 0) {
+            <div class="route-summary">
+              <span>{{ routeKm() | number: '1.1-1' }} km</span>
+              <span class="dot">·</span>
+              <span>{{ routeMin() | number: '1.0-0' }} min</span>
+            </div>
+          }
+          <div class="tiers" role="radiogroup" [attr.aria-label]="'home.chooseVehicle' | t">
+            @for (tier of tiers(); track tier.type) {
+              <button type="button" role="radio" class="tier" [attr.data-vehicle]="tier.type" [attr.aria-checked]="selectedTier() === tier.type" [class.selected]="selectedTier() === tier.type" (click)="selectTier(tier.type)">
+              <div class="tier-icon" [attr.data-tier]="tier.type" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  @if (tier.type === 'MOTO') {
+                    <circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h6l3-7h3M12 7h2l1.5 3"/>
+                  } @else if (tier.type === 'XL') {
+                    <path d="M3 16V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8M3 16h18M3 16v1a1 1 0 0 0 1 1h1m14-2v1a1 1 0 0 1-1 1h-1"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/><path d="M7 6v4m4-4v4m4-4v4"/>
+                  } @else if (tier.type === 'PREMIUM') {
+                    <path d="M4 15l1.6-4.6A2 2 0 0 1 7.5 9h9a2 2 0 0 1 1.9 1.4L20 15m-16 0h16v3h-2.5m-11 0H4v-3Zm3 3a1.8 1.8 0 1 0 0-.01Zm10 0a1.8 1.8 0 1 0 0-.01Z"/><path d="M12 5l1.2 1.8L15 6l-.6 1.9"/>
+                  } @else if (tier.type === 'COMFORT') {
+                    <path d="M4 15l1.6-4.6A2 2 0 0 1 7.5 9h9a2 2 0 0 1 1.9 1.4L20 15m-16 0h16v3h-2.5m-11 0H4v-3Zm3 3a1.8 1.8 0 1 0 0-.01Zm10 0a1.8 1.8 0 1 0 0-.01Z"/><path d="M9 9V7.5A1.5 1.5 0 0 1 10.5 6h3A1.5 1.5 0 0 1 15 7.5V9"/>
+                  } @else {
+                    <path d="M4 15l1.6-4.6A2 2 0 0 1 7.5 9h9a2 2 0 0 1 1.9 1.4L20 15m-16 0h16v3h-2.5m-11 0H4v-3Zm3 3a1.8 1.8 0 1 0 0-.01Zm10 0a1.8 1.8 0 1 0 0-.01Z"/>
+                  }
+                </svg>
+              </div>
+                <div class="tier-meta">
+                  <strong>{{ ('tier.' + tier.type + '.label') | t }}</strong>
+                  <span>{{ ('tier.' + tier.type + '.blurb') | t }}</span>
+                </div>
+                <div class="tier-cap"><span>{{ tier.capacity }}</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></div>
+              </button>
+            }
+          </div>
+        </div>
+        <div class="sheet-footer">
+          <button type="button" class="cta" data-testid="vehicle-continue" [disabled]="routeKm() < 0.1" (click)="continueFromVehicle()">
+            {{ ('home.continue' | t) + ' · ' + (('tier.' + selectedTier() + '.label') | t) }}
+          </button>
+          <button type="button" class="cancel-link" (click)="closeEstimate()">{{ 'common.cancel' | t }}</button>
+        </div>
+      </div>
+    }
+
     @if (stage() === 'estimate') {
       <div class="sheet" role="dialog" [attr.aria-label]="'home.fareOptions' | t">
         <div class="grabber"></div>
@@ -114,7 +166,8 @@ const TIERS: TierOption[] = [
 
         <div class="tiers">
           @for (tier of tiers(); track tier.type) {
-            <button type="button" class="tier" [class.selected]="selectedTier() === tier.type" (click)="selectTier(tier.type)">
+            @if (tier.type === selectedTier()) {
+            <button type="button" class="tier selected" data-testid="chosen-vehicle" (click)="changeVehicle()" [attr.aria-label]="'home.changeVehicle' | t">
               <div class="tier-icon" [attr.data-tier]="tier.type" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   @if (tier.type === 'MOTO') {
@@ -143,8 +196,13 @@ const TIERS: TierOption[] = [
                 }
               </div>
             </button>
+            }
           }
         </div>
+        <button type="button" class="cancel-link change-vehicle" data-testid="change-vehicle" (click)="changeVehicle()">{{ 'home.changeVehicle' | t }}</button>
+        @if (requestError()) {
+          <div class="trip-error req-error" role="alert" data-testid="request-error">{{ requestError() | t }}</div>
+        }
         </div>
 
         <div class="sheet-footer">
@@ -314,6 +372,11 @@ const TIERS: TierOption[] = [
     .promo-btn:active { transform: scale(0.95); }
     .promo-msg { font-size: 12.5px; color: var(--accent); margin: 0 2px 8px; }
     .promo-msg.bad { color: var(--danger); }
+    .vh { margin: 2px 0 4px; font-size: 18px; }
+    .vsub { margin: 0 0 10px; color: var(--text-dim); font-size: 13px; }
+    .tier-cap { display: flex; align-items: center; gap: 4px; color: var(--text-dim); font-size: 13px; font-weight: 600; }
+    .change-vehicle { margin-top: -4px; }
+    .req-error { margin: 8px 0 0; color: var(--danger); font-size: 13px; }
     .tiers { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
     .tier {
       display: flex; align-items: center; gap: 14px; text-align: start;
@@ -429,6 +492,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly promoMessage = signal('');
   readonly promoBad = signal(false);
   readonly requesting = signal(false);
+  readonly requestError = signal('');
   readonly paying = signal(false);
   readonly payError = signal('');
   readonly stripeSession = signal<{ clientSecret: string; publishableKey: string; paymentId: string; amount: number; currency: string } | null>(null);
@@ -552,11 +616,12 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.pickup = point;
     this.pickupLabel.set('');
     void this.geo.remember(point).then((label) => { if (label) this.pickupLabel.set(label); });
-    if (this.stage() === 'estimate') this.loadRouteAndEstimates();
+    if (this.stage() === 'estimate' || this.stage() === 'vehicle') this.loadRouteAndEstimates();
   }
 
   closeEstimate(): void {
-    if (this.stage() !== 'estimate') return;
+    if (this.stage() !== 'estimate' && this.stage() !== 'vehicle') return;
+    this.requestError.set('');
     this.dropoff = null;
     this.routeCoords = null;
     this.map.clearDropoff();
@@ -601,7 +666,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       this.rejectTrip('home.tooClose');
       return;
     }
-    this.stage.set('estimate');
+    if (this.stage() === 'dropoff') this.stage.set('vehicle');
     const { pickup, dropoff } = this;
     this.rideService.route(pickup.lat, pickup.lng, dropoff.lat, dropoff.lng).subscribe({
       next: (res) => {
@@ -647,6 +712,20 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   selectTier(type: string): void {
     this.selectedTier.set(type);
+    this.requestError.set('');
+  }
+
+  continueFromVehicle(): void {
+    if (this.routeKm() < MIN_TRIP_KM) return;
+    this.requestError.set('');
+    this.stage.set('estimate');
+    setTimeout(() => this.map?.fitAll(0.55), 60);
+  }
+
+  changeVehicle(): void {
+    this.requestError.set('');
+    this.stage.set('vehicle');
+    setTimeout(() => this.map?.fitAll(0.55), 60);
   }
 
   onProposedInput(value: string): void {
@@ -720,6 +799,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   requestRide(): void {
     if (!this.pickup || !this.dropoff || this.requesting() || this.routeKm() < MIN_TRIP_KM) return;
     this.requesting.set(true);
+    this.requestError.set('');
     this.rideService
       .request({
         pickupLat: this.pickup.lat, pickupLng: this.pickup.lng,
@@ -738,7 +818,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
           this.searchTimer = setTimeout(() => this.searchLong.set(true), 60000);
           this.startPolling(ride.id);
         },
-        error: () => this.requesting.set(false),
+        error: (err) => {
+          this.requesting.set(false);
+          this.requestError.set(err?.status === 503 ? 'home.noDriversOfType' : err?.status === 409 ? 'home.activeRideExists' : 'home.requestFailed');
+        },
       });
   }
 

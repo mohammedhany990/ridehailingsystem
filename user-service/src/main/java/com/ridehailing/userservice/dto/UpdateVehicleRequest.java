@@ -2,6 +2,7 @@ package com.ridehailing.userservice.dto;
 
 
 import jakarta.validation.constraints.*;
+import com.ridehailing.userservice.entity.VehicleType;
 import lombok.*;
 
 @Getter
@@ -10,6 +11,8 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UpdateVehicleRequest {
+
+    private VehicleType vehicleType;
 
     @NotBlank(message = "Vehicle make is required")
     @Size(max = 50)

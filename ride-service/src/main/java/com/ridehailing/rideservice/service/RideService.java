@@ -50,7 +50,8 @@ public class RideService {
                 request.getPickupLng(),
                 request.getSearchRadiusKm(),
                 bearerToken,
-                dispatchBatchSize
+                dispatchBatchSize,
+                vehicleTypeOf(request)
         );
 
         Ride ride = Ride.builder()
@@ -61,7 +62,7 @@ public class RideService {
                 .dropoffLat(request.getDropoffLat())
                 .dropoffLng(request.getDropoffLng())
                 .status(RideStatus.REQUESTED)
-                .vehicleType(request.getVehicleType() != null ? request.getVehicleType() : "STANDARD")
+                .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare())
                 .requestedAt(Instant.now())
                 .build();
@@ -79,6 +80,11 @@ public class RideService {
         dispatchService.createOffers(saved, driverIds);
 
         return ApiResponse.success("Ride requested", rideMapper.toResponse(saved));
+    }
+
+    private static String vehicleTypeOf(RideRequest request) {
+        String type = request.getVehicleType();
+        return type == null || type.isBlank() ? "STANDARD" : type.toUpperCase();
     }
 
     public ApiResponse<RideResponse> acceptRide(UUID rideId, UUID callerId, AcceptRideRequest request) {

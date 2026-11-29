@@ -23,6 +23,25 @@ async function signup(p, role, n) {
   await p.waitForSelector('.bottom-nav', { timeout: 15000 });
   return u;
 }
+async function driverSetup(p, type = 'STANDARD', tag = Date.now()) {
+  await p.waitForSelector('#lic');
+  await p.fill('#lic', 'DL-' + tag);
+  await p.click(`[data-vehicle=${type}]`);
+  await p.fill('#plate', 'PL-' + tag);
+  await p.fill('#make', 'Toyota');
+  await p.fill('#model', 'Corolla');
+  await p.fill('#color', 'White');
+  await p.click('button:has-text("Continue")');
+}
+
+async function riderPickVehicle(p, type = 'STANDARD') {
+  await p.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+  await p.click(`[data-vehicle=${type}]`);
+  await p.waitForFunction(() => { const b = document.querySelector('[data-testid=vehicle-continue]'); return b && !b.disabled; }, null, { timeout: 60000 });
+  await p.click('[data-testid=vehicle-continue]');
+  await p.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 1, null, { timeout: 60000 });
+}
+
 const tilesLoaded = (p) => p.evaluate(() => document.querySelectorAll('.leaflet-tile-loaded').length);
 const mapCoversViewport = (p) => p.evaluate(() => { const m = document.querySelector('.leaflet-container').getBoundingClientRect(); const t = [...document.querySelectorAll('.leaflet-tile-loaded')].map((x) => x.getBoundingClientRect()); const minX = Math.min(...t.map((r) => r.left)), maxX = Math.max(...t.map((r) => r.right)), minY = Math.min(...t.map((r) => r.top)), maxY = Math.max(...t.map((r) => r.bottom)); return { w: m.width, h: m.height, cover: (Math.min(maxX, m.right) - Math.max(minX, m.left)) / m.width, coverY: (Math.min(maxY, m.bottom) - Math.max(minY, m.top)) / m.height, n: t.length }; });
 
@@ -41,7 +60,7 @@ try {
   const rc = await mk(); const rider = await rc.newPage(); rider.setDefaultTimeout(12000); watch(rider, 'rider');
   const dc = await mk(); const driver = await dc.newPage(); driver.setDefaultTimeout(12000); watch(driver, 'driver');
   await signup(rider, 'RIDER', 9); await signup(driver, 'DRIVER', 9);
-  await driver.waitForSelector('#lic'); await driver.fill('#lic', 'DL-123456'); await driver.click('button:has-text("Continue")');
+  await driverSetup(driver, 'STANDARD', 'p' + TS);
   await driver.waitForSelector('[data-testid=driver-locate]'); await driver.waitForTimeout(1500);
   await driver.click('[data-testid=driver-locate]'); await driver.waitForSelector('[data-testid=loc-yes]'); await driver.click('[data-testid=loc-yes]');
   await driver.click('button:has-text("Go online")'); await driver.waitForSelector('.pill');
@@ -52,7 +71,7 @@ try {
     console.log('STEP pickup done'); await rider.waitForSelector('#destination-search'); await rider.click('#destination-search'); await rider.keyboard.type('tahrir', { delay: 40 });
     await rider.waitForSelector('.search-result'); await rider.locator('.search-result').first().click();
     await rider.waitForSelector('[data-testid=dest-confirm-btn]'); await rider.click('[data-testid=dest-confirm-btn]');
-    await rider.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 5);
+    await riderPickVehicle(rider);
     await rider.click('.sheet .cta');
   }
   // cancel flow

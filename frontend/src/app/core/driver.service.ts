@@ -3,15 +3,49 @@ import { ApiService } from './api.service';
 import { Observable } from 'rxjs';
 import { Ride } from './models';
 
+export type VehicleType = 'MOTO' | 'STANDARD' | 'COMFORT' | 'XL' | 'PREMIUM';
+
+export interface NewVehicle {
+  vehicleType: VehicleType;
+  plateNumber: string;
+  make: string;
+  model: string;
+  color: string;
+  year: number;
+}
+
+export interface DriverVehicle {
+  vehicleType: VehicleType;
+  plateNumber: string;
+  make: string;
+  model: string;
+  color: string;
+  year: number;
+}
+
+export interface DriverProfile {
+  id: string;
+  status: string;
+  vehicle?: DriverVehicle | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DriverService {
   private api = inject(ApiService);
 
-  createProfile(licenseNumber: string): Observable<unknown> {
-    return this.api.post('/api/drivers', { licenseNumber });
+  createProfile(licenseNumber: string, vehicle?: NewVehicle): Observable<unknown> {
+    return this.api.post('/api/drivers', { licenseNumber, vehicle });
   }
 
-  myProfile(): Observable<{ id: string; status: string }> {
+  createVehicle(vehicle: NewVehicle): Observable<unknown> {
+    return this.api.post('/api/vehicles', vehicle);
+  }
+
+  updateVehicle(vehicle: Omit<NewVehicle, 'plateNumber'>): Observable<unknown> {
+    return this.api.put('/api/vehicles/me', vehicle);
+  }
+
+  myProfile(): Observable<DriverProfile> {
     return this.api.get('/api/drivers/me');
   }
 

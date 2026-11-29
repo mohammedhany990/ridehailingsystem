@@ -59,7 +59,7 @@ class RideServiceDispatchTest {
         UUID rider = UUID.randomUUID();
         UUID driverA = UUID.randomUUID();
         UUID driverB = UUID.randomUUID();
-        when(rideMatchingService.findNearbyDrivers(anyDouble(), anyDouble(), anyDouble(), anyString(), anyInt()))
+        when(rideMatchingService.findNearbyDrivers(anyDouble(), anyDouble(), anyDouble(), anyString(), anyInt(), anyString()))
                 .thenReturn(List.of(driverA, driverB));
         when(rideRepository.saveAndFlush(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
 

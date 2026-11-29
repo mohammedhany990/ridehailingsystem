@@ -20,4 +20,10 @@ public interface UserServiceClient {
             @RequestHeader("X-Internal-Token") String internalToken,
             @PathVariable("userId") UUID userId
     );
+
+    @PostMapping("/api/internal/drivers/vehicle-types")
+    UserApiResponse<java.util.Map<String, String>> vehicleTypes(
+            @RequestHeader("X-Internal-Token") String internalToken,
+            @RequestBody java.util.List<UUID> driverIds
+    );
 }

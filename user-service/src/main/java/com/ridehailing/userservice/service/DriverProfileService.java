@@ -9,6 +9,7 @@ import com.ridehailing.userservice.exception.DriverProfileAlreadyExistsException
 import com.ridehailing.userservice.exception.DriverProfileNotFoundException;
 import com.ridehailing.userservice.exception.InvalidDriverStateException;
 import com.ridehailing.userservice.exception.LicenseNumberAlreadyExistsException;
+import com.ridehailing.userservice.exception.PlateNumberAlreadyExistsException;
 import com.ridehailing.userservice.repository.DriverProfileRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ import java.util.UUID;
 public class DriverProfileService {
 
     private final DriverProfileRepository driverProfileRepository;
+    private final com.ridehailing.userservice.repository.VehicleRepository vehicleRepository;
 
 
     @Transactional
@@ -46,7 +48,26 @@ public class DriverProfileService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
+        CreateVehicleRequest vehicleRequest = request.getVehicle();
+        if (vehicleRequest != null && vehicleRepository.existsByPlateNumber(vehicleRequest.getPlateNumber())) {
+            throw new PlateNumberAlreadyExistsException("Plate number already exists");
+        }
+
         DriverProfile saved = driverProfileRepository.save(driver);
+
+        if (vehicleRequest != null) {
+            Vehicle vehicle = vehicleRepository.save(Vehicle.builder()
+                    .driverProfile(saved)
+                    .vehicleType(vehicleRequest.getVehicleType())
+                    .plateNumber(vehicleRequest.getPlateNumber())
+                    .make(vehicleRequest.getMake())
+                    .model(vehicleRequest.getModel())
+                    .color(vehicleRequest.getColor())
+                    .year(vehicleRequest.getYear())
+                    .createdAt(LocalDateTime.now())
+                    .build());
+            saved.setVehicle(vehicle);
+        }
 
         return ApiResponse.<DriverProfileResponse>builder()
                 .success(true)
@@ -114,6 +135,17 @@ public class DriverProfileService {
                 .build();
     }
 
+    @Transactional(Transactional.TxType.SUPPORTS)
+    public java.util.Map<String, String> vehicleTypesFor(List<UUID> userIds) {
+        java.util.Map<String, String> result = new java.util.HashMap<>();
+        if (userIds == null || userIds.isEmpty()) {
+            return result;
+        }
+        vehicleRepository.findVehicleTypesByUserIds(userIds)
+                .forEach(v -> result.put(v.getUserId().toString(), v.getVehicleType().name()));
+        return result;
+    }
+
     @Transactional
     public void markDriversOffline(List<UUID> driverIds) {
 
@@ -163,6 +195,10 @@ public class DriverProfileService {
 
         if (driver.getStatus() == DriverStatus.ON_RIDE) {
             throw new InvalidDriverStateException("Driver is currently on ride");
+        }
+
+        if (driver.getVehicle() == null) {
+            throw new InvalidDriverStateException("Add your vehicle before going online");
         }
 
         driver.goOnline();

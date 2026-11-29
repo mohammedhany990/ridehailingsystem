@@ -2,6 +2,7 @@ package com.ridehailing.userservice.dto;
 
 
 import jakarta.validation.constraints.*;
+import com.ridehailing.userservice.entity.VehicleType;
 import lombok.*;
 
 @Getter
@@ -14,6 +15,9 @@ public class CreateVehicleRequest {
     @NotBlank(message = "Plate number is required")
     @Size(max = 20, message = "Plate number cannot exceed 20 characters")
     private String plateNumber;
+
+    @NotNull(message = "Vehicle type is required")
+    private VehicleType vehicleType;
 
     @NotBlank(message = "Vehicle make is required")
     @Size(max = 50, message = "Vehicle make cannot exceed 50 characters")

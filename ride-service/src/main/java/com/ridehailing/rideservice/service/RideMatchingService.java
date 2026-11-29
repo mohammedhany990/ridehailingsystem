@@ -20,7 +20,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RideMatchingService {
 
+    private static final int CANDIDATE_POOL = 100;
+
     private final LocationServiceClient locationServiceClient;
+    private final RideRemoteService rideRemoteService;
 
     @Retry(name = "location")
     @CircuitBreaker(name = "location", fallbackMethod = "locationFallback")
@@ -30,7 +33,8 @@ public class RideMatchingService {
             double pickupLng,
             double radiusKm,
             String bearerToken,
-            int limit
+            int limit,
+            String vehicleType
     ) {
 
         if (radiusKm <= 0) {
@@ -41,7 +45,7 @@ public class RideMatchingService {
                 .latitude(pickupLat)
                 .longitude(pickupLng)
                 .radiusKm(radiusKm)
-                .limit(limit)
+                .limit(CANDIDATE_POOL)
                 .includeDistance(true)
                 .build();
 
@@ -75,6 +79,18 @@ public class RideMatchingService {
             throw new NoAvailableDriverException("Invalid drivers returned from Location Service.");
         }
 
+        java.util.Map<UUID, String> types = rideRemoteService.driverVehicleTypes(driverIds);
+        driverIds = driverIds.stream()
+                .filter(id -> vehicleType.equalsIgnoreCase(types.get(id)))
+                .limit(limit)
+                .toList();
+
+        if (driverIds.isEmpty()) {
+            throw new NoAvailableDriverException(
+                    "No available " + vehicleType + " drivers found in your area. Please try another vehicle type or try again shortly."
+            );
+        }
+
         log.info(
                 "Dispatch candidates near ({}, {}): {} driver(s), closest {} km away.",
                 pickupLat,
@@ -92,6 +108,7 @@ public class RideMatchingService {
             double radiusKm,
             String bearerToken,
             int limit,
+            String vehicleType,
             Exception ex
     ) {
         log.error(

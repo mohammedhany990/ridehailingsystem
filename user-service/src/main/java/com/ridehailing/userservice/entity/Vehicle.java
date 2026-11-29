@@ -34,6 +34,11 @@ public class Vehicle {
     @Column(name = "plate_number", nullable = false, unique = true)
     private String plateNumber;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "vehicle_type", nullable = false)
+    @Builder.Default
+    private VehicleType vehicleType = VehicleType.STANDARD;
+
     @Column(nullable = false)
     private String make;
 

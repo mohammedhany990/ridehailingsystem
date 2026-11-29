@@ -98,6 +98,25 @@ async function noOverlapWithNav(page, selector, label) {
   expect(r.bottom <= r.navTop + 1, `${label}: ${selector} bottom ${Math.round(r.bottom)} above tab bar ${Math.round(r.navTop)}`);
 }
 
+async function driverSetup(p, type = 'STANDARD', tag = Date.now()) {
+  await p.waitForSelector('#lic');
+  await p.fill('#lic', 'DL-' + tag);
+  await p.click(`[data-vehicle=${type}]`);
+  await p.fill('#plate', 'PL-' + tag);
+  await p.fill('#make', 'Toyota');
+  await p.fill('#model', 'Corolla');
+  await p.fill('#color', 'White');
+  await p.click('button:has-text("Continue")');
+}
+
+async function riderPickVehicle(p, type = 'STANDARD') {
+  await p.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+  await p.click(`[data-vehicle=${type}]`);
+  await p.waitForFunction(() => { const b = document.querySelector('[data-testid=vehicle-continue]'); return b && !b.disabled; }, null, { timeout: 60000 });
+  await p.click('[data-testid=vehicle-continue]');
+  await p.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 1, null, { timeout: 60000 });
+}
+
 async function tapTargets(page, selector, label, min = 36) {
   const small = await page.evaluate(([sel, m]) => [...document.querySelectorAll(sel)]
     .map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && (b.width < m || b.height < m)).length, [selector, min]);
@@ -121,8 +140,9 @@ try {
   await register(driver, DRIVER, 'DRIVER', 'driver');
   await driver.waitForSelector('#lic', { timeout: 30000 });
   await shot(driver, 'driver-03-setup');
-  await driver.fill('#lic', 'JRN-' + TS);
-  await driver.click('button:has-text("Continue")');
+  expect(await driver.locator('.vt').count() === 5, 'driver setup: five vehicle types to choose from');
+  expect(await driver.locator('.setup-sheet button.cta').isDisabled(), 'driver setup: Continue disabled until vehicle details are filled');
+  await driverSetup(driver, 'STANDARD', 'JRN' + TS);
   await driver.waitForSelector('button:has-text("Go online")', { timeout: 30000 });
   await shot(driver, 'driver-04-offline');
   // A browser position is only a suggestion: Go online needs a location the driver confirmed.
@@ -184,8 +204,19 @@ try {
   await rider.waitForTimeout(1200);
   await shot(rider, 'rider-04c-destination-marker');
   await rider.click('[data-testid=dest-confirm-btn]');
-  await rider.waitForSelector('.sheet .tier', { timeout: 60000 });
-  await rider.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 5, null, { timeout: 60000 });
+  await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+  expect(await rider.locator('[data-testid=vehicle-sheet] .tier').count() === 5, 'rider: vehicle choice step lists 5 vehicle types');
+  expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
+  await shot(rider, 'rider-04d-vehicle-choice');
+  await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', 'rider vehicle sheet 1440x800');
+  await riderPickVehicle(rider, 'MOTO');
+  expect(await rider.locator('.tier-price strong').count() === 1, 'rider: after choosing, only that vehicle fare is shown');
+  await rider.click('.sheet .cta');
+  await rider.waitForSelector('[data-testid=request-error]', { timeout: 30000 });
+  expect(true, 'rider: no MOTO driver online, request refused with a clear message');
+  await shot(rider, 'rider-04e-no-moto-driver');
+  await rider.click('[data-testid=change-vehicle]');
+  await riderPickVehicle(rider, 'STANDARD');
   const km = await rider.textContent('.route-summary').catch(() => '');
   expect(/[1-9]/.test(km ?? ''), `rider: real route and fare estimates (summary "${(km ?? '').replace(/\s+/g, ' ').trim()}")`);
   await shot(rider, 'rider-05-estimate-sheet');
@@ -282,8 +313,12 @@ try {
     await rider.waitForTimeout(1300);
     const b = await rider.locator('.map-host').boundingBox();
     await rider.mouse.click(b.x + b.width / 2 + Math.min(120, b.width / 4), b.y + b.height / 2 - 80);
-    await rider.waitForSelector('.sheet .tier', { timeout: 60000 });
-    await rider.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 5, null, { timeout: 60000 });
+    await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+    await rider.waitForTimeout(400);
+    await shot(rider, `matrix-${tag}-vehicle-sheet`);
+    await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', `vehicle sheet ${tag}`);
+    await tapTargets(rider, '[data-testid=vehicle-sheet] .tier, [data-testid=vehicle-sheet] .cta', `vehicle sheet ${tag}`, 40);
+    await riderPickVehicle(rider);
     await rider.waitForTimeout(400);
     await shot(rider, `matrix-${tag}-rider-sheet`);
     await noOverlapWithNav(rider, '.sheet .cta', `rider sheet ${tag}`);

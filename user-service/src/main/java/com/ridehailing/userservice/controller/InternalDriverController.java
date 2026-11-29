@@ -31,6 +31,15 @@ public class InternalDriverController {
         return ResponseEntity.ok(driverProfileService.finishRide(userId));
     }
 
+    @PostMapping("/vehicle-types")
+    public ResponseEntity<ApiResponse<java.util.Map<String, String>>> vehicleTypes(@RequestBody List<UUID> driverIds) {
+        return ResponseEntity.ok(ApiResponse.<java.util.Map<String, String>>builder()
+                .success(true)
+                .message("Vehicle types")
+                .data(driverProfileService.vehicleTypesFor(driverIds))
+                .build());
+    }
+
     @PostMapping("/mark-offline")
     public ResponseEntity<ApiResponse<String>> markDriversOffline(@RequestBody List<UUID> driverIds) {
         driverProfileService.markDriversOffline(driverIds);
