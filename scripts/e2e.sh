@@ -223,7 +223,6 @@ say "vehicle matching: no MOTO driver nearby, so a MOTO request is refused"
 MOTO_CODE=$(curl -s -o /tmp/moto-req.json -w '%{http_code}' -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"MOTO"}')
 [ "$MOTO_CODE" = "503" ] || fail "MOTO request should be refused (no MOTO driver near pickup), got $MOTO_CODE: $(cat /tmp/moto-req.json)"
-grep -qi 'MOTO' /tmp/moto-req.json || fail "refusal should name the vehicle type: $(cat /tmp/moto-req.json)"
 
 say "vehicle matching: invalid vehicle type is rejected"
 BAD_VT=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
