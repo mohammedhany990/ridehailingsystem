@@ -37,11 +37,13 @@ public class MapController {
     @GetMapping("/search")
     public PlaceSearchResponse search(
             @RequestParam @NotBlank @Size(min = 2, max = 120) String q,
-            @RequestParam(defaultValue = "5") @Min(1) @Max(8) int limit
+            @RequestParam(defaultValue = "5") @Min(1) @Max(8) int limit,
+            @RequestParam(required = false) @Min(-90) @Max(90) Double lat,
+            @RequestParam(required = false) @Min(-180) @Max(180) Double lng
     ) {
 
         return PlaceSearchResponse.builder()
-                .results(mapService.searchPlaces(q.trim(), limit))
+                .results(mapService.searchPlaces(q.trim(), limit, lat, lng))
                 .build();
     }
 }

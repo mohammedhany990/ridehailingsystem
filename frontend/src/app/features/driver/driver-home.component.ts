@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subscription, forkJoin, interval } from 'rxjs';
@@ -7,6 +7,7 @@ import { DriverService } from '../../core/driver.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
+import { GOOD_ACCURACY_M, GeoPoint, GeoService, describeGeo, isBrave } from '../../core/geo.service';
 import { Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 
@@ -17,7 +18,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   standalone: true,
   imports: [MapComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
-    <app-map #map />
+    <app-map #map (tapped)="onMapTap($event)" />
 
     @if (errorMsg()) {
       <div class="err-banner" role="alert">{{ errorMsg() }}</div>
@@ -49,6 +50,23 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     @if (stage() === 'online') {
       <div class="pill"><span class="pulse"></span> Online · waiting for requests</div>
       <button class="offline-btn" type="button" data-testid="go-offline" (click)="goOffline()">Go offline</button>
+    }
+
+    @if (stage() === 'offline' || stage() === 'online') {
+      <button type="button" class="locate-btn" data-testid="driver-locate" (click)="locate()" aria-label="Use my location">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
+      </button>
+      @if (locMsg()) {
+        <div class="loc-hint" [class.lower]="stage() === 'online'" role="status" data-testid="driver-loc-hint">
+          {{ locMsg() | t }}
+          @if (locMsg() === 'driver.locateSaved') {
+            <button type="button" class="warn-link" (click)="locate(true)">{{ 'home.useBrowserLocation' | t }}</button>
+          } @else {
+            @if (locDiag()) { <small class="diag" data-testid="driver-loc-diag">{{ locDiag() }}</small> }
+            @if (braveHint()) { <small class="diag">{{ 'home.locateBrave' | t }}</small> }
+          }
+        </div>
+      }
     }
 
     @if (stage() === 'request') {
@@ -108,7 +126,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .star { background: none; border: none; font-size: 30px; color: var(--line); padding: 0 2px; line-height: 1; }
     .star.on { color: #f5b301; }
     .err-banner {
-      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 16px; right: 16px; z-index: 450;
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 240px); left: 16px; right: 16px; z-index: 450;
       background: var(--bg-elev); border: 1px solid var(--danger); border-radius: var(--radius-md);
       padding: 11px 14px; font-size: 13px; box-shadow: var(--shadow-md); max-width: 520px; margin: 0 auto;
     }
@@ -148,7 +166,21 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
     .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: pulse-dot 1.4s infinite; }
     .fare { font-size: 32px; font-weight: 800; margin: 4px 0 14px; letter-spacing: -0.02em; }
-    .offline-btn { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 500; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
+    .locate-btn {
+      position: absolute; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 134px); z-index: 450;
+      width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--bg-elev); color: var(--brand-strong); border: 1px solid var(--line); box-shadow: var(--shadow-md);
+    }
+    .loc-hint {
+      position: absolute; z-index: 420; left: 16px; right: 80px; max-width: 420px; margin: 0 auto;
+      top: calc(env(safe-area-inset-top, 0px) + 84px); text-align: center;
+      background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-md);
+      padding: 9px 14px; font-size: 13px; box-shadow: var(--shadow-md);
+    }
+    .loc-hint.lower { top: calc(env(safe-area-inset-top, 0px) + 190px); }
+    .diag { display: block; margin-top: 4px; color: var(--text-dim); font-size: 11.5px; }
+    .warn-link { display: block; margin: 4px auto 0; padding: 6px 0; background: none; border: none; color: var(--brand-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
+    .offline-btn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 134px); left: 50%; transform: translateX(-50%); z-index: 500; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
     .earnings { color: var(--accent); font-weight: 700; margin: 12px 0 0; }
     .request-card { border-color: var(--brand); }
     .proposed { color: var(--text-dim); font-size: 14px; margin: 0 0 10px; }
@@ -164,7 +196,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .offer-sent { color: var(--accent); font-size: 12.5px; font-weight: 700; margin: 10px 0 0; }
   `,
 })
-export class DriverHomeComponent implements OnInit, OnDestroy {
+export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('map') map!: MapComponent;
 
   private driverService = inject(DriverService);
@@ -186,6 +218,83 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
   private simLat = 30.0444;
   private simLng = 31.2357;
   private geoWatch?: number;
+  private geo = inject(GeoService);
+  readonly locMsg = signal('');
+  readonly locDiag = signal('');
+  readonly braveHint = signal(false);
+  /** True once the user placed themselves on the map: browser guesses must not move the car afterwards. */
+  private manual = false;
+
+  ngAfterViewInit(): void {
+    const saved = this.geo.saved();
+    if (saved) {
+      this.manual = true;
+      this.placeDriver(saved);
+      this.locMsg.set('driver.locateSaved');
+    } else {
+      this.map.setDriver(this.simLat, this.simLng);
+      this.locMsg.set('driver.locating');
+      this.fixFromBrowser();
+    }
+  }
+
+  private placeDriver(p: GeoPoint, center = true): void {
+    this.simLat = p.lat;
+    this.simLng = p.lng;
+    this.map.setDriver(p.lat, p.lng);
+    if (center) this.map.centerOn(p.lat, p.lng);
+    this.pushLocation();
+  }
+
+  private pushLocation(): void {
+    const driverId = this.auth.currentUserId();
+    if (driverId && this.stage() === 'online') {
+      this.driverService.updateLocation(driverId, this.simLat, this.simLng).subscribe({ error: () => {} });
+    }
+  }
+
+  private fixFromBrowser(): void {
+    this.geo.bestFix().then((r) => {
+      this.locMsg.set('driver.locateHint');
+      this.locDiag.set(describeGeo(r));
+      this.braveHint.set(isBrave() && (!r.ok || r.fix.accuracy > GOOD_ACCURACY_M));
+      if (!r.ok || this.manual) return;
+      if (r.fix.accuracy > GOOD_ACCURACY_M) {
+        // Wi-Fi/IP guess (laptops have no GPS): show how vague it is instead of pretending it is exact.
+        this.map.showAccuracy(r.fix.lat, r.fix.lng, r.fix.accuracy);
+        return;
+      }
+      this.map.clearAccuracy();
+      this.placeDriver(r.fix);
+    });
+  }
+
+  locate(ignoreSaved = false): void {
+    const saved = ignoreSaved ? null : this.geo.saved();
+    if (saved) {
+      this.manual = true;
+      this.placeDriver(saved);
+      this.locMsg.set('driver.locateSaved');
+      this.locDiag.set('');
+      this.braveHint.set(false);
+      return;
+    }
+    if (ignoreSaved) this.geo.clear();
+    this.manual = false;
+    this.locMsg.set('driver.locating');
+    this.fixFromBrowser();
+  }
+
+  onMapTap(point: GeoPoint): void {
+    if (this.stage() !== 'offline' && this.stage() !== 'online') return;
+    this.manual = true;
+    this.geo.save(point);
+    this.map.clearAccuracy();
+    this.placeDriver(point, false);
+    this.locDiag.set('');
+    this.braveHint.set(false);
+    this.locMsg.set('driver.locateSaved');
+  }
 
   ngOnInit(): void {
     this.driverService.myProfile().subscribe({
@@ -242,6 +351,7 @@ export class DriverHomeComponent implements OnInit, OnDestroy {
     if (navigator.geolocation) {
       this.geoWatch = navigator.geolocation.watchPosition(
         (pos) => {
+          if (this.manual || pos.coords.accuracy > GOOD_ACCURACY_M) return;
           this.simLat = pos.coords.latitude;
           this.simLng = pos.coords.longitude;
         },

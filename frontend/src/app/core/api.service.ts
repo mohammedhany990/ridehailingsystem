@@ -21,6 +21,19 @@ export class ApiService {
       .pipe(map((r) => r.data));
   }
 
+  /** For services (map-service) that return the body directly instead of the { data } envelope. */
+  getUnwrapped<T>(path: string, params?: Record<string, string | number>): Observable<T> {
+    let httpParams = new HttpParams();
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        httpParams = httpParams.set(k, String(v));
+      }
+    }
+    return this.http
+      .get<ApiResponse<T> | T>(`${this.base}${path}`, { params: httpParams })
+      .pipe(map((r) => ((r as ApiResponse<T>)?.data ?? r) as T));
+  }
+
   post<T>(path: string, body: unknown): Observable<T> {
     return this.http.post<ApiResponse<T>>(`${this.base}${path}`, body).pipe(map((r) => r.data));
   }

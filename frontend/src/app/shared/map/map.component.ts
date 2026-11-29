@@ -106,6 +106,22 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  centerOn(lat: number, lng: number, zoom = 16): void {
+    this.map.flyTo([lat, lng], Math.max(this.map.getZoom(), zoom), { duration: 0.6 });
+  }
+
+  /** Accuracy circle for an approximate fix; does not move any pin. */
+  showAccuracy(lat: number, lng: number, accuracyM: number): void {
+    this.meAccuracy?.remove();
+    this.meAccuracy = L.circle([lat, lng], { radius: accuracyM, color: '#4f7cff', weight: 1, fillColor: '#4f7cff', fillOpacity: 0.12, interactive: false }).addTo(this.map);
+    this.map.flyToBounds(this.meAccuracy.getBounds().pad(0.2), { duration: 0.8, maxZoom: 17 });
+  }
+
+  clearAccuracy(): void {
+    this.meAccuracy?.remove();
+    this.meAccuracy = undefined;
+  }
+
   setPickup(lat: number, lng: number): void {
     if (this.pickupMarker) this.pickupMarker.setLatLng([lat, lng]);
     else {

@@ -3,21 +3,34 @@ package com.ridehailing.mapservice.service;
 
 import com.ridehailing.mapservice.client.NominatimClient;
 import com.ridehailing.mapservice.client.OsrmClient;
+import com.ridehailing.mapservice.client.PhotonClient;
 import com.ridehailing.mapservice.dto.OsrmResponse;
 import com.ridehailing.mapservice.dto.PlaceResult;
 import com.ridehailing.mapservice.dto.RouteInfo;
 import com.ridehailing.mapservice.dto.RouteRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MapService {
 
     private final OsrmClient osrmClient;
     private final NominatimClient nominatimClient;
+    private final PhotonClient photonClient;
+
+    private static final long CACHE_TTL_MS = 10 * 60 * 1000L;
+    private static final int CACHE_MAX = 500;
+
+    private record Cached(List<PlaceResult> results, long at) {}
+
+    private final ConcurrentHashMap<String, Cached> searchCache = new ConcurrentHashMap<>();
 
     public RouteInfo calculateRoute( RouteRequest request) {
 
@@ -39,7 +52,52 @@ public class MapService {
                 .build();
     }
 
+    /**
+     * Nominatim first (public instance, needs an identifying User-Agent and is rate limited), Photon as fallback.
+     * Throws {@link PlaceSearchUnavailableException} only when every provider failed, so callers can tell
+     * "no places match" from "search is down".
+     */
     public List<PlaceResult> searchPlaces(String query, int limit) {
-        return nominatimClient.search(query, limit);
+        return searchPlaces(query, limit, null, null);
+    }
+
+    public List<PlaceResult> searchPlaces(String query, int limit, Double lat, Double lng) {
+        String area = (lat != null && lng != null) ? Math.round(lat * 2) + ":" + Math.round(lng * 2) : "-";
+        String key = query.toLowerCase(Locale.ROOT) + "|" + limit + "|" + area;
+        Cached hit = searchCache.get(key);
+        if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_TTL_MS) {
+            return hit.results();
+        }
+        Exception nominatimFailure = null;
+        List<PlaceResult> results = null;
+        try {
+            results = nominatimClient.search(query, limit, lat, lng);
+        } catch (Exception e) {
+            nominatimFailure = e;
+            log.warn("Nominatim search failed for '{}': {}", query, e.toString());
+        }
+        if (results == null || results.isEmpty()) {
+            try {
+                List<PlaceResult> fallback = photonClient.search(query, limit, lat, lng);
+                if (!fallback.isEmpty() || results == null) {
+                    results = fallback;
+                }
+            } catch (Exception e) {
+                log.warn("Photon search failed for '{}': {}", query, e.toString());
+                if (nominatimFailure != null) {
+                    throw new PlaceSearchUnavailableException("Place search is unavailable", nominatimFailure);
+                }
+            }
+        }
+        if (results == null) {
+            results = List.of();
+        }
+        if (searchCache.size() >= CACHE_MAX) {
+            searchCache.clear();
+        }
+        if (nominatimFailure == null || !results.isEmpty()) {
+            searchCache.put(key, new Cached(results, System.currentTimeMillis()));
+        }
+        return results;
     }
 }

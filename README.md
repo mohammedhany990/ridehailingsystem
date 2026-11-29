@@ -159,6 +159,11 @@ bash scripts/e2e.sh
 
 ---
 
+### Location and place search troubleshooting
+
+- **Wrong current location.** The app shows what the browser reports, including its accuracy and any browser error code, under the location button. A fix worse than 300 m is shown as a circle and is never used as your position. Tap the map to set where you are (rider pickup or driver position): the choice is remembered and wins over browser guesses. Brave on Linux is known to report wrong or coarse locations; Chrome or Firefox usually do better.
+- **Destination search.** Search goes through `GET /api/maps/search` (Nominatim, with Photon as fallback, results cached 10 minutes and biased toward the pickup). If the backend cannot reach any geocoder, the browser asks OpenStreetMap directly; if that also fails the app says search is unavailable and you can tap the map instead. Check the backend with `docker compose logs map-service | grep -i "search failed"`.
+
 ## 🔗 Gateway Routing Table
 
 All client traffic goes through the **API Gateway** on port `8888`, which validates JWTs at the edge and applies per-route rate limits. Public paths are register / login / Google sign-in / OTP verification / password reset only; everything else needs a valid token.

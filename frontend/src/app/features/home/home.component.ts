@@ -10,6 +10,7 @@ import { TPipe } from '../../shared/t.pipe';
 import { FareEstimate, FareOffer, PlaceResult, Ride } from '../../core/models';
 import { StripeSheetComponent } from '../pay/stripe-sheet.component';
 import { ApiService } from '../../core/api.service';
+import { GOOD_ACCURACY_M, GeoService, describeGeo, isBrave } from '../../core/geo.service';
 
 type Stage = 'pickup' | 'dropoff' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -37,7 +38,7 @@ const TIERS: TierOption[] = [
     @if (isDriver()) {
       <app-driver-home />
     } @else {
-    <app-map #map (tapped)="onTap($event)" (pickupMoved)="onPickupMoved($event)" />
+    <app-map #map (tapped)="onMapTap($event)" (pickupMoved)="onPickupMoved($event)" />
 
     @if (stage() === 'pickup' || stage() === 'dropoff') {
       <div class="hint-card">
@@ -54,6 +55,7 @@ const TIERS: TierOption[] = [
           [placeholder]="'home.searchDestination' | t"
           [value]="searchQuery()"
           (input)="onSearchInput($event)"
+          (keydown.enter)="searchNow()"
           autocomplete="off"
         />
         @if (searching()) {
@@ -69,7 +71,9 @@ const TIERS: TierOption[] = [
               </li>
             }
           </ul>
-        } @else if (searchTried() && searchQuery().trim().length >= 3) {
+        } @else if (searchFailed()) {
+          <p class="search-status" role="alert">{{ 'home.searchFailed' | t }}</p>
+        } @else if (searchTried() && searchQuery().trim().length >= 2) {
           <p class="search-status">{{ 'home.noResults' | t }}</p>
         }
       </div>
@@ -80,10 +84,22 @@ const TIERS: TierOption[] = [
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
       </button>
       @if (locateError()) {
-        <div class="locate-error" role="alert">{{ locateError() | t }}</div>
+        <div class="locate-error" role="alert">
+          {{ locateError() | t }}
+          @if (locateDiag()) { <small class="diag" data-testid="locate-diag">{{ locateDiag() }}</small> }
+          @if (braveHint()) { <small class="diag">{{ 'home.locateBrave' | t }}</small> }
+        </div>
       }
       @if (locateWarn()) {
-        <div class="locate-warn" role="status">{{ locateWarn() | t }}</div>
+        <div class="locate-warn" role="status">
+          {{ locateWarn() | t }}
+          @if (locateWarn() === 'home.locateSaved') {
+            <button type="button" class="warn-link" (click)="locate(true)">{{ 'home.useBrowserLocation' | t }}</button>
+          } @else {
+            @if (locateDiag()) { <small class="diag" data-testid="locate-diag">{{ locateDiag() }}</small> }
+            @if (braveHint()) { <small class="diag">{{ 'home.locateBrave' | t }}</small> }
+          }
+        </div>
       }
     }
 
@@ -280,7 +296,7 @@ const TIERS: TierOption[] = [
     .rate-submit { padding: 9px 22px; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
     .search-card {
-      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 150px); left: 50%; transform: translateX(-50%);
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 168px); left: 50%; transform: translateX(-50%);
       width: min(420px, calc(100% - 32px)); z-index: 450;
       background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-lg);
       box-shadow: var(--shadow-md); overflow: hidden; animation: pop var(--dur-med) var(--ease-out);
@@ -357,10 +373,12 @@ const TIERS: TierOption[] = [
       color: var(--text-dim); font-weight: 600; font-size: 14px;
     }
     .locate-warn {
-      position: absolute; z-index: 450; left: 50%; transform: translateX(-50%); top: 150px; width: min(92%, 420px);
+      position: absolute; z-index: 450; left: 16px; right: 80px; bottom: calc(env(safe-area-inset-bottom, 0px) + 100px);
       padding: 10px 14px; border-radius: var(--radius-md); background: var(--bg-elev); border: 1px solid var(--line);
-      color: var(--text); font-size: 13px; box-shadow: var(--shadow-lg); text-align: center;
+      color: var(--text); font-size: 13px; box-shadow: var(--shadow-lg);
     }
+    .diag { display: block; margin-top: 4px; color: var(--text-dim); font-size: 11.5px; }
+    .warn-link { display: block; margin-top: 6px; padding: 6px 0; background: none; border: none; color: var(--brand-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
     .cta {
       width: 100%; padding: 15px; border: none; border-radius: var(--radius-md);
       background: linear-gradient(135deg, var(--brand), var(--brand-strong));
@@ -481,63 +499,60 @@ export class HomeComponent implements OnDestroy {
       .subscribe({ next: () => this.rated.set(true), error: () => this.rated.set(true) });
   }
 
-  locate(): void {
+  locate(ignoreSaved = false): void {
     this.locateError.set('');
     this.locateWarn.set('');
-    if (!('geolocation' in navigator) || !window.isSecureContext) {
-      this.locateError.set('home.locateUnavailable');
+    this.map.clearAccuracy();
+    const saved = ignoreSaved ? null : this.geo.saved();
+    if (saved) {
+      // The user already corrected their position by hand; a laptop's browser guess must not override that.
+      this.map.showMe(saved.lat, saved.lng);
+      this.locateWarn.set('home.locateSaved');
+      this.locateDiag.set('');
+      this.braveHint.set(false);
+      if (this.stage() === 'pickup') this.onTap(saved);
       return;
     }
+    if (ignoreSaved) this.geo.clear();
     this.locating.set(true);
-    this.stopLocate();
-    let best: GeolocationPosition | null = null;
-    const finish = () => {
-      this.stopLocate();
+    this.geo.bestFix().then((r) => {
       this.locating.set(false);
-      if (!best) {
-        this.locateError.set('home.locateFailed');
+      this.locateDiag.set(describeGeo(r));
+      this.braveHint.set(isBrave() && (!r.ok || r.fix.accuracy > GOOD_ACCURACY_M));
+      if (!r.ok) {
+        this.locateError.set(r.reason === 'denied' ? 'home.locateDenied' : r.reason === 'unavailable' ? 'home.locateUnavailable' : 'home.locateFailed');
         return;
       }
-      const point = { lat: best.coords.latitude, lng: best.coords.longitude };
-      const acc = best.coords.accuracy;
-      this.map.showMe(point.lat, point.lng, acc);
-      if (acc > 1500) {
+      const { fix } = r;
+      this.map.showMe(fix.lat, fix.lng, fix.accuracy);
+      if (fix.accuracy > GOOD_ACCURACY_M) {
         // Coarse (Wi-Fi/IP based) fix: do not present it as the user's position. Ask them to tap the real spot.
         this.locateWarn.set('home.locateApprox');
         return;
       }
+      this.locateWarn.set('home.locateCheck');
       // Only the pickup step uses the device position; it never overwrites the destination.
-      if (this.stage() === 'pickup') this.onTap(point);
-    };
-    // Take the best fix for up to 8 s instead of trusting the first (possibly cached/IP-based) one.
-    this.geoWatchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos;
-        if (pos.coords.accuracy <= 100) finish();
-      },
-      (err) => {
-        if (best) return;
-        this.stopLocate();
-        this.locating.set(false);
-        this.locateError.set(err.code === err.PERMISSION_DENIED ? 'home.locateDenied' : 'home.locateFailed');
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
-    this.geoTimer = setTimeout(() => { if (this.locating()) finish(); }, 8000);
+      if (this.stage() === 'pickup') this.onTap({ lat: fix.lat, lng: fix.lng });
+    });
   }
 
-  private geoWatchId?: number;
-  private geoTimer?: ReturnType<typeof setTimeout>;
+  private geo = inject(GeoService);
   readonly locateWarn = signal('');
+  readonly locateDiag = signal('');
+  readonly braveHint = signal(false);
 
-  private stopLocate(): void {
-    if (this.geoWatchId !== undefined) navigator.geolocation.clearWatch(this.geoWatchId);
-    this.geoWatchId = undefined;
-    clearTimeout(this.geoTimer);
+  /** A tap on the map while choosing the pickup is the user telling us where they really are: remember it. */
+  onMapTap(point: { lat: number; lng: number }): void {
+    if (this.stage() === 'pickup') {
+      this.geo.save(point);
+      this.locateWarn.set('');
+    }
+    this.onTap(point);
   }
 
   onPickupMoved(point: { lat: number; lng: number }): void {
     this.pickup = point;
+    this.geo.save(point);
     this.locateWarn.set('');
     if (this.stage() === 'estimate') this.loadRouteAndEstimates();
   }
@@ -572,8 +587,9 @@ export class HomeComponent implements OnDestroy {
   onSearchInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.searchQuery.set(value);
+    this.searchFailed.set(false);
     clearTimeout(this.searchDebounce);
-    if (value.trim().length < 3) {
+    if (value.trim().length < 2) {
       this.searchSeq++;
       this.searching.set(false);
       this.searchTried.set(false);
@@ -583,23 +599,58 @@ export class HomeComponent implements OnDestroy {
     this.searchDebounce = setTimeout(() => this.runSearch(value.trim()), 350);
   }
 
+  searchNow(): void {
+    const q = this.searchQuery().trim();
+    if (q.length < 2) return;
+    clearTimeout(this.searchDebounce);
+    this.runSearch(q);
+  }
+
+  readonly searchFailed = signal(false);
+
+  /** Rank places near the rider first (otherwise "Tahrir" finds Iraq before Cairo). */
+  private biasParams(): Record<string, number> {
+    return this.pickup ? { lat: this.pickup.lat, lng: this.pickup.lng } : {};
+  }
+
+  private finishSearch(seq: number, results: PlaceResult[], failed: boolean): void {
+    if (seq !== this.searchSeq) return;
+    this.searching.set(false);
+    this.searchTried.set(true);
+    this.searchFailed.set(failed);
+    this.searchResults.set(results);
+  }
+
   private runSearch(query: string): void {
     const seq = ++this.searchSeq;
     this.searching.set(true);
-    this.api.get<{ results: PlaceResult[] }>('/api/maps/search', { q: query, limit: 5 }).subscribe({
-      next: (res) => {
-        if (seq !== this.searchSeq) return;
-        this.searching.set(false);
-        this.searchTried.set(true);
-        this.searchResults.set(res?.results ?? []);
-      },
-      error: () => {
-        if (seq !== this.searchSeq) return;
-        this.searching.set(false);
-        this.searchTried.set(true);
-        this.searchResults.set([]);
-      },
+    this.searchFailed.set(false);
+    // map-service returns { results } directly (no { data } envelope), hence getUnwrapped.
+    this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/search', { q: query, limit: 5, ...this.biasParams() }).subscribe({
+      next: (res) => this.finishSearch(seq, res?.results ?? [], false),
+      error: () => void this.directSearch(query, seq),
     });
+  }
+
+  /** Last resort when the backend cannot reach any geocoder: ask OpenStreetMap straight from the browser. */
+  private async directSearch(query: string, seq: number): Promise<void> {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ar,en&q=${encodeURIComponent(query)}${this.pickup ? `&viewbox=${this.pickup.lng - 1.5},${this.pickup.lat + 1.5},${this.pickup.lng + 1.5},${this.pickup.lat - 1.5}` : ''}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(String(res.status));
+      const rows = (await res.json()) as Array<{ lat: string; lon: string; name?: string; display_name?: string }>;
+      const places: PlaceResult[] = rows
+        .map((r) => ({
+          name: r.name || (r.display_name ?? '').split(',')[0].trim(),
+          displayName: r.display_name ?? '',
+          lat: Number(r.lat),
+          lng: Number(r.lon),
+        }))
+        .filter((p) => p.displayName && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      this.finishSearch(seq, places, false);
+    } catch {
+      this.finishSearch(seq, [], true);
+    }
   }
 
   choosePlace(place: PlaceResult): void {
@@ -908,7 +959,6 @@ export class HomeComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopPolling();
-    this.stopLocate();
     clearTimeout(this.searchTimer);
     clearTimeout(this.searchDebounce);
   }

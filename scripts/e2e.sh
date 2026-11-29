@@ -205,6 +205,13 @@ ROUTE_KM=$(req -X POST "$FRONTEND/api/maps/route" -H "Authorization: Bearer $RID
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497}' | jq -r '(.data.route // .route).distanceKm')
 [ -n "$ROUTE_KM" ] && [ "$ROUTE_KM" != "null" ] || fail "map route via frontend origin"
 
+say "place search via frontend origin (real geocoder, biased to the rider's area)"
+SEARCH=$(req -G "$FRONTEND/api/maps/search" -H "Authorization: Bearer $RIDER_TOKEN" \
+  --data-urlencode "q=Tahrir" --data-urlencode "limit=5" --data-urlencode "lat=30.0444" --data-urlencode "lng=31.2357")
+echo "$SEARCH" | jq -e '(.results // .data.results) | length > 0' > /dev/null || fail "place search returned no results: $SEARCH"
+echo "$SEARCH" | jq -e '(.results // .data.results)[0] | (.lat > 29 and .lat < 32 and .lng > 30 and .lng < 33)' > /dev/null \
+  || fail "place search first result is not near Cairo (bias broken): $(echo "$SEARCH" | jq -c '(.results // .data.results)[0]')"
+
 say "fare estimate with route distance via frontend origin"
 req -X POST "$FRONTEND/api/pricing/estimate" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
   -d "{\"pickupLat\":30.0444,\"pickupLng\":31.2357,\"dropoffLat\":30.0626,\"dropoffLng\":31.2497,\"vehicleType\":\"STANDARD\",\"distanceKm\":$ROUTE_KM,\"durationMin\":11}" \

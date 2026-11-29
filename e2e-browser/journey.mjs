@@ -129,6 +129,19 @@ try {
   await driver.waitForSelector('.pill', { timeout: 30000 });
   expect(true, 'driver: setup, go online');
   await shot(driver, 'driver-05-online');
+  expect(await driver.locator('[data-testid=driver-locate]').count() === 1, 'driver: current-location button present');
+  const rects = async (sel) => driver.locator(sel).first().boundingBox();
+  const pillB = await rects('.pill');
+  const offB = await rects('.offline-btn');
+  const locB = await rects('[data-testid=driver-locate]');
+  const overlap = (a, b) => !(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
+  expect(!overlap(pillB, offB) && !overlap(pillB, locB) && !overlap(offB, locB), 'driver: Online pill, Go offline and locate button do not overlap');
+  const carBefore = await driver.locator('.leaflet-marker-icon').first().boundingBox();
+  const mapB = await driver.locator('.map-host').boundingBox();
+  await driver.mouse.click(mapB.x + mapB.width * 0.3, mapB.y + mapB.height * 0.65);
+  await driver.waitForTimeout(800);
+  const carAfter = await driver.locator('.leaflet-marker-icon').first().boundingBox();
+  expect(Math.abs(carAfter.x - carBefore.x) > 20 || Math.abs(carAfter.y - carBefore.y) > 20, 'driver: tapping the map sets the driver position (pin moves)');
   await driver.waitForTimeout(7000);
 
   await rider.click('.locate-btn');
@@ -136,6 +149,17 @@ try {
   expect(true, 'rider: locate-me sets pickup (hint moves to Dropoff)');
   await rider.waitForTimeout(1500);
   await shot(rider, 'rider-04-pickup-set');
+  // Destination search must return real places through the real backend, near the pickup.
+  await rider.fill('#destination-search', 'Tahrir');
+  await rider.waitForSelector('.search-result', { timeout: 40000 });
+  const nResults = await rider.locator('.search-result').count();
+  expect(nResults > 0, `rider: destination search shows ${nResults} places`);
+  await shot(rider, 'rider-04b-search-results');
+  const hintBox = await rider.locator('.hint-card').boundingBox();
+  const searchBox = await rider.locator('.search-card').boundingBox();
+  expect(hintBox.y + hintBox.height <= searchBox.y, 'rider: hint card does not overlap the search card');
+  await rider.fill('#destination-search', '');
+
   const box = await rider.locator('.map-host').boundingBox();
   await rider.mouse.click(box.x + box.width / 2 + 160, box.y + box.height / 2 - 120);
   await rider.waitForSelector('.sheet .tier', { timeout: 60000 });

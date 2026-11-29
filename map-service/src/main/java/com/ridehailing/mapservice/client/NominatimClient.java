@@ -24,14 +24,22 @@ public class NominatimClient {
     private String userAgent;
 
     public List<PlaceResult> search(String query, int limit) {
+        return search(query, limit, null, null);
+    }
 
-        String url = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/search")
+    /** lat/lng (optional) only bias the ranking toward the rider's area; they never exclude results. */
+    public List<PlaceResult> search(String query, int limit, Double lat, Double lng) {
+
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/search")
                 .queryParam("q", query)
                 .queryParam("format", "jsonv2")
                 .queryParam("limit", limit)
-                .queryParam("addressdetails", 0)
-                .build()
-                .toUriString();
+                .queryParam("addressdetails", 0);
+        if (lat != null && lng != null) {
+            // viewbox = left,top,right,bottom (lon,lat); bounded is left off so far-away places still appear.
+            builder.queryParam("viewbox", (lng - 1.5) + "," + (lat + 1.5) + "," + (lng + 1.5) + "," + (lat - 1.5));
+        }
+        String url = builder.build().toUriString();
 
         JsonNode results = restClient.get()
                 .uri(url)
