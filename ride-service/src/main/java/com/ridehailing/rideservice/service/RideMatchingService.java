@@ -111,6 +111,9 @@ public class RideMatchingService {
             String vehicleType,
             Exception ex
     ) {
+        if (ex instanceof NoAvailableDriverException noDriver) {
+            throw noDriver;
+        }
         log.error(
                 "Location Service unavailable while searching for nearby drivers. Cause: {}",
                 ex.getMessage(),

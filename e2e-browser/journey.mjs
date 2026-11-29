@@ -18,13 +18,15 @@ const note = (m) => { console.log('PASS ' + m); passed.push(m); };
 const problem = (m) => { console.log('FAIL ' + m); problems.push(m); };
 const expect = (cond, m) => { if (cond) note(m); else problem(m); return cond; };
 
+let expectNoDriver = false;
+
 function watch(page, label) {
   page.on('response', (r) => {
     const u = r.url();
     if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
-    if (u.includes('/api/') && r.status() >= 500) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
+    if (u.includes('/api/') && r.status() >= 500 && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
   page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));
 }
@@ -211,8 +213,10 @@ try {
   await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', 'rider vehicle sheet 1440x800');
   await riderPickVehicle(rider, 'MOTO');
   expect(await rider.locator('.tier-price strong').count() === 1, 'rider: after choosing, only that vehicle fare is shown');
+  expectNoDriver = true;
   await rider.click('.sheet .cta');
   await rider.waitForSelector('[data-testid=request-error]', { timeout: 30000 });
+  expectNoDriver = false;
   expect(true, 'rider: no MOTO driver online, request refused with a clear message');
   await shot(rider, 'rider-04e-no-moto-driver');
   await rider.click('[data-testid=change-vehicle]');

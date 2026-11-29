@@ -71,6 +71,8 @@ resilience4j:
         waitDurationInOpenState: 30s
         automaticTransitionFromOpenToHalfOpenEnabled: true
         permittedNumberOfCallsInHalfOpenState: 3
+        ignoreExceptions:
+          - com.ridehailing.rideservice.exception.NoAvailableDriverException
     instances:
       user:
         baseConfig: default
@@ -87,6 +89,8 @@ resilience4j:
         waitDuration: 300ms
         enableExponentialBackoff: true
         exponentialBackoffMultiplier: 2
+        ignoreExceptions:
+          - com.ridehailing.rideservice.exception.NoAvailableDriverException
     instances:
       user:
         baseConfig: default
