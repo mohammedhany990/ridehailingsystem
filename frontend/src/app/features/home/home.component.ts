@@ -501,9 +501,13 @@ export class HomeComponent implements OnDestroy {
       const point = { lat: best.coords.latitude, lng: best.coords.longitude };
       const acc = best.coords.accuracy;
       this.map.showMe(point.lat, point.lng, acc);
+      if (acc > 1500) {
+        // Coarse (Wi-Fi/IP based) fix: do not present it as the user's position. Ask them to tap the real spot.
+        this.locateWarn.set('home.locateApprox');
+        return;
+      }
       // Only the pickup step uses the device position; it never overwrites the destination.
       if (this.stage() === 'pickup') this.onTap(point);
-      if (acc > 1000) this.locateWarn.set('home.locateApprox');
     };
     // Take the best fix for up to 8 s instead of trusting the first (possibly cached/IP-based) one.
     this.geoWatchId = navigator.geolocation.watchPosition(
