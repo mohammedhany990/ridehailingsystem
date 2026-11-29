@@ -23,3 +23,10 @@ services:
         condition: service_healthy
       mailhog:
         condition: service_started
+
+  notification-service:
+    environment:
+      SPRING_MAIL_HOST: mailhog
+      SPRING_MAIL_PORT: 1025
+      SPRING_MAIL_USERNAME: e2e
+      SPRING_MAIL_PASSWORD: e2e
