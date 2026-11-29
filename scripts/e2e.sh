@@ -219,6 +219,15 @@ req -X POST "$FRONTEND/api/pricing/estimate" -H "Authorization: Bearer $RIDER_TO
   -d "{\"pickupLat\":30.0444,\"pickupLng\":31.2357,\"dropoffLat\":30.0626,\"dropoffLng\":31.2497,\"vehicleType\":\"STANDARD\",\"distanceKm\":$ROUTE_KM,\"durationMin\":11}" \
   | jq -e '.data.estimatedMinFare' > /dev/null || fail "estimate with route distance"
 
+say "ride-service reachable through the gateway (discovery can lag behind health)"
+for i in $(seq 1 30); do
+  PROBE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"vehicleType":"SPACESHIP"}')
+  [ "$PROBE" = "400" ] && break
+  sleep 2
+done
+[ "$PROBE" = "400" ] || fail "ride-service not reachable through gateway after 60s (last status $PROBE)"
+
 say "vehicle matching: no MOTO driver nearby, so a MOTO request is refused"
 MOTO_CODE=$(curl -s -o /tmp/moto-req.json -w '%{http_code}' -X POST "$GW/api/rides/request" -H "Authorization: Bearer $RIDER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"pickupLat":30.0444,"pickupLng":31.2357,"dropoffLat":30.0626,"dropoffLng":31.2497,"searchRadiusKm":10,"vehicleType":"MOTO"}')
