@@ -37,7 +37,7 @@ const TIERS: TierOption[] = [
     @if (isDriver()) {
       <app-driver-home />
     } @else {
-    <app-map #map (tapped)="onTap($event)" />
+    <app-map #map (tapped)="onTap($event)" (pickupMoved)="onPickupMoved($event)" />
 
     @if (stage() === 'pickup' || stage() === 'dropoff') {
       <div class="hint-card">
@@ -82,11 +82,17 @@ const TIERS: TierOption[] = [
       @if (locateError()) {
         <div class="locate-error" role="alert">{{ locateError() | t }}</div>
       }
+      @if (locateWarn()) {
+        <div class="locate-warn" role="status">{{ locateWarn() | t }}</div>
+      }
     }
 
     @if (stage() === 'estimate') {
       <div class="sheet" role="dialog" aria-label="fare options">
         <div class="grabber"></div>
+        <button type="button" class="sheet-close" id="close-estimate" (click)="closeEstimate()" [attr.aria-label]="'common.cancel' | t">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
         <div class="sheet-body">
         @if (routeKm() > 0) {
           <div class="route-summary">
@@ -150,6 +156,7 @@ const TIERS: TierOption[] = [
           <button type="button" class="cta" [disabled]="requesting()" (click)="requestRide()">
             {{ requesting() ? ('common.loading' | t) + '…' : ('home.requestRide' | t) + ' · ' + selectedTierLabel() }}
           </button>
+          <button type="button" class="cancel-link" (click)="closeEstimate()">{{ 'common.cancel' | t }}</button>
         </div>
       </div>
     }
@@ -340,6 +347,20 @@ const TIERS: TierOption[] = [
     .tier-price span { font-size: 11px; color: var(--text-faint); }
     .shimmer { display: block; width: 56px; height: 14px; border-radius: 6px; background: var(--line); animation: fade-in 1s infinite alternate; }
     .sheet-footer { flex: none; padding-top: 10px; }
+    .sheet-close {
+      position: absolute; top: 8px; inset-inline-end: 12px; width: 36px; height: 36px; border-radius: 50%;
+      display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); color: var(--text-dim); z-index: 2;
+    }
+    .sheet-close:hover { color: var(--text); }
+    .cancel-link {
+      display: block; width: 100%; margin-top: 8px; padding: 12px; background: transparent; border: none;
+      color: var(--text-dim); font-weight: 600; font-size: 14px;
+    }
+    .locate-warn {
+      position: absolute; z-index: 450; left: 50%; transform: translateX(-50%); top: 150px; width: min(92%, 420px);
+      padding: 10px 14px; border-radius: var(--radius-md); background: var(--bg-elev); border: 1px solid var(--line);
+      color: var(--text); font-size: 13px; box-shadow: var(--shadow-lg); text-align: center;
+    }
     .cta {
       width: 100%; padding: 15px; border: none; border-radius: var(--radius-md);
       background: linear-gradient(135deg, var(--brand), var(--brand-strong));
@@ -462,24 +483,74 @@ export class HomeComponent implements OnDestroy {
 
   locate(): void {
     this.locateError.set('');
+    this.locateWarn.set('');
     if (!('geolocation' in navigator) || !window.isSecureContext) {
       this.locateError.set('home.locateUnavailable');
       return;
     }
     this.locating.set(true);
-    navigator.geolocation.getCurrentPosition(
+    this.stopLocate();
+    let best: GeolocationPosition | null = null;
+    const finish = () => {
+      this.stopLocate();
+      this.locating.set(false);
+      if (!best) {
+        this.locateError.set('home.locateFailed');
+        return;
+      }
+      const point = { lat: best.coords.latitude, lng: best.coords.longitude };
+      const acc = best.coords.accuracy;
+      this.map.showMe(point.lat, point.lng, acc);
+      // Only the pickup step uses the device position; it never overwrites the destination.
+      if (this.stage() === 'pickup') this.onTap(point);
+      if (acc > 1000) this.locateWarn.set('home.locateApprox');
+    };
+    // Take the best fix for up to 8 s instead of trusting the first (possibly cached/IP-based) one.
+    this.geoWatchId = navigator.geolocation.watchPosition(
       (pos) => {
-        this.locating.set(false);
-        const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        this.map.showMe(point.lat, point.lng);
-        this.onTap(point);
+        if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos;
+        if (pos.coords.accuracy <= 100) finish();
       },
       (err) => {
+        if (best) return;
+        this.stopLocate();
         this.locating.set(false);
         this.locateError.set(err.code === err.PERMISSION_DENIED ? 'home.locateDenied' : 'home.locateFailed');
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
+    this.geoTimer = setTimeout(() => { if (this.locating()) finish(); }, 8000);
+  }
+
+  private geoWatchId?: number;
+  private geoTimer?: ReturnType<typeof setTimeout>;
+  readonly locateWarn = signal('');
+
+  private stopLocate(): void {
+    if (this.geoWatchId !== undefined) navigator.geolocation.clearWatch(this.geoWatchId);
+    this.geoWatchId = undefined;
+    clearTimeout(this.geoTimer);
+  }
+
+  onPickupMoved(point: { lat: number; lng: number }): void {
+    this.pickup = point;
+    this.locateWarn.set('');
+    if (this.stage() === 'estimate') this.loadRouteAndEstimates();
+  }
+
+  closeEstimate(): void {
+    if (this.stage() !== 'estimate') return;
+    this.dropoff = null;
+    this.routeCoords = null;
+    this.map.clearDropoff();
+    this.map.drawRoute(null);
+    this.offers.set([]);
+    this.proposedFare.set(null);
+    this.promo.set('');
+    this.promoMessage.set('');
+    this.searchQuery.set('');
+    this.searchResults.set([]);
+    this.stage.set('dropoff');
   }
 
   onTap(point: { lat: number; lng: number }): void {
@@ -807,6 +878,8 @@ export class HomeComponent implements OnDestroy {
     this.stopPolling();
     this.ride.set(null);
     this.pickup = null;
+    this.map?.clearPickup();
+    this.map?.clearDropoff();
     this.stars.set(0);
     this.rated.set(false);
     this.dropoff = null;
@@ -831,6 +904,7 @@ export class HomeComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopPolling();
+    this.stopLocate();
     clearTimeout(this.searchTimer);
     clearTimeout(this.searchDebounce);
   }

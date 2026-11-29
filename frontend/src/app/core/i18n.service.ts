@@ -30,6 +30,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'home.noDrivers': 'Still looking. No driver has accepted yet. Try again later or raise your offer.',
     'home.locate': 'Use my location',
     'home.locateDenied': 'Location permission denied. Allow it in the browser, or tap the map to choose a point.',
+    'home.locateApprox': "Your browser's location looks approximate. Drag the green pin or tap the map to set the exact spot.",
     'home.locateFailed': 'Could not get your position. Tap the map to choose a point.',
     'home.locateUnavailable': 'Location needs a secure (https or localhost) connection. Tap the map to choose a point.',
     'home.pickup': 'Pickup',
@@ -98,6 +99,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'common.error': 'Something went wrong',
     'common.retry': 'Retry',
     'common.back': 'Back',
+    'common.cancel': 'Cancel',
   },
   ar: {
     'app.name': 'رايد',
@@ -125,6 +127,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'home.noDrivers': 'ما زلنا نبحث. لم يقبل أي سائق بعد. حاول لاحقاً أو ارفع عرضك.',
     'home.locate': 'استخدم موقعي',
     'home.locateDenied': 'تم رفض إذن الموقع. اسمح به من المتصفح أو اضغط على الخريطة لاختيار نقطة.',
+    'home.locateApprox': 'موقع المتصفح تقريبي. اسحب الدبوس الأخضر أو اضغط على الخريطة لتحديد المكان بالظبط.',
     'home.locateFailed': 'تعذر تحديد موقعك. اضغط على الخريطة لاختيار نقطة.',
     'home.locateUnavailable': 'الموقع يحتاج اتصالاً آمناً (https أو localhost). اضغط على الخريطة لاختيار نقطة.',
     'home.pickup': 'نقطة الانطلاق',
@@ -193,6 +196,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'common.error': 'حدث خطأ ما',
     'common.retry': 'إعادة المحاولة',
     'common.back': 'رجوع',
+    'common.cancel': 'إلغاء',
   },
 };
 

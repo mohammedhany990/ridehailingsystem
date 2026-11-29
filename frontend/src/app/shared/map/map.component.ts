@@ -18,6 +18,7 @@ const CAIRO: L.LatLngExpression = [30.0444, 31.2357];
 export class MapComponent implements AfterViewInit, OnDestroy {
   @ViewChild('host', { static: true }) host!: ElementRef<HTMLDivElement>;
   @Output() tapped = new EventEmitter<{ lat: number; lng: number }>();
+  @Output() pickupMoved = new EventEmitter<{ lat: number; lng: number }>();
 
   private theme = inject(ThemeService);
   private zone = inject(NgZone);
@@ -30,6 +31,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private routeLine?: L.Polyline;
   private trailLine?: L.Polyline;
   private meMarker?: L.CircleMarker;
+  private meAccuracy?: L.Circle;
   private themeSub?: ReturnType<typeof setInterval>;
   private lastTheme = '';
 
@@ -91,15 +93,38 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  showMe(lat: number, lng: number): void {
+  showMe(lat: number, lng: number, accuracyM?: number): void {
     if (this.meMarker) this.meMarker.setLatLng([lat, lng]);
     else this.meMarker = L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#4f7cff', fillOpacity: 1 }).addTo(this.map);
-    this.map.flyTo([lat, lng], Math.max(this.map.getZoom(), 16), { duration: 0.8 });
+    this.meAccuracy?.remove();
+    this.meAccuracy = undefined;
+    if (accuracyM && accuracyM > 30) {
+      this.meAccuracy = L.circle([lat, lng], { radius: accuracyM, color: '#4f7cff', weight: 1, fillColor: '#4f7cff', fillOpacity: 0.12, interactive: false }).addTo(this.map);
+      this.map.flyToBounds(this.meAccuracy.getBounds().pad(0.2), { duration: 0.8, maxZoom: 17 });
+    } else {
+      this.map.flyTo([lat, lng], Math.max(this.map.getZoom(), 16), { duration: 0.8 });
+    }
   }
 
   setPickup(lat: number, lng: number): void {
     if (this.pickupMarker) this.pickupMarker.setLatLng([lat, lng]);
-    else this.pickupMarker = L.marker([lat, lng], { icon: this.pinIcon('pickup') }).addTo(this.map);
+    else {
+      this.pickupMarker = L.marker([lat, lng], { icon: this.pinIcon('pickup'), draggable: true }).addTo(this.map);
+      this.pickupMarker.on('dragend', () => {
+        const ll = this.pickupMarker!.getLatLng();
+        this.pickupMoved.emit({ lat: ll.lat, lng: ll.lng });
+      });
+    }
+  }
+
+  clearDropoff(): void {
+    this.dropoffMarker?.remove();
+    this.dropoffMarker = undefined;
+  }
+
+  clearPickup(): void {
+    this.pickupMarker?.remove();
+    this.pickupMarker = undefined;
   }
 
   setDropoff(lat: number, lng: number): void {
