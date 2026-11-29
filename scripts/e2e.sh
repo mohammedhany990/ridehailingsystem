@@ -66,14 +66,20 @@ register_and_verify() {
   fi
 }
 
-login() {
+login_json() {
   local body attempt
   for attempt in $(seq 1 6); do
     body=$(curl -fsS -X POST "$GW/api/auth/login" -H 'Content-Type: application/json' \
-      -d "{\"email\":\"$1\",\"password\":\"$PASS\"}") && break
-    [ "$attempt" = "6" ] && fail "login $1 http error"
+      -d "{\"email\":\"$1\",\"password\":\"$PASS\"}") && { printf '%s' "$body"; return 0; }
+    [ "$attempt" = "6" ] && return 1
     sleep 10
   done
+  return 1
+}
+
+login() {
+  local body
+  body=$(login_json "$1") || fail "login $1 http error"
   echo "$body" | jq -r '.data.accessToken // empty'
 }
 
@@ -159,10 +165,11 @@ req -X POST "$GW/api/location/update" -H "Authorization: Bearer $DRIVER_TOKEN" -
 sleep 2
 
 say "second driver far outside the search radius"
-DRIVER2_TOKEN=$(login "$DRIVER2_EMAIL") || fail "driver2 login"
-[ -n "$DRIVER2_TOKEN" ] && [ "$DRIVER2_TOKEN" != "null" ] || fail "driver2 login returned no token"
-DRIVER2_ID=$(echo "$DRIVER2_TOKEN" | cut -d. -f2 | tr '_-' '/+' | { read p; pad=$(( (4 - ${#p} % 4) % 4 )); echo "$p$(printf '=%.0s' $(seq 1 $pad))"; } | base64 -d 2>/dev/null | jq -r '.userId // empty') || fail "driver2 jwt decode"
-[ -n "$DRIVER2_ID" ] && [ "$DRIVER2_ID" != "null" ] || fail "driver2 id from JWT"
+DRIVER2_BODY=$(login_json "$DRIVER2_EMAIL") || fail "driver2 login"
+DRIVER2_TOKEN=$(echo "$DRIVER2_BODY" | jq -r '.data.accessToken // empty')
+DRIVER2_ID=$(echo "$DRIVER2_BODY" | jq -r '.data.userId // empty')
+[ -n "$DRIVER2_TOKEN" ] && [ "$DRIVER2_TOKEN" != "null" ] || fail "driver2 login returned no token; body keys: $(echo "$DRIVER2_BODY" | jq -c 'keys' 2>/dev/null)"
+[ -n "$DRIVER2_ID" ] && [ "$DRIVER2_ID" != "null" ] || fail "driver2 id missing in login response; data keys: $(echo "$DRIVER2_BODY" | jq -c '.data | keys' 2>/dev/null)"
 req -X POST "$GW/api/drivers" -H "Authorization: Bearer $DRIVER2_TOKEN" -H 'Content-Type: application/json' \
   -d '{"licenseNumber":"E2E-LIC-2"}' > /dev/null || fail "create driver2 profile"
 req -X PUT "$GW/api/drivers/me/online" -H "Authorization: Bearer $DRIVER2_TOKEN" > /dev/null || fail "driver2 online"
