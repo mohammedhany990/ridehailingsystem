@@ -33,23 +33,37 @@ public class MapService {
 
     private final ConcurrentHashMap<String, Cached> searchCache = new ConcurrentHashMap<>();
 
-    public RouteInfo calculateRoute( RouteRequest request) {
+    public RouteInfo calculateRoute(RouteRequest request) {
+        try {
+            OsrmResponse response = osrmClient.getRoute(
+                    request.getPickupLat(), request.getPickupLng(),
+                    request.getDropoffLat(), request.getDropoffLng());
+            OsrmResponse.Route route = response.getRoutes().get(0);
+            return RouteInfo.builder()
+                    .distanceKm(route.getDistance() / 1000.0)
+                    .durationMinutes(route.getDuration() / 60.0)
+                    .geometry(route.getGeometry() != null ? route.getGeometry().getCoordinates() : null)
+                    .build();
+        } catch (Exception e) {
+            log.warn("Routing providers unavailable, using straight-line estimate: {}", e.toString());
+            return estimateRoute(request);
+        }
+    }
 
-        OsrmResponse response =
-                osrmClient.getRoute(
-                        request.getPickupLat(),
-                        request.getPickupLng(),
-                        request.getDropoffLat(),
-                        request.getDropoffLng()
-                );
-
-        OsrmResponse.Route route =
-                response.getRoutes().get(0);
-
+    static RouteInfo estimateRoute(RouteRequest r) {
+        double rad = Math.PI / 180;
+        double dLat = (r.getDropoffLat() - r.getPickupLat()) * rad;
+        double dLng = (r.getDropoffLng() - r.getPickupLng()) * rad;
+        double h = Math.pow(Math.sin(dLat / 2), 2)
+                + Math.cos(r.getPickupLat() * rad) * Math.cos(r.getDropoffLat() * rad) * Math.pow(Math.sin(dLng / 2), 2);
+        double straightKm = 12742 * Math.asin(Math.sqrt(h));
+        double roadKm = straightKm * 1.3;
         return RouteInfo.builder()
-                .distanceKm(route.getDistance() / 1000.0)
-                .durationMinutes(route.getDuration() / 60.0)
-                .geometry(route.getGeometry() != null ? route.getGeometry().getCoordinates() : null)
+                .distanceKm(roadKm)
+                .durationMinutes(Math.max(1, roadKm / 35.0 * 60.0))
+                .geometry(List.of(
+                        List.of(r.getPickupLng(), r.getPickupLat()),
+                        List.of(r.getDropoffLng(), r.getDropoffLat())))
                 .build();
     }
 

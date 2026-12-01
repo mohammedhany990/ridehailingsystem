@@ -684,7 +684,20 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         }
         this.fetchEstimates();
       },
-      error: () => this.rejectTrip('home.routeFailed'),
+      error: () => {
+        const km = straightKm(pickup, dropoff) * 1.3;
+        if (!(km >= MIN_TRIP_KM)) {
+          this.rejectTrip('home.routeFailed');
+          return;
+        }
+        const geometry: [number, number][] = [[pickup.lng, pickup.lat], [dropoff.lng, dropoff.lat]];
+        this.routeKm.set(km);
+        this.routeMin.set(Math.max(1, (km / 35) * 60));
+        this.routeCoords = geometry;
+        this.map.drawRoute(geometry);
+        this.map.fitAll(0.55);
+        this.fetchEstimates();
+      },
     });
   }
 
