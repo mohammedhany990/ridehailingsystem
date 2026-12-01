@@ -283,7 +283,7 @@ const TIERS: TierOption[] = [
             <p class="your-offer">{{ 'rate.prompt' | t }}</p>
             <div class="stars">
               @for (n of [1,2,3,4,5]; track n) {
-                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' ★'" (click)="stars.set(n)">★</button>
+                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
               }
             </div>
             <button type="button" class="chip rate-submit" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
