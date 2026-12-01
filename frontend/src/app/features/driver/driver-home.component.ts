@@ -483,7 +483,10 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!retried && /currently on ride/i.test(msg)) {
           this.driverService.releaseStaleRide().subscribe({
             next: () => this.goOnline(true),
-            error: () => this.fail(e, 'drv.goOnlineFailed'),
+            error: () => {
+              this.fail(e, 'drv.goOnlineFailed');
+              this.refreshRides();
+            },
           });
           return;
         }
