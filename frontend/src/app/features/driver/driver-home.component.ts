@@ -553,6 +553,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         } else if (this.stage() === 'request' && !pending.some((r) => r.id === current?.id)) {
           this.activeRide.set(null);
           this.stars.set(0);
+          this.clearRoutes();
           this.stage.set('online');
         }
       },
@@ -560,10 +561,35 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  private routeKey = '';
+
   private showRide(ride: Ride): void {
     this.map.setPickup(ride.pickupLat, ride.pickupLng);
     this.map.setDropoff(ride.dropoffLat, ride.dropoffLng);
+    const key = `${ride.id}:${ride.status}`;
+    if (key === this.routeKey) return;
+    this.routeKey = key;
     this.map.fitAll();
+    this.loadLeg(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, key, (c) => this.map.drawRoute(c));
+    if (ride.status === 'ACCEPTED' && this.locSet()) {
+      this.loadLeg(this.simLat, this.simLng, ride.pickupLat, ride.pickupLng, key, (c) => this.map.drawApproach(c));
+    } else {
+      this.map.drawApproach(null);
+    }
+  }
+
+  private loadLeg(aLat: number, aLng: number, bLat: number, bLng: number, key: string, draw: (c: [number, number][]) => void): void {
+    const straight: [number, number][] = [[aLng, aLat], [bLng, bLat]];
+    this.api.postUnwrapped<{ route?: { geometry?: [number, number][] } }>('/api/maps/route', { pickupLat: aLat, pickupLng: aLng, dropoffLat: bLat, dropoffLng: bLng }).subscribe({
+      next: (res) => { if (key === this.routeKey) draw(res?.route?.geometry?.length ? res.route.geometry : straight); },
+      error: () => { if (key === this.routeKey) draw(straight); },
+    });
+  }
+
+  private clearRoutes(): void {
+    this.routeKey = '';
+    this.map.drawRoute(null);
+    this.map.drawApproach(null);
   }
 
   readonly offerSent = signal(false);
@@ -607,6 +633,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       next: (updated) => {
         this.activeRide.set(updated);
         this.stage.set('accepted');
+        this.showRide({ ...updated, status: 'ACCEPTED' });
       },
       error: (e) => {
         this.fail(e);
@@ -622,6 +649,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       next: (updated) => {
         this.activeRide.set(updated);
         this.stage.set('in_progress');
+        this.showRide({ ...updated, status: 'IN_PROGRESS' });
       },
       error: (e) => this.fail(e),
     });

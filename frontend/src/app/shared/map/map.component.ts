@@ -219,6 +219,17 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.driverMarker = undefined;
   }
 
+  private approachLine?: L.Polyline;
+
+  drawApproach(coords: [number, number][] | null): void {
+    this.approachLine?.remove();
+    this.approachLine = undefined;
+    if (!coords?.length) return;
+    this.approachLine = L.polyline(coords.map(([lng, lat]) => [lat, lng] as [number, number]), {
+      color: '#22d3a7', weight: 5, opacity: 0.95, dashArray: '2 10', lineCap: 'round', lineJoin: 'round',
+    }).addTo(this.map);
+  }
+
   drawRoute(coords: [number, number][] | null): void {
     this.routeLine?.remove();
     this.routeLine = undefined;
