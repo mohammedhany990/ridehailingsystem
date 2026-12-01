@@ -152,6 +152,13 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         } @else {
           <button class="cta" type="button" (click)="completeTrip()">{{ 'drv.completeTrip' | t }}</button>
         }
+        @if (!confirmCancel()) {
+          <button class="decline-btn" type="button" data-testid="cancel-ride" (click)="confirmCancel.set(true)">{{ 'drv.cancelRide' | t }}</button>
+        } @else {
+          <p class="dim" data-testid="cancel-confirm-text">{{ 'drv.cancelConfirm' | t }}</p>
+          <button class="decline-btn" type="button" data-testid="cancel-ride-yes" (click)="cancelRide()">{{ 'drv.cancelYes' | t }}</button>
+          <button class="cancel-link" type="button" data-testid="cancel-ride-no" (click)="confirmCancel.set(false)">{{ 'drv.cancelNo' | t }}</button>
+        }
       </div>
     }
 
@@ -278,6 +285,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly stage = signal<DriverStage>('offline');
   readonly activeRide = signal<Ride | null>(null);
   readonly notice = signal('');
+  readonly confirmCancel = signal(false);
   readonly todayEarnings = signal(0);
 
   readonly vehicleTypes: VehicleType[] = ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM'];
@@ -689,6 +697,27 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         setTimeout(() => this.offerSent.set(false), 4000);
       },
       error: (e) => this.fail(e),
+    });
+  }
+
+  cancelRide(): void {
+    const ride = this.activeRide();
+    if (!ride) return;
+    this.driverService.cancel(ride.id, 'Driver cancelled').subscribe({
+      next: () => {
+        this.confirmCancel.set(false);
+        this.activeRide.set(null);
+        this.stars.set(0);
+        this.clearRoutes();
+        this.stage.set('online');
+        this.notice.set(this.i18n.t('drv.youCancelled'));
+        setTimeout(() => this.notice.set(''), 12000);
+      },
+      error: (e) => {
+        this.confirmCancel.set(false);
+        this.fail(e);
+        this.refreshRides();
+      },
     });
   }
 

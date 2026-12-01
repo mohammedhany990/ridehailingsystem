@@ -325,6 +325,25 @@ try {
   await driver.waitForSelector('.pill', { timeout: 10000 });
   expect(true, 'driver: back online and waiting after the rider cancelled');
 
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  expect(await driver.locator('[data-testid=cancel-ride]').count() === 1, 'driver: accepted screen has a Cancel ride button');
+  await driver.click('[data-testid=cancel-ride]');
+  await driver.waitForSelector('[data-testid=cancel-confirm-text]', { timeout: 10000 });
+  await driver.click('[data-testid=cancel-ride-no]');
+  await driver.waitForTimeout(500);
+  expect(await driver.locator('button:has-text("Start trip")').count() === 1, 'driver: "Keep the ride" leaves the ride untouched');
+  await driver.click('[data-testid=cancel-ride]');
+  await driver.click('[data-testid=cancel-ride-yes]');
+  await driver.waitForSelector('[data-testid=driver-notice]', { timeout: 20000 });
+  expect(/cancelled/i.test(await driver.locator('[data-testid=driver-notice]').innerText()), 'driver: confirmed cancel clears the ride and shows a notice (real stack)');
+  await shot(driver, 'driver-12b-you-cancelled');
+  await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 45000 });
+  expect(true, 'rider: screen clears after the driver cancelled (real stack)');
+  await shot(rider, 'rider-12b-driver-cancelled');
+
   await driver.click('[data-testid=bell]');
   await driver.waitForSelector('[data-testid=notif-item]', { timeout: 20000 });
   const bellText = (await driver.locator('[data-testid=notif-panel]').innerText()).toLowerCase();

@@ -85,6 +85,10 @@ export class DriverService {
     return this.api.put(`/api/rides/${rideId}/accept`, { driverId });
   }
 
+  cancel(rideId: string, reason: string): Observable<unknown> {
+    return this.api.put(`/api/rides/${rideId}/cancel`, { cancelledBy: 'DRIVER', reason });
+  }
+
   decline(rideId: string): Observable<unknown> {
     return this.api.put(`/api/rides/${rideId}/decline`, {});
   }
