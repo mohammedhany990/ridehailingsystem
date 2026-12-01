@@ -433,6 +433,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.vehicle.set(p.vehicle ?? null);
         this.applySetupMode();
         this.stage.set(p.vehicle ? 'offline' : 'setup');
+        if (p.vehicle) this.resumeActiveRide();
       },
       error: (err) => {
         this.hasProfile.set(false);
@@ -441,6 +442,24 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       },
     });
     this.loadEarnings();
+  }
+
+  private resumeActiveRide(): void {
+    const driverId = this.auth.currentUserId();
+    if (!driverId) return;
+    this.driverService.rides(driverId).subscribe({
+      next: (history) => {
+        const active = history.find((r) => r.status === 'IN_PROGRESS' || r.status === 'ACCEPTED');
+        if (!active || this.stage() === 'online') return;
+        this.activeRide.set(active);
+        this.showRide(active);
+        this.stage.set(active.status === 'ACCEPTED' ? 'accepted' : 'in_progress');
+        this.pollSub?.unsubscribe();
+        this.wsSub?.unsubscribe();
+        this.startRequestPolling();
+      },
+      error: () => {},
+    });
   }
 
   private loadEarnings(): void {

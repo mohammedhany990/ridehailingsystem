@@ -70,6 +70,9 @@ try {
   await shot(driver, 'dr-request');
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")');
+  await driver.reload({ waitUntil: 'networkidle' });
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 20000 });
+  ok(true, 'driver: reload mid-ride resumes the accepted ride');
   await shot(driver, 'cancel-before');
   await rider.waitForSelector('button.ghost.danger'); await rider.locator('button.ghost.danger').first().click();
   const t0 = Date.now();

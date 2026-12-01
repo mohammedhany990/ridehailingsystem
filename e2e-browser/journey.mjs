@@ -276,6 +276,72 @@ try {
   await rider.waitForSelector('.ride-card', { timeout: 30000 });
   expect(true, 'rider: trips history lists the ride');
   await shot(rider, 'rider-11-trips');
+
+  const requestStandardRide = async () => {
+    await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await rider.waitForSelector('.locate-btn', { timeout: 20000 });
+    await rider.click('.locate-btn');
+    await rider.waitForSelector('.hint-card >> text=Dropoff', { timeout: 15000 });
+    await rider.waitForTimeout(1300);
+    const mb = await rider.locator('.map-host').boundingBox();
+    await rider.mouse.click(mb.x + mb.width / 2 + Math.min(120, mb.width / 4), mb.y + mb.height / 2 - 80);
+    await riderPickVehicle(rider, 'STANDARD');
+    await rider.click('.sheet .cta');
+  };
+  const riderCancel = async () => {
+    await rider.waitForSelector('button.ghost.danger', { timeout: 30000 });
+    await rider.locator('button.ghost.danger').first().click();
+    await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 30000 });
+  };
+
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card', { timeout: 90000 });
+  const cardText = await driver.locator('.request-card').innerText();
+  expect(/EGP/.test(cardText), 'driver: request card shows a fare in EGP');
+  expect(/km/.test(cardText), 'driver: request card shows the trip distance');
+  expect(await driver.locator('[data-testid=decline-request]').count() === 1, 'driver: request card has a Decline button');
+  await shot(driver, 'driver-11-request-card-fare-decline');
+  await driver.click('[data-testid=decline-request]');
+  await driver.waitForFunction(() => document.querySelectorAll('.request-card').length === 0, null, { timeout: 20000 });
+  await driver.waitForTimeout(17000);
+  expect(await driver.locator('.request-card').count() === 0, 'driver: a declined request is not offered again to the same driver');
+  await riderCancel();
+  expect(true, 'rider: cancels a ride that nobody accepted');
+
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  await driver.reload({ waitUntil: 'networkidle' });
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 60000 });
+  expect(true, 'driver: reload during an accepted ride resumes it (Start trip still offered)');
+  await rider.waitForTimeout(4000);
+  const t0 = Date.now();
+  await riderCancel();
+  await driver.waitForSelector('[data-testid=driver-notice]', { timeout: 40000 });
+  console.log('INFO driver cleared the cancelled ride after ms', Date.now() - t0);
+  expect(await driver.locator('button:has-text("Start trip")').count() === 0, 'driver: Start trip disappears after the rider cancels (real stack)');
+  await shot(driver, 'driver-12-rider-cancelled');
+  await driver.waitForSelector('.pill', { timeout: 10000 });
+  expect(true, 'driver: back online and waiting after the rider cancelled');
+
+  await driver.click('[data-testid=bell]');
+  await driver.waitForSelector('[data-testid=notif-item]', { timeout: 20000 });
+  const bellText = (await driver.locator('[data-testid=notif-panel]').innerText()).toLowerCase();
+  expect(bellText.includes('rider paid'), 'driver: notification list shows the payment from the paid ride');
+  expect(bellText.includes('cancel'), 'driver: notification list shows the ride cancellation');
+  await shot(driver, 'driver-13-bell');
+  await driver.click('[data-testid=bell]');
+
+  await driver.goto(`${BASE}/earnings`, { waitUntil: 'networkidle' });
+  await driver.waitForSelector('.page h1', { timeout: 20000 });
+  expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page shows the paid ride');
+  await shot(driver, 'driver-14-earnings');
+  await driver.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await driver.waitForSelector('.page h1', { timeout: 20000 });
+  expect(/COMPLETED/i.test(await driver.locator('.page').innerText()), 'driver: trips list shows the completed ride');
+  await driver.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+
   await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
   await rider.waitForSelector('.save', { timeout: 15000 });
   await rider.fill('input[formcontrolname=name]', 'Journey Rider Renamed');
