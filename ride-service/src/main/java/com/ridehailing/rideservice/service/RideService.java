@@ -65,6 +65,8 @@ public class RideService {
                 .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare())
                 .routeIndex(request.getRouteIndex())
+                .estimatedFare(request.getEstimatedFare())
+                .distanceKm(request.getDistanceKm())
                 .requestedAt(Instant.now())
                 .build();
 
@@ -132,6 +134,30 @@ public class RideService {
         return ApiResponse.success("Ride accepted", rideMapper.toResponse(saved));
     }
 
+
+    public ApiResponse<String> declineRide(UUID rideId, UUID callerId, String bearerToken) {
+        Ride ride = findRide(rideId);
+        if (!dispatchService.decline(rideId, callerId)) {
+            throw new InvalidRideStateException("This request is no longer offered to you");
+        }
+        if (ride.getStatus() == RideStatus.REQUESTED && !dispatchService.hasPendingOffers(rideId)) {
+            try {
+                List<UUID> more = rideMatchingService.findNearbyDrivers(
+                        ride.getPickupLat(), ride.getPickupLng(), 10.0, bearerToken,
+                        dispatchBatchSize + 10, ride.getVehicleType())
+                        .stream()
+                        .filter(id -> !dispatchService.alreadyOffered(rideId, id))
+                        .limit(dispatchBatchSize)
+                        .toList();
+                if (!more.isEmpty()) {
+                    dispatchService.createOffers(ride, more);
+                }
+            } catch (RuntimeException e) {
+                log.warn("Could not look for other drivers for ride {}: {}", rideId, e.toString());
+            }
+        }
+        return ApiResponse.success("Request declined", "DECLINED");
+    }
 
     public ApiResponse<RideResponse> startRide(UUID rideId, UUID callerId, String bearerToken) {
 

@@ -98,4 +98,32 @@ class DispatchServiceTest {
         verify(rideEventPublisher).publish(argThat(e ->
                 "RIDE_OFFER_CLOSED".equals(e.eventType()) && driver.equals(e.driverId())));
     }
+
+    @Test
+    void declineResolvesOnlyTheCallersPendingOffer() {
+        Ride ride = ride();
+        UUID decliner = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        DispatchOffer mine = DispatchOffer.builder().ride(ride).driverId(decliner).build();
+        DispatchOffer theirs = DispatchOffer.builder().ride(ride).driverId(other).build();
+        when(dispatchOfferRepository.findByRideIdAndStatus(ride.getId(), DispatchOfferStatus.PENDING))
+                .thenReturn(List.of(mine, theirs));
+
+        assertThat(dispatchService.decline(ride.getId(), decliner)).isTrue();
+
+        assertThat(mine.getStatus()).isEqualTo(DispatchOfferStatus.DECLINED);
+        assertThat(theirs.getStatus()).isEqualTo(DispatchOfferStatus.PENDING);
+        verify(dispatchOfferRepository).save(mine);
+        verify(dispatchOfferRepository, never()).save(theirs);
+    }
+
+    @Test
+    void declineWithoutPendingOfferChangesNothing() {
+        Ride ride = ride();
+        when(dispatchOfferRepository.findByRideIdAndStatus(ride.getId(), DispatchOfferStatus.PENDING))
+                .thenReturn(List.of());
+
+        assertThat(dispatchService.decline(ride.getId(), UUID.randomUUID())).isFalse();
+        verify(dispatchOfferRepository, never()).save(any());
+    }
 }

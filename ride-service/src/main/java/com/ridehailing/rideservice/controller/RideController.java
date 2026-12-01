@@ -47,6 +47,15 @@ public class RideController {
     }
 
 
+    @PutMapping("/{rideId}/decline")
+    public ResponseEntity<ApiResponse<String>> declineRide(
+            @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Authorization") String bearerToken
+    ) {
+        return ResponseEntity.ok(rideService.declineRide(rideId, jwtUtils.getUserId(jwt), bearerToken));
+    }
+
     @PutMapping("/{rideId}/start")
     public ResponseEntity<ApiResponse<RideResponse>> startRide(
             @PathVariable UUID rideId,

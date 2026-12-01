@@ -98,7 +98,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/rides/request') {
       if (!/^(MOTO|STANDARD|COMFORT|XL|PREMIUM)$/i.test(b.vehicleType ?? 'STANDARD')) return send({ success: false, message: 'Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM' }, 400);
       if (![...drivers.values()].some((d) => d.status === 'ONLINE' && d.vehicle?.vehicleType === b.vehicleType)) return send({ success: false, message: 'No available ' + b.vehicleType + ' drivers found in your area.' }, 503);
-      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
+      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, estimatedFare: b.estimatedFare ?? null, distanceKm: b.distanceKm ?? null, declinedBy: [], routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
       rides.set(r.id, r); return send(ok(r), 201);
     }
     if (p === '/api/rides/rider/history') return send(ok([...rides.values()].filter((r) => r.riderId === me.id)));
@@ -106,7 +106,11 @@ const api = http.createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/rides\/driver\/([^/]+)\/(history|pending)$/))) {
       const list = [...rides.values()];
       const myType = drivers.get(m[1])?.vehicle?.vehicleType;
-      return send(ok(m[2] === 'pending' ? list.filter((r) => r.status === 'REQUESTED' && r.vehicleType === myType) : list.filter((r) => r.driverId === m[1])));
+      return send(ok(m[2] === 'pending' ? list.filter((r) => r.status === 'REQUESTED' && r.vehicleType === myType && !(r.declinedBy ?? []).includes(m[1])) : list.filter((r) => r.driverId === m[1])));
+    }
+    if ((m = p.match(/^\/api\/rides\/([^/]+)\/decline$/))) {
+      const r = rides.get(m[1]); if (!r) return send({ success: false, message: 'not found' }, 404);
+      r.declinedBy.push(me.id); return send(ok('DECLINED'));
     }
     if ((m = p.match(/^\/api\/rides\/([^/]+)\/(accept|start|complete|cancel)$/))) {
       const r = rides.get(m[1]);

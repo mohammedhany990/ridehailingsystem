@@ -889,6 +889,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         searchRadiusKm: 10,
         proposedFare: this.proposedFare() ?? undefined,
         routeIndex: this.routes().length > 1 ? this.routeChoice() : undefined,
+        estimatedFare: this.suggestedFare() ?? undefined,
+        distanceKm: this.routeKm() > 0 ? Math.round(this.routeKm() * 10) / 10 : undefined,
       })
       .subscribe({
         next: (ride) => {

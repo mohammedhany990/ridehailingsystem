@@ -120,10 +120,17 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         @if (activeRide()?.proposedFare; as proposed) {
           <p class="proposed">{{ 'driver.proposedFare' | t }}: <strong>{{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</strong></p>
           <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
+        } @else if (activeRide()?.estimatedFare; as estimate) {
+          <p class="proposed" data-testid="req-fare">{{ 'driver.estimatedFare' | t }}: <strong>{{ estimate | number: '1.0-0' }} {{ 'unit.egp' | t }}</strong></p>
+          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ estimate | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
         } @else {
           <p class="dim">{{ 'drv.tapAccept' | t }}</p>
           <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }}</button>
         }
+        @if (activeRide()?.distanceKm; as km) {
+          <p class="proposed" data-testid="req-distance">{{ 'driver.tripDistance' | t }}: <strong>{{ km | number: '1.0-1' }} {{ 'unit.km' | t }}</strong></p>
+        }
+        <button class="decline-btn" type="button" data-testid="decline-request" (click)="decline()">{{ 'drv.decline' | t }}</button>
         <div class="counter-row">
           <input #offerAmount type="number" inputmode="decimal" min="1" [placeholder]="'driver.counterPlaceholder' | t" />
           <button class="offer-btn" type="button" (click)="sendOffer(offerAmount.value)">{{ 'driver.sendOffer' | t }}</button>
@@ -241,6 +248,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .offline-btn { align-self: center; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
     .earnings { color: var(--accent); font-weight: 700; margin: 12px 0 0; }
     .request-card { border-color: var(--brand); }
+    .decline-btn { width: 100%; margin-top: 10px; padding: 12px; border-radius: var(--radius-md, 14px); border: 1px solid var(--line); background: transparent; color: var(--danger, #e5484d); font-weight: 700; font-size: 14.5px; }
     .proposed { color: var(--text-dim); font-size: 14px; margin: 0 0 10px; }
     .proposed strong { color: var(--text); font-size: 17px; }
     .counter-row { display: flex; gap: 8px; margin-top: 10px; }
@@ -643,6 +651,22 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         setTimeout(() => this.offerSent.set(false), 4000);
       },
       error: (e) => this.fail(e),
+    });
+  }
+
+  decline(): void {
+    const ride = this.activeRide();
+    if (!ride) return;
+    this.driverService.decline(ride.id).subscribe({
+      next: () => {
+        this.activeRide.set(null);
+        this.clearRoutes();
+        this.stage.set('online');
+      },
+      error: (e) => {
+        this.fail(e);
+        this.refreshRides();
+      },
     });
   }
 

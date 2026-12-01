@@ -32,6 +32,26 @@ public class DispatchService {
         }
     }
 
+    public boolean decline(UUID rideId, UUID driverId) {
+        List<DispatchOffer> pending = dispatchOfferRepository.findByRideIdAndStatus(rideId, DispatchOfferStatus.PENDING);
+        for (DispatchOffer offer : pending) {
+            if (offer.getDriverId().equals(driverId)) {
+                offer.resolve(DispatchOfferStatus.DECLINED);
+                dispatchOfferRepository.save(offer);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasPendingOffers(UUID rideId) {
+        return dispatchOfferRepository.existsByRideIdAndStatus(rideId, DispatchOfferStatus.PENDING);
+    }
+
+    public boolean alreadyOffered(UUID rideId, UUID driverId) {
+        return dispatchOfferRepository.existsByRideIdAndDriverId(rideId, driverId);
+    }
+
     public boolean isOffered(UUID rideId, UUID driverId) {
         return dispatchOfferRepository.existsByRideIdAndDriverIdAndStatus(
                 rideId, driverId, DispatchOfferStatus.PENDING);

@@ -85,6 +85,10 @@ export class DriverService {
     return this.api.put(`/api/rides/${rideId}/accept`, { driverId });
   }
 
+  decline(rideId: string): Observable<unknown> {
+    return this.api.put(`/api/rides/${rideId}/decline`, {});
+  }
+
   start(rideId: string): Observable<Ride> {
     return this.api.put(`/api/rides/${rideId}/start`, {});
   }

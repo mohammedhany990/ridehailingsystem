@@ -47,6 +47,12 @@ public class RideRequest {
     @jakarta.validation.constraints.Max(value = 2, message = "Invalid route choice")
     private Integer routeIndex;
 
+    @Positive(message = "Estimated fare must be positive")
+    private java.math.BigDecimal estimatedFare;
+
+    @Positive(message = "Distance must be positive")
+    private Double distanceKm;
+
     @Positive(message = "Search radius must be positive")
     @DecimalMax(value = "50.0",   message = "Search radius cannot exceed 50 km")
     @Builder.Default

@@ -121,4 +121,54 @@ class RideServiceDispatchTest {
         verify(dispatchService).resolveOnAccept(any(Ride.class), eq(driver));
         verify(rideEventPublisher).publish(argThat(e -> "RIDE_ACCEPTED".equals(e.eventType())));
     }
+
+    @Test
+    void declineRideRejectsDriverWithoutPendingOffer() {
+        UUID rideId = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        Ride ride = Ride.builder().id(rideId).riderId(UUID.randomUUID()).status(RideStatus.REQUESTED).build();
+        when(rideRepository.findById(rideId)).thenReturn(Optional.of(ride));
+        when(dispatchService.decline(rideId, driver)).thenReturn(false);
+
+        assertThatThrownBy(() -> rideService.declineRide(rideId, driver, "Bearer t"))
+                .isInstanceOf(com.ridehailing.rideservice.exception.InvalidRideStateException.class);
+        verify(dispatchService, never()).createOffers(any(), any());
+    }
+
+    @Test
+    void declineWithOtherPendingOffersDoesNotSearchAgain() {
+        UUID rideId = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        Ride ride = Ride.builder().id(rideId).riderId(UUID.randomUUID()).status(RideStatus.REQUESTED).build();
+        when(rideRepository.findById(rideId)).thenReturn(Optional.of(ride));
+        when(dispatchService.decline(rideId, driver)).thenReturn(true);
+        when(dispatchService.hasPendingOffers(rideId)).thenReturn(true);
+
+        rideService.declineRide(rideId, driver, "Bearer t");
+
+        verifyNoInteractions(rideMatchingService);
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.REQUESTED);
+    }
+
+    @Test
+    void lastDeclineOffersTheRideToNewDriversOnly() {
+        UUID rideId = UUID.randomUUID();
+        UUID decliner = UUID.randomUUID();
+        UUID fresh = UUID.randomUUID();
+        Ride ride = Ride.builder().id(rideId).riderId(UUID.randomUUID()).status(RideStatus.REQUESTED)
+                .pickupLat(30.0).pickupLng(31.0).vehicleType("STANDARD").build();
+        when(rideRepository.findById(rideId)).thenReturn(Optional.of(ride));
+        when(dispatchService.decline(rideId, decliner)).thenReturn(true);
+        when(dispatchService.hasPendingOffers(rideId)).thenReturn(false);
+        when(rideMatchingService.findNearbyDrivers(anyDouble(), anyDouble(), anyDouble(), anyString(), anyInt(), anyString()))
+                .thenReturn(List.of(decliner, fresh));
+        when(dispatchService.alreadyOffered(rideId, decliner)).thenReturn(true);
+        when(dispatchService.alreadyOffered(rideId, fresh)).thenReturn(false);
+
+        org.springframework.test.util.ReflectionTestUtils.setField(rideService, "dispatchBatchSize", 5);
+
+        rideService.declineRide(rideId, decliner, "Bearer t");
+
+        verify(dispatchService).createOffers(ride, List.of(fresh));
+    }
 }

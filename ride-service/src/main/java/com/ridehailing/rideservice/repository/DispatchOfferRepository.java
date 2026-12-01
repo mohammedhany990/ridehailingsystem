@@ -14,6 +14,10 @@ public interface DispatchOfferRepository extends JpaRepository<DispatchOffer, UU
 
     List<DispatchOffer> findByRideIdAndStatus(UUID rideId, DispatchOfferStatus status);
 
+    boolean existsByRideIdAndDriverId(UUID rideId, UUID driverId);
+
+    boolean existsByRideIdAndStatus(UUID rideId, DispatchOfferStatus status);
+
     boolean existsByRideIdAndDriverIdAndStatus(UUID rideId, UUID driverId, DispatchOfferStatus status);
 
     @Query("SELECT d.ride FROM DispatchOffer d "

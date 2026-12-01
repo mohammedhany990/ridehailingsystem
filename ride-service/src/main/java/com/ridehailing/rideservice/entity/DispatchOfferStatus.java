@@ -4,5 +4,6 @@ public enum DispatchOfferStatus {
     PENDING,
     WON,
     LOST,
-    EXPIRED
+    EXPIRED,
+    DECLINED
 }

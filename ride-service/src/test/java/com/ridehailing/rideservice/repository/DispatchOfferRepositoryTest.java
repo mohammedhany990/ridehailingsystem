@@ -103,4 +103,21 @@ class DispatchOfferRepositoryTest {
 
         assertThat(dispatchOfferRepository.findPendingRidesForDriver(driver)).isEmpty();
     }
+
+    @Test
+    void declinedOfferHidesTheRideFromThatDriverOnlyAndKeepsItForOthers() {
+        Ride ride = newRide();
+        UUID decliner = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        DispatchOffer declined = dispatchOfferRepository.save(DispatchOffer.builder().ride(ride).driverId(decliner).build());
+        dispatchOfferRepository.save(DispatchOffer.builder().ride(ride).driverId(other).build());
+
+        declined.resolve(DispatchOfferStatus.DECLINED);
+        dispatchOfferRepository.save(declined);
+
+        assertThat(dispatchOfferRepository.findPendingRidesForDriver(decliner)).isEmpty();
+        assertThat(dispatchOfferRepository.findPendingRidesForDriver(other)).extracting(Ride::getId).containsExactly(ride.getId());
+        assertThat(dispatchOfferRepository.existsByRideIdAndDriverId(ride.getId(), decliner)).isTrue();
+        assertThat(dispatchOfferRepository.existsByRideIdAndStatus(ride.getId(), DispatchOfferStatus.PENDING)).isTrue();
+    }
 }

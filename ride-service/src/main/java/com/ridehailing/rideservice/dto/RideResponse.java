@@ -18,6 +18,8 @@ public class RideResponse {
     private RideStatus           status;
     private String vehicleType;
     private Integer routeIndex;
+    private java.math.BigDecimal estimatedFare;
+    private Double distanceKm;
 
     private java.math.BigDecimal proposedFare;
 
