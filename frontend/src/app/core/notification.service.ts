@@ -85,15 +85,18 @@ export class NotificationService {
       onConnect: () => {
         this.catchUp();
         this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => {
+          let notification: AppNotification;
           try {
-            const notification = JSON.parse(frame.body) as AppNotification;
-            if (this.seen.has(notification.id)) return;
-            this.seen.add(notification.id);
-            this.notifications.update((list) => [notification, ...list]);
-            this.unreadCount.update((n) => n + 1);
-            this.showToast(notification);
-            this.incomingSubject.next(notification);
-          } catch {}
+            notification = JSON.parse(frame.body) as AppNotification;
+          } catch {
+            return;
+          }
+          if (this.seen.has(notification.id)) return;
+          this.seen.add(notification.id);
+          this.notifications.update((list) => [notification, ...(Array.isArray(list) ? list : [])]);
+          this.unreadCount.update((n) => n + 1);
+          this.showToast(notification);
+          this.incomingSubject.next(notification);
         });
       },
     });
