@@ -20,6 +20,7 @@ const CAIRO: L.LatLngExpression = [30.0444, 31.2357];
 export class MapComponent implements AfterViewInit, OnDestroy {
   @ViewChild('host', { static: true }) host!: ElementRef<HTMLDivElement>;
   @Output() tapped = new EventEmitter<{ lat: number; lng: number }>();
+  @Output() driverMoved = new EventEmitter<{ lat: number; lng: number }>();
   @Output() pickupMoved = new EventEmitter<{ lat: number; lng: number }>();
 
   private theme = inject(ThemeService);
@@ -205,9 +206,18 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     else this.dropoffMarker = L.marker([lat, lng], { icon: this.pinIcon('dropoff') }).addTo(this.map);
   }
 
-  setDriver(lat: number, lng: number): void {
-    if (this.driverMarker) this.driverMarker.setLatLng([lat, lng]);
-    else this.driverMarker = L.marker([lat, lng], { icon: this.carIcon(), zIndexOffset: 500 }).addTo(this.map);
+  setDriver(lat: number, lng: number, draggable = false): void {
+    if (this.driverMarker) {
+      this.driverMarker.setLatLng([lat, lng]);
+      if (draggable) this.driverMarker.dragging?.enable();
+      else this.driverMarker.dragging?.disable();
+    } else {
+      this.driverMarker = L.marker([lat, lng], { icon: this.carIcon(), zIndexOffset: 500, draggable }).addTo(this.map);
+      this.driverMarker.on('dragend', () => {
+        const ll = this.driverMarker!.getLatLng();
+        this.driverMoved.emit({ lat: ll.lat, lng: ll.lng });
+      });
+    }
   }
 
   clearDriver(): void {

@@ -32,6 +32,22 @@ export class GeoService {
   private readonly key = 'ryde.manualLocation';
   private places = inject(PlaceService);
 
+  constructor() {
+    this.applyUrlOverride();
+  }
+
+  /** Dev override for machines without GPS: open the app with ?loc=30.19,31.31 to use that point as the saved location. */
+  private applyUrlOverride(): void {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('loc');
+      if (!raw) return;
+      const [lat, lng] = raw.split(',').map((v) => Number(v.trim()));
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        void this.remember({ lat, lng });
+      }
+    } catch { /* ignore */ }
+  }
+
   saved(): SavedPoint | null {
     try {
       const v = JSON.parse(localStorage.getItem(this.key) ?? 'null');

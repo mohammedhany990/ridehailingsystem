@@ -22,7 +22,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   standalone: true,
   imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
-    <app-map #map (tapped)="onMapTap($event)" />
+    <app-map #map (tapped)="onMapTap($event)" (driverMoved)="onDriverMoved($event)" />
 
     @if (errorMsg()) {
       <div class="err-banner" role="alert">{{ errorMsg() }}</div>
@@ -336,7 +336,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private placeDriver(p: GeoPoint, center = true): void {
     this.simLat = p.lat;
     this.simLng = p.lng;
-    this.map.setDriver(p.lat, p.lng);
+    this.map.setDriver(p.lat, p.lng, this.stage() === 'offline' || this.stage() === 'online');
     if (center) this.map.centerOn(p.lat, p.lng);
     this.pushLocation();
   }
@@ -349,8 +349,8 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   locate(): void {
-    this.panelOpen.set(true);
     this.setter?.locate();
+    this.panelOpen.set(true);
   }
 
   onPreview(fix: GeoFix): void {
@@ -385,6 +385,17 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onMapTap(point: GeoPoint): void {
+    if (this.stage() !== 'offline' && this.stage() !== 'online') return;
+    this.map.clearMe();
+    this.setter?.setChosen(point);
+    this.locSet.set(true);
+    this.needLocationMsg.set(false);
+    this.locLabel.set('');
+    this.placeDriver(point, false);
+    void this.geo.remember(point).then((label) => { if (label) this.locLabel.set(label); });
+  }
+
+  onDriverMoved(point: GeoPoint): void {
     if (this.stage() !== 'offline' && this.stage() !== 'online') return;
     this.map.clearMe();
     this.setter?.setChosen(point);
