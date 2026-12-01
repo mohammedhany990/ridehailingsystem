@@ -12,13 +12,15 @@ import { LocationSetterComponent, ChosenLocation } from '../../shared/location-s
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
 import { PlaceResult, Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
+import { I18nService } from '../../core/i18n.service';
 
 type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
 
 @Component({
   selector: 'app-driver-home',
   standalone: true,
-  imports: [MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
+  imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
     <app-map #map (tapped)="onMapTap($event)" />
 
@@ -77,7 +79,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         }
         <button class="cta" type="button" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
-          <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} EGP earned</p>
+          <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
         }
       </div>
     }
@@ -93,7 +95,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
             <small>{{ 'loc.yourLocation' | t }}</small>
             <strong data-testid="driver-loc-label">{{ locSet() ? (locLabel() || coordsText()) : ('loc.notSet' | t) }}</strong>
           </button>
-          <button type="button" class="locate-btn" data-testid="driver-locate" (click)="locate()" aria-label="Use my location">
+          <button type="button" class="locate-btn" data-testid="driver-locate" (click)="locate()" [attr.aria-label]="'aria.useMyLocation' | t">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
           </button>
         </div>
@@ -112,8 +114,8 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         <p class="kicker">{{ 'drv.newRequest' | t }}</p>
         <h2>{{ ('tier.' + activeRide()?.vehicleType + '.label') | t }} {{ 'drv.ride' | t }}</h2>
         @if (activeRide()?.proposedFare; as proposed) {
-          <p class="proposed">{{ 'driver.proposedFare' | t }}: <strong>{{ proposed | number: '1.0-0' }} EGP</strong></p>
-          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ proposed | number: '1.0-0' }} EGP</button>
+          <p class="proposed">{{ 'driver.proposedFare' | t }}: <strong>{{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</strong></p>
+          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
         } @else {
           <p class="dim">{{ 'drv.tapAccept' | t }}</p>
           <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }}</button>
@@ -143,7 +145,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
       <div class="sheet center">
         <h2>{{ 'drv.tripCompleted' | t }}</h2>
         @if (activeRide()?.fare; as fare) {
-          <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency }}</p>
+          <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</p>
         }
         @if (rated()) {
           <p class="fare" data-testid="rated">{{ 'rate.thanks' | t }}</p>
@@ -253,6 +255,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private auth = inject(AuthService);
   private notifications = inject(NotificationService);
   private fb = inject(FormBuilder);
+  private i18n = inject(I18nService);
 
   readonly stage = signal<DriverStage>('offline');
   readonly activeRide = signal<Ride | null>(null);
@@ -559,7 +562,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private fail(e: { error?: { message?: string } }): void {
-    this.errorMsg.set(e?.error?.message ?? 'Something went wrong. Please try again.');
+    this.errorMsg.set(this.i18n.api(e));
     setTimeout(() => this.errorMsg.set(''), 6000);
   }
 

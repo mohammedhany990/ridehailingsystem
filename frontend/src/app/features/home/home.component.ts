@@ -8,6 +8,7 @@ import { DriverHomeComponent } from '../driver/driver-home.component';
 import { ProfileService } from '../../core/profile.service';
 import { RideService } from '../../core/ride.service';
 import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
 import { FareEstimate, FareOffer, PlaceResult, Ride } from '../../core/models';
 import { StripeSheetComponent } from '../pay/stripe-sheet.component';
 import { ApiService } from '../../core/api.service';
@@ -44,7 +45,7 @@ const TIERS: TierOption[] = [
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
+  imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
   template: `
     @if (isDriver()) {
       <app-driver-home />
@@ -93,9 +94,9 @@ const TIERS: TierOption[] = [
           <p class="vsub">{{ 'home.chooseVehicleHint' | t }}</p>
           @if (routeKm() > 0) {
             <div class="route-summary">
-              <span>{{ routeKm() | number: '1.1-1' }} km</span>
+              <span>{{ routeKm() | number: '1.1-1' }} {{ 'unit.km' | t }}</span>
               <span class="dot">·</span>
-              <span>{{ routeMin() | number: '1.0-0' }} min</span>
+              <span>{{ routeMin() | number: '1.0-0' }} {{ 'unit.min' | t }}</span>
             </div>
           }
           <div class="tiers" role="radiogroup" [attr.aria-label]="'home.chooseVehicle' | t">
@@ -143,9 +144,9 @@ const TIERS: TierOption[] = [
         <div class="sheet-body">
         @if (routeKm() > 0) {
           <div class="route-summary">
-            <span>{{ routeKm() | number: '1.1-1' }} km</span>
+            <span>{{ routeKm() | number: '1.1-1' }} {{ 'unit.km' | t }}</span>
             <span class="dot">·</span>
-            <span>{{ routeMin() | number: '1.0-0' }} min</span>
+            <span>{{ routeMin() | number: '1.0-0' }} {{ 'unit.min' | t }}</span>
           </div>
         }
 
@@ -160,7 +161,7 @@ const TIERS: TierOption[] = [
         <div class="offer-row">
           <input #offerInput type="number" inputmode="decimal" min="1" [placeholder]="'home.offerYourFare' | t" [value]="proposedFare() ?? ''" (input)="onProposedInput(offerInput.value)" />
           @if (suggestedFare() !== null) {
-            <button type="button" class="chip" (click)="applySuggested(offerInput)">{{ suggestedFare() | number: '1.0-0' }} EGP</button>
+            <button type="button" class="chip" (click)="applySuggested(offerInput)">{{ suggestedFare() | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
           }
         </div>
 
@@ -190,7 +191,7 @@ const TIERS: TierOption[] = [
               <div class="tier-price">
                 @if (tier.estimate) {
                   <strong>{{ tier.estimate.estimatedMinFare | number: '1.0-0' }}–{{ tier.estimate.estimatedMaxFare | number: '1.0-0' }}</strong>
-                  <span>{{ tier.estimate.currency }}</span>
+                  <span>{{ tier.estimate.currency | cur }}</span>
                 } @else {
                   <span class="shimmer"></span>
                 }
@@ -222,7 +223,7 @@ const TIERS: TierOption[] = [
           <p class="your-offer" role="status">{{ 'home.noDrivers' | t }}</p>
         }
         @if (ride()?.proposedFare; as proposed) {
-          <p class="your-offer">{{ 'home.yourOffer' | t }}: {{ proposed | number: '1.0-0' }} EGP</p>
+          <p class="your-offer">{{ 'home.yourOffer' | t }}: {{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</p>
         }
         <div class="offer-row counter-row">
           <input #counterInput type="number" inputmode="decimal" min="1" [placeholder]="'home.counterFare' | t" />
@@ -233,7 +234,7 @@ const TIERS: TierOption[] = [
             <p class="offers-title">{{ 'home.driverOffers' | t }}</p>
             @for (offer of pendingOffers(); track offer.id) {
               <div class="offer-card">
-                <strong>{{ offer.amount | number: '1.0-0' }} {{ offer.currency }}</strong>
+                <strong>{{ offer.amount | number: '1.0-0' }} {{ offer.currency | cur }}</strong>
                 <div class="offer-actions">
                   <button type="button" class="offer-accept" (click)="acceptOffer(offer.id)">{{ 'home.acceptOffer' | t }}</button>
                   <button type="button" class="offer-decline" (click)="declineOffer(offer.id)">{{ 'home.declineOffer' | t }}</button>
@@ -262,7 +263,7 @@ const TIERS: TierOption[] = [
       <div class="sheet small">
         <h2>{{ 'trip.receipt' | t }}</h2>
         @if (ride()?.fare; as fare) {
-          <div class="fare-total">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency }}</div>
+          <div class="fare-total">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</div>
         }
         <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
           {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
@@ -672,33 +673,37 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       next: (res) => {
         const route = res?.route;
         if (!route || !(route.distanceKm >= MIN_TRIP_KM)) {
-          this.rejectTrip(route ? 'home.tooClose' : 'home.routeFailed');
+          if (route) {
+            this.rejectTrip('home.tooClose');
+          } else {
+            this.useEstimatedRoute(pickup, dropoff);
+          }
           return;
         }
-        if (route) {
-          this.routeKm.set(route.distanceKm);
-          this.routeMin.set(route.durationMinutes);
-          this.routeCoords = route.geometry;
-          this.map.drawRoute(route.geometry);
-          this.map.fitAll(0.55);
-        }
-        this.fetchEstimates();
-      },
-      error: () => {
-        const km = straightKm(pickup, dropoff) * 1.3;
-        if (!(km >= MIN_TRIP_KM)) {
-          this.rejectTrip('home.routeFailed');
-          return;
-        }
-        const geometry: [number, number][] = [[pickup.lng, pickup.lat], [dropoff.lng, dropoff.lat]];
-        this.routeKm.set(km);
-        this.routeMin.set(Math.max(1, (km / 35) * 60));
-        this.routeCoords = geometry;
-        this.map.drawRoute(geometry);
+        this.routeKm.set(route.distanceKm);
+        this.routeMin.set(route.durationMinutes);
+        this.routeCoords = route.geometry;
+        this.map.drawRoute(route.geometry);
         this.map.fitAll(0.55);
         this.fetchEstimates();
       },
+      error: () => this.useEstimatedRoute(pickup, dropoff),
     });
+  }
+
+  private useEstimatedRoute(pickup: { lat: number; lng: number }, dropoff: { lat: number; lng: number }): void {
+    const km = straightKm(pickup, dropoff) * 1.3;
+    if (!(km >= MIN_TRIP_KM)) {
+      this.rejectTrip('home.routeFailed');
+      return;
+    }
+    const geometry: [number, number][] = [[pickup.lng, pickup.lat], [dropoff.lng, dropoff.lat]];
+    this.routeKm.set(km);
+    this.routeMin.set(Math.max(1, (km / 35) * 60));
+    this.routeCoords = geometry;
+    this.map.drawRoute(geometry);
+    this.map.fitAll(0.55);
+    this.fetchEstimates();
   }
 
   private fetchEstimates(): void {
@@ -920,7 +925,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
                       currency: chargeRes.currency,
                     });
                   } else {
-                    this.payError.set('Stripe publishable key is not configured');
+                    this.payError.set(this.i18n.t('pay.noKey'));
                   }
                 },
                 error: () => this.paying.set(false),

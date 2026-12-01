@@ -5,11 +5,12 @@ import { RideService } from '../../core/ride.service';
 import { Ride } from '../../core/models';
 import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
 
 @Component({
   selector: 'app-history',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, TPipe, LDatePipe],
+  imports: [CurPipe, DecimalPipe, RouterLink, TPipe, LDatePipe],
   template: `
     <div class="page">
       <h1>{{ 'trip.history' | t }}</h1>
@@ -30,7 +31,7 @@ import { TPipe } from '../../shared/t.pipe';
               <div class="row">
                 <span class="tier">{{ ('tier.' + ride.vehicleType + '.label') | t }}</span>
                 @if (ride.fare) {
-                  <span class="fare">{{ ride.fare.totalAmount | number: '1.2-2' }} {{ ride.fare.currency }}</span>
+                  <span class="fare">{{ ride.fare.totalAmount | number: '1.2-2' }} {{ ride.fare.currency | cur }}</span>
                 }
               </div>
             </a>

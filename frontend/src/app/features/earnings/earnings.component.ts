@@ -3,11 +3,12 @@ import { DecimalPipe } from '@angular/common';
 import { DailyEarning, EarningsService } from '../../core/earnings.service';
 import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
 
 @Component({
   selector: 'app-earnings',
   standalone: true,
-  imports: [DecimalPipe, TPipe, LDatePipe],
+  imports: [CurPipe, DecimalPipe, TPipe, LDatePipe],
   template: `
     <div class="page">
       <h1>{{ 'earnings.title' | t }}</h1>
@@ -21,7 +22,7 @@ import { TPipe } from '../../shared/t.pipe';
         <div class="summary">
           <div class="card">
             <span class="label">{{ 'earnings.total' | t }}</span>
-            <span class="value">{{ totalAmount() | number: '1.2-2' }} <small>{{ currency() }}</small></span>
+            <span class="value">{{ totalAmount() | number: '1.2-2' }} <small>{{ currency() | cur }}</small></span>
           </div>
           <div class="card">
             <span class="label">{{ 'earnings.rides' | t }}</span>
@@ -29,7 +30,7 @@ import { TPipe } from '../../shared/t.pipe';
           </div>
           <div class="card">
             <span class="label">{{ 'earnings.bestDay' | t }}</span>
-            <span class="value">{{ bestDayAmount() | number: '1.2-2' }} <small>{{ currency() }}</small></span>
+            <span class="value">{{ bestDayAmount() | number: '1.2-2' }} <small>{{ currency() | cur }}</small></span>
           </div>
         </div>
         <div class="chart" role="img" [attr.aria-label]="'earnings.chartLabel' | t">
@@ -46,7 +47,7 @@ import { TPipe } from '../../shared/t.pipe';
             <div class="day-row">
               <span class="date">{{ day.earningDate | ldate: 'weekdayDay' }}</span>
               <span class="rides">{{ day.rideCount }} {{ 'earnings.ridesUnit' | t }}</span>
-              <span class="amount">{{ day.totalAmount | number: '1.2-2' }} {{ day.currency }}</span>
+              <span class="amount">{{ day.totalAmount | number: '1.2-2' }} {{ day.currency | cur }}</span>
             </div>
           }
         </div>

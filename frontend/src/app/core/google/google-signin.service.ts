@@ -32,7 +32,7 @@ export class GoogleSignInService {
     this.loadScript()
       .then(() => {
         if (!window.google) {
-          onError('Google sign-in failed to load');
+          onError('auth.googleLoadFailed');
           return;
         }
         window.google.accounts.id.initialize({
@@ -54,7 +54,7 @@ export class GoogleSignInService {
           logo_alignment: 'left',
         });
       })
-      .catch(() => onError('Google sign-in failed to load'));
+      .catch(() => onError('auth.googleLoadFailed'));
   }
 
   private loadScript(): Promise<void> {

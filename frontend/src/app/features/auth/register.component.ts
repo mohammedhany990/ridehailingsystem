@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { TPipe } from '../../shared/t.pipe';
+import { I18nService } from '../../core/i18n.service';
 import { AUTH_STYLES } from './auth.styles';
 import { GoogleButtonComponent } from './google-button/google-button.component';
 
@@ -20,7 +21,7 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
           <div class="error-banner" role="alert">{{ error() }}</div>
         }
         <form [formGroup]="form" (ngSubmit)="submit()">
-          <div class="role-switch" role="radiogroup" aria-label="account type">
+          <div class="role-switch" role="radiogroup" [attr.aria-label]="'aria.accountType' | t">
             <button type="button" role="radio" [attr.aria-checked]="role() === 'RIDER'" [class.on]="role() === 'RIDER'" (click)="role.set('RIDER')">{{ 'auth.roleRider' | t }}</button>
             <button type="button" role="radio" [attr.aria-checked]="role() === 'DRIVER'" [class.on]="role() === 'DRIVER'" (click)="role.set('DRIVER')">{{ 'auth.roleDriver' | t }}</button>
           </div>
@@ -44,7 +45,7 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
             {{ loading() ? ('common.loading' | t) + '…' : ('auth.register' | t) }}
           </button>
         </form>
-        <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set($event)"></app-google-button>
+        <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set(i18n.t($event))"></app-google-button>
         <p class="alt">{{ 'auth.hasAccount' | t }} <a routerLink="/login">{{ 'auth.login' | t }}</a></p>
       </div>
     </div>
@@ -59,6 +60,7 @@ export class RegisterComponent {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
+  protected i18n = inject(I18nService);
 
   readonly loading = signal(false);
   readonly role = signal<'RIDER' | 'DRIVER'>('RIDER');
@@ -80,7 +82,7 @@ export class RegisterComponent {
       next: () => this.router.navigate(['/verify'], { queryParams: { email } }),
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message ?? 'Registration failed');
+        this.error.set(this.i18n.api(err, 'auth.registerFailed'));
       },
     });
   }
@@ -92,7 +94,7 @@ export class RegisterComponent {
       next: () => this.router.navigateByUrl('/'),
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message ?? 'Google sign-in failed');
+        this.error.set(this.i18n.api(err, 'auth.googleFailed'));
       },
     });
   }

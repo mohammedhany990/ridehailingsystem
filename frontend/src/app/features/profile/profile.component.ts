@@ -19,7 +19,7 @@ import { I18nService } from '../../core/i18n.service';
       <div class="avatar-block">
         <div class="avatar" (click)="fileInput.click()" role="button" tabindex="0" (keydown.enter)="fileInput.click()">
           @if (avatarSrc()) {
-            <img [src]="avatarSrc()" alt="profile photo" />
+            <img [src]="avatarSrc()" [attr.alt]="'aria.profilePhoto' | t" />
           } @else {
             <span class="initials">{{ initials() }}</span>
           }
@@ -157,16 +157,16 @@ export class ProfileComponent implements OnInit {
     if (!file) return;
     this.avatarError.set('');
     if (file.size > 5 * 1024 * 1024) {
-      this.avatarError.set('Photo must be 5 MB or smaller');
+      this.avatarError.set(this.i18n.t('profile.photoTooBig'));
       return;
     }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      this.avatarError.set('Only JPG, PNG or WEBP images');
+      this.avatarError.set(this.i18n.t('profile.photoType'));
       return;
     }
     this.profileService.uploadAvatar(file).subscribe({
       next: () => this.bustCache(),
-      error: (err) => this.avatarError.set(err?.error?.message ?? this.i18n.t('profile.uploadFailed')),
+      error: (err) => this.avatarError.set(this.i18n.api(err, 'profile.uploadFailed')),
     });
     input.value = '';
   }

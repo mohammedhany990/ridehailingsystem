@@ -2,11 +2,12 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { AdminService, PaymentStats, RideStats, UserStats } from '../../core/admin.service';
 import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
 
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [DecimalPipe, TPipe],
+  imports: [CurPipe, DecimalPipe, TPipe],
   template: `
     <div class="page">
       <h1>{{ 'admin.title' | t }}</h1>
@@ -38,8 +39,8 @@ import { TPipe } from '../../shared/t.pipe';
         }
         <h2>{{ 'admin.revenue' | t }}</h2>
         <div class="grid">
-          <div class="card"><span class="label">{{ 'admin.totalRevenue' | t }}</span><span class="value">{{ payments()?.totalRevenue | number: '1.2-2' }} <small>{{ payments()?.currency }}</small></span></div>
-          <div class="card"><span class="label">{{ 'admin.revenueToday' | t }}</span><span class="value">{{ payments()?.revenueToday | number: '1.2-2' }} <small>{{ payments()?.currency }}</small></span></div>
+          <div class="card"><span class="label">{{ 'admin.totalRevenue' | t }}</span><span class="value">{{ payments()?.totalRevenue | number: '1.2-2' }} <small>{{ payments()?.currency | cur }}</small></span></div>
+          <div class="card"><span class="label">{{ 'admin.revenueToday' | t }}</span><span class="value">{{ payments()?.revenueToday | number: '1.2-2' }} <small>{{ payments()?.currency | cur }}</small></span></div>
           <div class="card"><span class="label">{{ 'admin.succeededPayments' | t }}</span><span class="value">{{ payments()?.succeededPayments }}</span></div>
           <div class="card"><span class="label">{{ 'admin.failedPayments' | t }}</span><span class="value">{{ payments()?.failedPayments }}</span></div>
         </div>

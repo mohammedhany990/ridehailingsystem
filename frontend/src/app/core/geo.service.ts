@@ -9,10 +9,10 @@ export type GeoResult =
   | { ok: false; reason: 'unavailable' | 'denied' | 'failed'; code?: number; message?: string };
 
 /** One line of what the browser actually said, so a wrong location can be diagnosed instead of guessed at. */
-export function describeGeo(r: GeoResult): string {
-  if (r.ok) return `Browser location: ±${Math.round(r.fix.accuracy)} m (${r.fix.lat.toFixed(4)}, ${r.fix.lng.toFixed(4)})`;
-  if (r.reason === 'unavailable') return 'Browser location unavailable (needs https or localhost).';
-  return `Browser location error${r.code ? ' code ' + r.code : ''}: ${r.message || r.reason}`;
+export function describeGeo(r: GeoResult, t: (key: string) => string = (k) => k): string {
+  if (r.ok) return `${t('geo.ok')}: ±${Math.round(r.fix.accuracy)} m (${r.fix.lat.toFixed(4)}, ${r.fix.lng.toFixed(4)})`;
+  if (r.reason === 'unavailable') return t('geo.unavailable');
+  return `${t('geo.error')}${r.code ? ' ' + r.code : ''}: ${r.code ? '' : t('geo.timeout')}`.replace(/: $/, '');
 }
 
 export function isBrave(): boolean {
@@ -79,7 +79,7 @@ export class GeoService {
       };
       const result = (): GeoResult => best
         ? { ok: true, fix: { lat: best.coords.latitude, lng: best.coords.longitude, accuracy: best.coords.accuracy } }
-        : { ok: false, reason: 'failed', message: 'no position received within ' + Math.round(maxMs / 1000) + ' s' };
+        : { ok: false, reason: 'failed', message: 'timeout' };
       const timer = setTimeout(() => finish(result()), maxMs);
       id = navigator.geolocation.watchPosition(
         (pos) => {

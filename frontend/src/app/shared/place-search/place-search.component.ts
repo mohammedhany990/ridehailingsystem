@@ -31,7 +31,7 @@ import { TPipe } from '../t.pipe';
           enterkeyhint="search"
         />
         @if (query()) {
-          <button type="button" class="clear" (click)="clear()" aria-label="Clear">×</button>
+          <button type="button" class="clear" (click)="clear()" [attr.aria-label]="'aria.clear' | t">×</button>
         }
       </div>
       @if (results().length) {

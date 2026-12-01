@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { translateApiMessage } from './api-messages';
 
 export type Lang = 'en' | 'ar';
 const LANG_KEY = 'rh.lang';
@@ -195,6 +196,38 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'common.retry': 'Retry',
     'common.back': 'Back',
     'common.cancel': 'Cancel',
+    'unit.egp': 'EGP',
+    'unit.km': 'km',
+    'unit.min': 'min',
+    'drv.earnedToday': 'earned',
+    'aria.accountType': 'Account type',
+    'aria.useMyLocation': 'Use my location',
+    'aria.profilePhoto': 'Profile photo',
+    'aria.clear': 'Clear',
+    'aria.map': 'Map',
+    'aria.mainNav': 'Main navigation',
+    'aria.theme': 'Toggle theme',
+    'aria.language': 'Change language',
+    'err.generic': 'Something went wrong. Please try again.',
+    'err.network': 'Cannot reach the server. Check your connection and try again.',
+    'err.unauthorized': 'Your session expired. Please sign in again.',
+    'err.forbidden': 'You are not allowed to do that.',
+    'err.tooMany': 'Too many requests. Please wait a moment.',
+    'auth.verifyFailed': 'Verification failed',
+    'auth.resendFailed': 'Could not resend the code',
+    'auth.loginFailed': 'Login failed',
+    'auth.googleFailed': 'Google sign-in failed',
+    'auth.registerFailed': 'Registration failed',
+    'profile.photoTooBig': 'Photo must be 5 MB or smaller',
+    'profile.photoType': 'Only JPG, PNG or WEBP images',
+    'pay.noKey': 'Stripe publishable key is not configured',
+    'pay.stillProcessing': 'Payment is still processing; check your receipts in a moment',
+    'pay.confirmFailed': 'Could not confirm the payment status',
+    'auth.googleLoadFailed': 'Google sign-in failed to load',
+    'geo.ok': 'Browser location',
+    'geo.unavailable': 'Browser location unavailable (needs https or localhost).',
+    'geo.error': 'Browser location error',
+    'geo.timeout': 'no position received in time',
   },
   ar: {
     'app.name': 'رايد',
@@ -387,6 +420,38 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'common.retry': 'إعادة المحاولة',
     'common.back': 'رجوع',
     'common.cancel': 'إلغاء',
+    'unit.egp': 'ج.م',
+    'unit.km': 'كم',
+    'unit.min': 'دقيقة',
+    'drv.earnedToday': 'أرباح اليوم',
+    'aria.accountType': 'نوع الحساب',
+    'aria.useMyLocation': 'استخدم موقعي',
+    'aria.profilePhoto': 'الصورة الشخصية',
+    'aria.clear': 'مسح',
+    'aria.map': 'الخريطة',
+    'aria.mainNav': 'التنقل الرئيسي',
+    'aria.theme': 'تغيير المظهر',
+    'aria.language': 'تغيير اللغة',
+    'err.generic': 'حدث خطأ ما. حاول مرة أخرى.',
+    'err.network': 'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.',
+    'err.unauthorized': 'انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.',
+    'err.forbidden': 'غير مسموح لك بتنفيذ ذلك.',
+    'err.tooMany': 'طلبات كثيرة جداً. انتظر قليلاً.',
+    'auth.verifyFailed': 'فشل التحقق',
+    'auth.resendFailed': 'تعذر إعادة إرسال الرمز',
+    'auth.loginFailed': 'فشل تسجيل الدخول',
+    'auth.googleFailed': 'فشل تسجيل الدخول عبر جوجل',
+    'auth.registerFailed': 'فشل إنشاء الحساب',
+    'profile.photoTooBig': 'يجب ألا يزيد حجم الصورة عن 5 ميجابايت',
+    'profile.photoType': 'مسموح فقط بصور JPG أو PNG أو WEBP',
+    'pay.noKey': 'مفتاح Stripe العام غير مضبوط',
+    'pay.stillProcessing': 'الدفع قيد المعالجة. راجع إيصالاتك بعد قليل',
+    'pay.confirmFailed': 'تعذر تأكيد حالة الدفع',
+    'auth.googleLoadFailed': 'تعذر تحميل تسجيل الدخول عبر جوجل',
+    'geo.ok': 'موقع المتصفح',
+    'geo.unavailable': 'موقع المتصفح غير متاح (يحتاج https أو localhost).',
+    'geo.error': 'خطأ في موقع المتصفح',
+    'geo.timeout': 'لم يصل موقع في الوقت المناسب',
   },
 };
 
@@ -405,6 +470,27 @@ export class I18nService {
   receiptLine(r: { receiptNumber: string; amount: number; currency: string; status: string }): string {
     const state = this.t(r.status === 'SUCCEEDED' ? 'receipt.paid' : 'receipt.unpaid');
     return `${state} · ${r.amount} ${r.currency} · ${this.t('receipt.no')} ${r.receiptNumber}`;
+  }
+
+  api(err: unknown, fallbackKey = 'common.error'): string {
+    const e = err as { status?: number; error?: { message?: string } } | null | undefined;
+    const message = e?.error?.message;
+    if (this.lang() === 'en') {
+      if (message) return message;
+    } else {
+      const translated = translateApiMessage(message);
+      if (translated) return translated;
+    }
+    if (e?.status === 0) return this.t('err.network');
+    if (e?.status === 401) return this.t('err.unauthorized');
+    if (e?.status === 403) return this.t('err.forbidden');
+    if (e?.status === 429) return this.t('err.tooMany');
+    if (this.lang() === 'ar' || !message) return this.t(fallbackKey);
+    return message;
+  }
+
+  text(message: string): string {
+    return this.lang() === 'ar' ? (translateApiMessage(message) ?? message) : message;
   }
 
   t(key: string): string {

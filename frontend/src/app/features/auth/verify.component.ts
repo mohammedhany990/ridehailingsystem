@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from "@angular/router";
 import { AuthService } from '../../core/auth.service';
 import { TPipe } from '../../shared/t.pipe';
+import { I18nService } from '../../core/i18n.service';
 import { AUTH_STYLES } from './auth.styles';
 
 @Component({
@@ -46,6 +47,7 @@ export class VerifyComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private i18n = inject(I18nService);
   private route = inject(ActivatedRoute);
 
   email = '';
@@ -89,7 +91,7 @@ export class VerifyComponent implements OnInit, OnDestroy {
       next: () => this.router.navigateByUrl('/login'),
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message ?? 'Verification failed');
+        this.error.set(this.i18n.api(err, 'auth.verifyFailed'));
       },
     });
   }
@@ -103,7 +105,7 @@ export class VerifyComponent implements OnInit, OnDestroy {
       error: (err) => {
         // 429 means the backend window is still open: restart the visible countdown.
         if (err?.status === 429) this.startCooldown();
-        this.error.set(err?.error?.message ?? 'Could not resend the code');
+        this.error.set(this.i18n.api(err, 'auth.resendFailed'));
       },
     });
   }

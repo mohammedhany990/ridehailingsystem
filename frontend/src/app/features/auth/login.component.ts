@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { TPipe } from '../../shared/t.pipe';
+import { I18nService } from '../../core/i18n.service';
 import { AUTH_STYLES } from './auth.styles';
 import { GoogleButtonComponent } from './google-button/google-button.component';
 
@@ -32,7 +33,7 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
             {{ loading() ? ('common.loading' | t) + '…' : ('auth.login' | t) }}
           </button>
         </form>
-        <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set($event)"></app-google-button>
+        <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set(i18n.t($event))"></app-google-button>
         <p class="alt">{{ 'auth.noAccount' | t }} <a routerLink="/register">{{ 'auth.register' | t }}</a></p>
       </div>
     </div>
@@ -43,6 +44,7 @@ export class LoginComponent {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
+  protected i18n = inject(I18nService);
 
   readonly loading = signal(false);
   readonly error = signal('');
@@ -61,7 +63,7 @@ export class LoginComponent {
       next: () => this.router.navigateByUrl('/'),
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message ?? 'Login failed');
+        this.error.set(this.i18n.api(err, 'auth.loginFailed'));
       },
     });
   }
@@ -73,7 +75,7 @@ export class LoginComponent {
       next: () => this.router.navigateByUrl('/'),
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message ?? 'Google sign-in failed');
+        this.error.set(this.i18n.api(err, 'auth.googleFailed'));
       },
     });
   }

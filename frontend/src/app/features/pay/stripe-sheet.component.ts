@@ -11,7 +11,7 @@ import { RideService } from '../../core/ride.service';
       <div class="grabber"></div>
       <h2 class="title">{{ i18n.t('pay.title') }}</h2>
       @if (amount) {
-        <p class="amount">{{ amount }} <span>{{ currency }}</span></p>
+        <p class="amount">{{ amount }} <span>{{ currency === 'EGP' ? i18n.t('unit.egp') : currency }}</span></p>
       }
       <div class="card-box" #cardHost></div>
       @if (error()) {
@@ -82,12 +82,13 @@ export class StripeSheetComponent implements OnDestroy {
 
   private async mount(): Promise<void> {
     try {
-      this.stripe = await loadStripe(this.publishableKey);
+      this.stripe = await loadStripe(this.publishableKey, { locale: this.i18n.lang() === 'ar' ? 'ar' : 'en' });
       if (!this.stripe || !this.cardHost) {
         this.error.set(this.i18n.t('pay.loadFail'));
         return;
       }
       this.elements = this.stripe.elements({
+        locale: this.i18n.lang() === 'ar' ? 'ar' : 'en',
         clientSecret: this.clientSecret,
         appearance: {
           theme: 'night',
@@ -115,7 +116,7 @@ export class StripeSheetComponent implements OnDestroy {
         redirect: 'if_required',
       });
       if (result.error) {
-        this.error.set(result.error.message ?? this.i18n.t('pay.failed'));
+        this.error.set(this.i18n.t('pay.failed'));
         this.confirming.set(false);
         return;
       }
@@ -134,14 +135,14 @@ export class StripeSheetComponent implements OnDestroy {
         } else if (attempt < 4) {
           setTimeout(() => this.syncBackend(attempt + 1), 1500);
         } else {
-          this.failed.emit('Payment is still processing; check your receipts in a moment');
+          this.failed.emit(this.i18n.t('pay.stillProcessing'));
         }
       },
       error: () => {
         if (attempt < 4) {
           setTimeout(() => this.syncBackend(attempt + 1), 1500);
         } else {
-          this.failed.emit('Could not confirm the payment status');
+          this.failed.emit(this.i18n.t('pay.confirmFailed'));
         }
       },
     });

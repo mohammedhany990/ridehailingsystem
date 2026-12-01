@@ -6,11 +6,12 @@ import { RideService } from '../../core/ride.service';
 import { Ride, Trail } from '../../core/models';
 import { I18nService } from '../../core/i18n.service';
 import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
 
 @Component({
   selector: 'app-replay',
   standalone: true,
-  imports: [MapComponent, TPipe, RouterLink, DecimalPipe],
+  imports: [CurPipe, MapComponent, TPipe, RouterLink, DecimalPipe],
   template: `
     <app-map #map />
     <a class="back" routerLink="/trips">← {{ 'common.back' | t }}</a>
@@ -19,7 +20,7 @@ import { TPipe } from '../../shared/t.pipe';
       @if (ride(); as r) {
         <p class="meta">{{ ('tier.' + r.vehicleType + '.label') | t }} · {{ ('status.' + r.status) | t }}</p>
         @if (r.fare) {
-          <p class="fare">{{ r.fare.totalAmount | number: '1.2-2' }} {{ r.fare.currency }}</p>
+          <p class="fare">{{ r.fare.totalAmount | number: '1.2-2' }} {{ r.fare.currency | cur }}</p>
         }
       }
       @if (trail(); as t) {

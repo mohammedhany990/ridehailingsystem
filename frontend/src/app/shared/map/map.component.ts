@@ -3,13 +3,15 @@ import {
 } from '@angular/core';
 import * as L from 'leaflet';
 import { ThemeService } from '../../core/theme.service';
+import { TPipe } from '../t.pipe';
 
 const CAIRO: L.LatLngExpression = [30.0444, 31.2357];
 
 @Component({
   selector: 'app-map',
   standalone: true,
-  template: '<div #host class="map-host" role="application" aria-label="map"></div>',
+  imports: [TPipe],
+  template: '<div #host class="map-host" role="application" [attr.aria-label]="\'aria.map\' | t"></div>',
   styles: `
     .map-host { position: absolute; inset: 0; z-index: 1; background: var(--bg-card); }
     :host { display: block; position: absolute; inset: 0; }

@@ -1,3 +1,4 @@
+import { I18nService } from '../../core/i18n.service';
 import { Component, inject, output, signal } from '@angular/core';
 import { GeoFix, GeoPoint, GeoService, describeGeo, isBrave, GOOD_ACCURACY_M } from '../../core/geo.service';
 import { PlaceService } from '../../core/place.service';
@@ -81,6 +82,7 @@ export class LocationSetterComponent {
   readonly declined = output<void>();
 
   private geo = inject(GeoService);
+  private i18n = inject(I18nService);
   private places = inject(PlaceService);
 
   readonly state = signal<State>('idle');
@@ -142,7 +144,7 @@ export class LocationSetterComponent {
     this.label.set('');
     this.geo.bestFix().then(async (r) => {
       if (my !== this.seq) return;
-      this.diag.set(describeGeo(r));
+      this.diag.set(describeGeo(r, (k) => this.i18n.t(k)));
       if (!r.ok) {
         this.errorKey.set(r.reason === 'denied' ? 'home.locateDenied' : r.reason === 'unavailable' ? 'home.locateUnavailable' : 'home.locateFailed');
         this.state.set('error');
