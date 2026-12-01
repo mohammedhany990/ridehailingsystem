@@ -38,6 +38,17 @@ public class PaymentService {
     @Value("${stripe.publishable-key:}")
     private String publishableKey;
 
+    public java.util.Optional<com.ridehailing.paymentservice.entity.DriverEarningsDaily> earningsToday(UUID driverId) {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        java.time.Instant from = today.atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
+        java.util.List<Payment> paid = repository.findByDriverIdAndStatusAndCreatedAtGreaterThanEqual(driverId, PaymentStatus.SUCCEEDED, from);
+        if (paid == null || paid.isEmpty()) return java.util.Optional.empty();
+        java.math.BigDecimal total = paid.stream().map(Payment::getAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        String currency = paid.get(0).getCurrency() != null ? paid.get(0).getCurrency() : "EGP";
+        return java.util.Optional.of(com.ridehailing.paymentservice.entity.DriverEarningsDaily.builder()
+                .driverId(driverId).earningDate(today).totalAmount(total).rideCount(paid.size()).currency(currency).build());
+    }
+
     public boolean liveGateway() {
         return stripeGateway.enabled();
     }

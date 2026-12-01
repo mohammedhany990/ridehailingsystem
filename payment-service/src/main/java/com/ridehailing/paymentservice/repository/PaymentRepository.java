@@ -25,6 +25,8 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     Page<Payment> findByDriverIdOrderByCreatedAtDesc(UUID driverId, Pageable pageable);
 
+    List<Payment> findByDriverIdAndStatusAndCreatedAtGreaterThanEqual(UUID driverId, PaymentStatus status, Instant from);
+
     List<Payment> findByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
             PaymentStatus status, Instant from, Instant to);
 

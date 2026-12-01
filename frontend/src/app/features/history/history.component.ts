@@ -2,6 +2,8 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { RideService } from '../../core/ride.service';
+import { AuthService } from '../../core/auth.service';
+import { DriverService } from '../../core/driver.service';
 import { Ride } from '../../core/models';
 import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
@@ -73,11 +75,17 @@ import { CurPipe } from '../../shared/cur.pipe';
 })
 export class HistoryComponent implements OnInit {
   private rideService = inject(RideService);
+  private auth = inject(AuthService);
+  private driverService = inject(DriverService);
   readonly rides = signal<Ride[]>([]);
   readonly loading = signal(true);
 
   ngOnInit(): void {
-    this.rideService.riderHistory().subscribe({
+    const driverId = this.auth.currentUserId();
+    const source = this.auth.currentRole() === 'DRIVER' && driverId
+      ? this.driverService.rides(driverId)
+      : this.rideService.riderHistory();
+    source.subscribe({
       next: (rides) => {
         this.rides.set(rides);
         this.loading.set(false);

@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +53,23 @@ class PaymentServiceTest {
 
     private RideEvent completedRide(UUID rideId, UUID rider, UUID driver) {
         return new RideEvent("RIDE_COMPLETED", rideId, rider, driver, null, Instant.now());
+    }
+
+    @Test
+    void earningsTodayCountsSucceededPaymentsWithoutWaitingForTheNightlyRollup() {
+        UUID driver = UUID.randomUUID();
+        Payment a = Payment.builder().id(UUID.randomUUID()).rideId(UUID.randomUUID()).riderId(UUID.randomUUID())
+                .driverId(driver).amount(new BigDecimal("31.92")).currency("EGP").status(PaymentStatus.SUCCEEDED).createdAt(Instant.now()).build();
+        Payment b = Payment.builder().id(UUID.randomUUID()).rideId(UUID.randomUUID()).riderId(UUID.randomUUID())
+                .driverId(driver).amount(new BigDecimal("10.00")).currency("EGP").status(PaymentStatus.SUCCEEDED).createdAt(Instant.now()).build();
+        when(repository.findByDriverIdAndStatusAndCreatedAtGreaterThanEqual(eq(driver), eq(PaymentStatus.SUCCEEDED), any(Instant.class)))
+                .thenReturn(java.util.List.of(a, b));
+
+        var today = service.earningsToday(driver).orElseThrow();
+
+        assertThat(today.getTotalAmount()).isEqualByComparingTo("41.92");
+        assertThat(today.getRideCount()).isEqualTo(2);
+        assertThat(today.getCurrency()).isEqualTo("EGP");
     }
 
     @Test

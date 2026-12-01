@@ -34,8 +34,13 @@ public class PaymentController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         UUID driverId = UUID.fromString(jwt.getClaim("userId"));
-        return ResponseEntity.ok(ApiResponse.success("Daily earnings fetched",
-                earningsDailyRepository.findByDriverIdOrderByEarningDateDesc(driverId)));
+        java.util.List<com.ridehailing.paymentservice.entity.DriverEarningsDaily> rows =
+                new java.util.ArrayList<>(earningsDailyRepository.findByDriverIdOrderByEarningDateDesc(driverId));
+        paymentService.earningsToday(driverId).ifPresent(today -> {
+            rows.removeIf(r -> today.getEarningDate().equals(r.getEarningDate()));
+            rows.add(0, today);
+        });
+        return ResponseEntity.ok(ApiResponse.success("Daily earnings fetched", rows));
     }
 
     @GetMapping("/me")

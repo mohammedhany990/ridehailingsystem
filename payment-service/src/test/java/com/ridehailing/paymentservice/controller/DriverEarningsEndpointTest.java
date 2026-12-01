@@ -47,4 +47,23 @@ class DriverEarningsEndpointTest {
         assertEquals(1, response.getBody().data().size());
         verify(earningsDailyRepository).findByDriverIdOrderByEarningDateDesc(driverId);
     }
+
+    @Test
+    void todaysPaidRidesAreIncludedBeforeTheNightlyRollupRuns() {
+        UUID driverId = UUID.randomUUID();
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "HS256").subject("d").claim("userId", driverId.toString()).build();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        DriverEarningsDaily yesterday = DriverEarningsDaily.builder().driverId(driverId).earningDate(today.minusDays(1))
+                .totalAmount(new java.math.BigDecimal("20.00")).rideCount(1).build();
+        DriverEarningsDaily live = DriverEarningsDaily.builder().driverId(driverId).earningDate(today)
+                .totalAmount(new java.math.BigDecimal("31.92")).rideCount(1).build();
+        when(earningsDailyRepository.findByDriverIdOrderByEarningDateDesc(driverId)).thenReturn(List.of(yesterday));
+        when(paymentService.earningsToday(driverId)).thenReturn(java.util.Optional.of(live));
+
+        var data = controller.myDailyEarnings(jwt).getBody().data();
+
+        assertEquals(2, data.size());
+        assertEquals(today, data.get(0).getEarningDate());
+        assertEquals(new java.math.BigDecimal("31.92"), data.get(0).getTotalAmount());
+    }
 }
