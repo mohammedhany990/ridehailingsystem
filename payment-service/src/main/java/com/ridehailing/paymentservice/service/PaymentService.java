@@ -68,8 +68,8 @@ public class PaymentService {
                 .rideId(event.rideId())
                 .riderId(event.riderId())
                 .driverId(event.driverId())
-                .amount(defaultAmount)
-                .currency(defaultCurrency)
+                .amount(event.fareAmount() != null && event.fareAmount().signum() > 0 ? event.fareAmount() : defaultAmount)
+                .currency(event.currency() != null && !event.currency().isBlank() ? event.currency() : defaultCurrency)
                 .status(PaymentStatus.PENDING)
                 .createdAt(Instant.now())
                 .build();
@@ -81,6 +81,9 @@ public class PaymentService {
         Payment payment = findOwned(paymentId, riderId);
         if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
             throw new IllegalStateException("Payment is not chargeable in state " + payment.getStatus());
+        }
+        if (payment.getAmount() == null || payment.getAmount().signum() <= 0) {
+            throw new IllegalStateException("Payment amount is not set for this ride, so it cannot be charged");
         }
         int claimed = repository.transition(
                 paymentId,

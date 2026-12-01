@@ -190,8 +190,8 @@ public class RideService {
         rideRemoteService.finishDriverRide(
                 ride.getDriverId()
         );
-        rideEventPublisher.publish(RideEvent.of(
-                "RIDE_COMPLETED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));
+        rideEventPublisher.publish(RideEvent.completed(
+                saved.getId(), saved.getRiderId(), saved.getDriverId(), fare.getTotalAmount(), fare.getCurrency()));
 
         return ApiResponse.success("Ride completed", rideMapper.toResponse(saved));
     }

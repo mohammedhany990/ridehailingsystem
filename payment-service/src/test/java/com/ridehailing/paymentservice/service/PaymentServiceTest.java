@@ -55,6 +55,20 @@ class PaymentServiceTest {
     }
 
     @Test
+    void rideCompletedUsesTheFareFromTheEvent() {
+        UUID rideId = UUID.randomUUID();
+        when(repository.findByRideId(rideId)).thenReturn(Optional.empty());
+        when(repository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RideEvent event = new RideEvent("RIDE_COMPLETED", rideId, UUID.randomUUID(), UUID.randomUUID(), null,
+                Instant.now(), new BigDecimal("50.26"), "EGP");
+        Payment payment = service.handleRideCompleted(event);
+
+        assertThat(payment.getAmount()).isEqualByComparingTo("50.26");
+        assertThat(payment.getCurrency()).isEqualTo("EGP");
+    }
+
+    @Test
     void rideCompletedCreatesPendingPaymentOnce() {
         UUID rideId = UUID.randomUUID();
         when(repository.findByRideId(rideId)).thenReturn(Optional.empty());
