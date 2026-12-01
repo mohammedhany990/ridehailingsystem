@@ -171,4 +171,54 @@ class RideServiceDispatchTest {
 
         verify(dispatchService).createOffers(ride, List.of(fresh));
     }
+
+    private Ride rideWith(RideStatus status, UUID rider, UUID driver) {
+        return Ride.builder().id(UUID.randomUUID()).riderId(rider).driverId(driver).status(status).build();
+    }
+
+    private com.ridehailing.rideservice.dto.CancelRideRequest cancelRequest() {
+        com.ridehailing.rideservice.dto.CancelRideRequest r = new com.ridehailing.rideservice.dto.CancelRideRequest();
+        r.setReason("test");
+        return r;
+    }
+
+    @Test
+    void cancellingAnInProgressRideFreesTheDriver() {
+        UUID rider = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        Ride ride = rideWith(RideStatus.IN_PROGRESS, rider, driver);
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        rideService.cancelRide(ride.getId(), driver, cancelRequest());
+
+        verify(rideRemoteService).releaseDriver(driver);
+    }
+
+    @Test
+    void cancellingAnAcceptedRideDoesNotTouchTheDriverStatus() {
+        UUID rider = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        Ride ride = rideWith(RideStatus.ACCEPTED, rider, driver);
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        rideService.cancelRide(ride.getId(), driver, cancelRequest());
+
+        verify(rideRemoteService, never()).releaseDriver(any());
+    }
+
+    @Test
+    void aFailedReleaseDoesNotBlockTheCancellation() {
+        UUID rider = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        Ride ride = rideWith(RideStatus.IN_PROGRESS, rider, driver);
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new RuntimeException("user-service down")).when(rideRemoteService).releaseDriver(driver);
+
+        rideService.cancelRide(ride.getId(), driver, cancelRequest());
+
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.CANCELLED);
+    }
 }
