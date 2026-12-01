@@ -16,6 +16,12 @@ import { ProfileService } from '../../core/profile.service';
       <header class="topbar">
         <span class="brand">{{ 'app.name' | t }}</span>
         <div class="top-actions">
+          <button class="icon-btn bell" type="button" (click)="notifications.togglePanel()" data-testid="bell" [attr.aria-label]="'aria.notifications' | t">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
+            @if (notifications.unreadCount() > 0) {
+              <span class="badge" data-testid="bell-badge">{{ notifications.unreadCount() > 9 ? '9+' : notifications.unreadCount() }}</span>
+            }
+          </button>
           <button class="icon-btn" type="button" (click)="i18n.toggle()" data-testid="lang-toggle" [attr.aria-label]="'aria.language' | t">
             {{ i18n.lang() === 'en' ? 'ع' : 'EN' }}
           </button>
@@ -31,6 +37,19 @@ import { ProfileService } from '../../core/profile.service';
       <main class="content">
         <router-outlet />
       </main>
+      @if (notifications.panelOpen()) {
+        <div class="notif-panel" data-testid="notif-panel" role="dialog">
+          @if (notifications.notifications().length === 0) {
+            <p class="notif-empty">{{ 'notif.empty' | t }}</p>
+          }
+          @for (n of notifications.notifications().slice(0, 30); track n.id) {
+            <div class="notif-item" [class.unread]="!n.read" data-testid="notif-item">
+              <strong>{{ i18n.text(n.title) }}</strong>
+              <span>{{ i18n.text(n.body) }}</span>
+            </div>
+          }
+        </div>
+      }
       @if (notifications.toast(); as toast) {
         <div class="toast" role="status">
           <strong>{{ i18n.text(toast.title) }}</strong>
@@ -90,6 +109,17 @@ import { ProfileService } from '../../core/profile.service';
     .icon-btn:hover { transform: translateY(-1px); }
     .icon-btn:active { transform: scale(0.94); }
     .content { flex: 1; min-height: 0; position: relative; overflow-y: auto; }
+    .bell { position: relative; }
+    .badge { position: absolute; top: -3px; inset-inline-end: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger, #e5484d); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+    .notif-panel {
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 64px); inset-inline: 12px; z-index: 650; max-height: 60vh; overflow-y: auto;
+      background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); padding: 6px;
+    }
+    .notif-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm, 10px); }
+    .notif-item.unread { background: var(--bg-glass); }
+    .notif-item strong { font-size: 13.5px; }
+    .notif-item span { font-size: 12.5px; color: var(--text-dim); }
+    .notif-empty { margin: 0; padding: 14px; text-align: center; color: var(--text-dim); font-size: 13px; }
     .toast {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 76px); inset-inline: 16px; z-index: 600;
       background: var(--bg-elev); border: 1px solid var(--brand); border-radius: var(--radius-md);

@@ -81,6 +81,17 @@ try {
   ok(!(await driver.locator('text=No trips yet').count()), 'driver Trips tab lists the completed ride instead of "No trips yet" (' + rows + ' items)');
   ok((await driver.locator('.page').innerText()).includes('COMPLETED'), 'driver Trips tab shows a COMPLETED trip');
   await shot(driver, 'driver-trips');
+  await driver.click('.bottom-nav a[href="/"]'); await driver.waitForTimeout(800);
+  ok(await driver.locator('[data-testid=bell-badge]').count() === 0, 'driver bell has no badge before payment');
+  await fetch('http://localhost:8888/__pay');
+  await driver.reload({ waitUntil: 'networkidle' }); await driver.waitForTimeout(1500);
+  ok((await driver.locator('[data-testid=bell-badge]').innerText()) === '1', 'driver bell shows 1 unread after the rider paid');
+  await driver.click('[data-testid=bell]');
+  await driver.waitForSelector('[data-testid=notif-item]');
+  ok((await driver.locator('[data-testid=notif-panel]').innerText()).includes('The rider paid 55 EGP'), 'notification panel lists "The rider paid 55 EGP for this ride."');
+  await shot(driver, 'driver-bell');
+  ok(await driver.locator('[data-testid=bell-badge]').count() === 0, 'opening the bell clears the unread badge');
+
 } catch (e) { ok(false, 'ABORT ' + e.message.split('\n')[0]); }
 console.log('SUMMARY', passed, 'passed,', problems.length, 'failed'); problems.forEach((x) => console.log(' -', x));
 await b.close();

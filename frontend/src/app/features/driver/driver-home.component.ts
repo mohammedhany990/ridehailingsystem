@@ -427,9 +427,16 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.stage.set(err?.status === 404 ? 'setup' : 'offline');
       },
     });
+    this.loadEarnings();
+  }
+
+  private loadEarnings(): void {
+    const today = new Date().toDateString();
     this.driverService.earnings().subscribe({
       next: (page) => this.todayEarnings.set(
-        page.content.filter((p) => p.status === 'SUCCEEDED').reduce((s, p) => s + p.amount, 0)),
+        page.content
+          .filter((p) => p.status === 'SUCCEEDED' && new Date(p.createdAt).toDateString() === today)
+          .reduce((s, p) => s + p.amount, 0)),
       error: (e) => this.fail(e),
     });
   }
@@ -527,6 +534,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       ].includes(n.type)) {
         this.refreshRides();
       }
+      if (n.type === 'PAYMENT_SUCCEEDED') this.loadEarnings();
     });
   }
 

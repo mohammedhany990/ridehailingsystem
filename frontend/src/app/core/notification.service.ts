@@ -15,6 +15,8 @@ export class NotificationService {
   readonly unreadCount = signal(0);
   readonly notifications = signal<AppNotification[]>([]);
   readonly toast = signal<AppNotification | null>(null);
+  readonly panelOpen = signal(false);
+  private queue: AppNotification[] = [];
 
   private incomingSubject = new Subject<AppNotification>();
   readonly incoming$: Observable<AppNotification> = this.incomingSubject.asObservable();
@@ -69,9 +71,31 @@ export class NotificationService {
     this.stomp = undefined;
   }
 
+  togglePanel(): void {
+    const open = !this.panelOpen();
+    this.panelOpen.set(open);
+    if (open && this.unreadCount() > 0) {
+      this.markAllRead().subscribe({ error: () => {} });
+      this.notifications.update((list) => list.map((n) => ({ ...n, read: true })));
+    }
+  }
+
   private showToast(notification: AppNotification): void {
+    if (this.toast()) {
+      this.queue.push(notification);
+      return;
+    }
+    this.display(notification);
+  }
+
+  private display(notification: AppNotification): void {
     this.toast.set(notification);
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.toast.set(null), 4500);
+    const ms = notification.type === 'PAYMENT_SUCCEEDED' ? 8000 : 4500;
+    this.toastTimer = setTimeout(() => {
+      const next = this.queue.shift();
+      if (next) this.display(next);
+      else this.toast.set(null);
+    }, ms);
   }
 }

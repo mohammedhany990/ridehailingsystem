@@ -50,6 +50,24 @@ class NotificationServiceTest {
     }
 
     @Test
+    void paymentSucceededNotifiesTheDriverAndTheRider() {
+        NotificationService service = new NotificationService(repository, List.of(channel));
+        UUID rider = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        var event = new com.ridehailing.notificationservice.event.PaymentEvent("PAYMENT_SUCCEEDED", UUID.randomUUID(),
+                UUID.randomUUID(), rider, driver, new java.math.BigDecimal("36.56"), "EGP", null, Instant.now());
+
+        when(repository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        List<Notification> result = service.handlePaymentEvent(event);
+
+        assertThat(result).extracting(Notification::getUserId).containsExactlyInAnyOrder(rider, driver);
+        assertThat(result).filteredOn(n -> n.getUserId().equals(driver)).singleElement()
+                .satisfies(n -> assertThat(n.getBody()).isEqualTo("The rider paid 36.56 EGP for this ride."));
+        result.forEach(n -> verify(channel).deliver(n));
+    }
+
+    @Test
     void rideEventWithoutDriverNotifiesOnlyRider() {
         NotificationService service = new NotificationService(repository, List.of(channel));
         UUID rider = UUID.randomUUID();

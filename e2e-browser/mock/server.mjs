@@ -6,6 +6,7 @@ import path from 'path';
 const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser', import.meta.url).pathname;
 const users = new Map();
 const drivers = new Map();
+const notifs = new Map();
 const rides = new Map();
 const payments = new Map();
 let seq = 1;
@@ -84,8 +85,9 @@ const api = http.createServer(async (req, res) => {
     if (p.startsWith('/api/location')) return send(ok({ lat: 30.31, lng: 31.31 }));
     if (p === '/api/payments/earnings/me/daily') { const l = [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED'); return send(ok(l.length ? [{ driverId: me.id, earningDate: new Date().toISOString().slice(0, 10), totalAmount: l.reduce((t, x) => t + x.amount, 0), rideCount: l.length, currency: 'EGP' }] : [])); }
     if (p === '/api/payments/driver/me') return send(ok({ content: [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED') }));
-    if (p === '/api/notifications/me') return send(ok([]));
-    if (p === '/api/notifications/me/unread-count') return send(ok(0));
+    if (p === '/api/notifications/me') return send(ok(notifs.get(me.id) ?? []));
+    if (p === '/api/notifications/me/unread-count') return send(ok((notifs.get(me.id) ?? []).filter((n) => !n.read).length));
+    if (p === '/api/notifications/me/read-all') { (notifs.get(me.id) ?? []).forEach((n) => { n.read = true; }); return send(ok(0)); }
     if (p === '/api/rides/request') {
       if (!/^(MOTO|STANDARD|COMFORT|XL|PREMIUM)$/i.test(b.vehicleType ?? 'STANDARD')) return send({ success: false, message: 'Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM' }, 400);
       if (![...drivers.values()].some((d) => d.status === 'ONLINE' && d.vehicle?.vehicleType === b.vehicleType)) return send({ success: false, message: 'No available ' + b.vehicleType + ' drivers found in your area.' }, 503);
@@ -119,6 +121,12 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/payments/config') return send(ok({ gateway: 'simulated', publishableKey: null }));
     if ((m = p.match(/^\/api\/payments\/ride\/([^/]+)\/receipt$/))) { const x = payments.get(m[1]); return send(ok({ receiptNumber: 'R-1', paymentId: x.id, rideId: m[1], amount: x.amount, currency: 'EGP', status: x.status, paymentMethod: 'simulated', issuedAt: new Date().toISOString() })); }
     if (p === '/api/ratings') return send(ok(null));
+    if (p === '/__pay') {
+      const x = [...payments.values()].pop(); x.status = 'SUCCEEDED';
+      const add = (uid, body) => { if (!notifs.has(uid)) notifs.set(uid, []); notifs.get(uid).unshift({ id: id(), type: 'PAYMENT_SUCCEEDED', title: 'Payment successful', body, read: false, createdAt: new Date().toISOString() }); };
+      add(x.driverId, 'The rider paid ' + x.amount + ' EGP for this ride.');
+      return send({ ok: true });
+    }
     if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
     send({ success: false, message: 'mock: unhandled ' + req.method + ' ' + p }, 404);
   } catch (e) { send({ success: false, message: String(e) }, 500); }
