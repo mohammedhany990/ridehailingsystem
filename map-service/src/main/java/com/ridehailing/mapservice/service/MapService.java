@@ -28,26 +28,42 @@ public class MapService {
 
     private static final long CACHE_TTL_MS = 10 * 60 * 1000L;
     private static final int CACHE_MAX = 500;
+    private static final int MAX_ROUTES = 3;
 
     private record Cached(List<PlaceResult> results, long at) {}
 
     private final ConcurrentHashMap<String, Cached> searchCache = new ConcurrentHashMap<>();
 
     public RouteInfo calculateRoute(RouteRequest request) {
+        List<RouteInfo> routes = calculateRoutes(request);
+        return routes.get(selectedIndex(request, routes));
+    }
+
+    public List<RouteInfo> calculateRoutes(RouteRequest request) {
         try {
             OsrmResponse response = osrmClient.getRoute(
                     request.getPickupLat(), request.getPickupLng(),
                     request.getDropoffLat(), request.getDropoffLng());
-            OsrmResponse.Route route = response.getRoutes().get(0);
-            return RouteInfo.builder()
-                    .distanceKm(route.getDistance() / 1000.0)
-                    .durationMinutes(route.getDuration() / 60.0)
-                    .geometry(route.getGeometry() != null ? route.getGeometry().getCoordinates() : null)
-                    .build();
+            List<RouteInfo> routes = response.getRoutes().stream()
+                    .limit(MAX_ROUTES)
+                    .map(route -> RouteInfo.builder()
+                            .distanceKm(route.getDistance() / 1000.0)
+                            .durationMinutes(route.getDuration() / 60.0)
+                            .geometry(route.getGeometry() != null ? route.getGeometry().getCoordinates() : null)
+                            .build())
+                    .toList();
+            if (routes.isEmpty()) throw new IllegalStateException("No routes returned");
+            return routes;
         } catch (Exception e) {
             log.warn("Routing providers unavailable, using straight-line estimate: {}", e.toString());
-            return estimateRoute(request);
+            return List.of(estimateRoute(request));
         }
+    }
+
+    public int selectedIndex(RouteRequest request, List<RouteInfo> routes) {
+        Integer wanted = request.getRouteIndex();
+        if (wanted == null || wanted < 0 || wanted >= routes.size()) return 0;
+        return wanted;
     }
 
     static RouteInfo estimateRoute(RouteRequest r) {

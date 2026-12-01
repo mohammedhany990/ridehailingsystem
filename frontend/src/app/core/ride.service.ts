@@ -11,6 +11,7 @@ export interface RideRequestBody {
   vehicleType: string;
   searchRadiusKm?: number;
   proposedFare?: number;
+  routeIndex?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -28,8 +29,8 @@ export class RideService {
     return this.api.post('/api/pricing/promo/validate', { code });
   }
 
-  route(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number): Observable<{ route: RouteInfo }> {
-    return this.api.postUnwrapped('/api/maps/route', { pickupLat, pickupLng, dropoffLat, dropoffLng });
+  route(pickupLat: number, pickupLng: number, dropoffLat: number, dropoffLng: number, routeIndex?: number | null): Observable<{ route: RouteInfo; routes?: RouteInfo[]; selectedIndex?: number }> {
+    return this.api.postUnwrapped('/api/maps/route', { pickupLat, pickupLng, dropoffLat, dropoffLng, routeIndex: routeIndex ?? undefined });
   }
 
   request(body: RideRequestBody): Observable<Ride> {

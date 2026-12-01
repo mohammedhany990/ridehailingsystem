@@ -72,6 +72,8 @@ public class Ride {
     @Column(precision = 10, scale = 2)
     private java.math.BigDecimal proposedFare;
 
+    private Integer routeIndex;
+
     @Column(precision = 10, scale = 2)
     private java.math.BigDecimal negotiatedAmount;
 

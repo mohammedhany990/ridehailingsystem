@@ -18,6 +18,7 @@ public class RideMapper {
                 .driverId(ride.getDriverId())
                 .status(ride.getStatus())
                 .vehicleType(ride.getVehicleType())
+                .routeIndex(ride.getRouteIndex())
                 .proposedFare(ride.getProposedFare())
                 .negotiatedAmount(ride.getNegotiatedAmount())
                 .pickupLat(ride.getPickupLat())

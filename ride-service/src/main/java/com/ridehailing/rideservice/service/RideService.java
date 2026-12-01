@@ -64,6 +64,7 @@ public class RideService {
                 .status(RideStatus.REQUESTED)
                 .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare())
+                .routeIndex(request.getRouteIndex())
                 .requestedAt(Instant.now())
                 .build();
 
@@ -161,7 +162,8 @@ public class RideService {
                         ride.getPickupLat(),
                         ride.getPickupLng(),
                         ride.getDropoffLat(),
-                        ride.getDropoffLng()
+                        ride.getDropoffLng(),
+                        ride.getRouteIndex()
                 )
         );
         Fare fare;

@@ -578,7 +578,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     if (key === this.routeKey) return;
     this.routeKey = key;
     this.map.fitAll();
-    this.loadLeg(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, key, (c) => this.map.drawRoute(c));
+    this.loadLeg(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, key, (c) => this.map.drawRoute(c), ride.routeIndex);
     if (ride.status === 'ACCEPTED' && this.locSet()) {
       this.loadLeg(this.simLat, this.simLng, ride.pickupLat, ride.pickupLng, key, (c) => this.map.drawApproach(c));
     } else {
@@ -586,9 +586,9 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private loadLeg(aLat: number, aLng: number, bLat: number, bLng: number, key: string, draw: (c: [number, number][]) => void): void {
+  private loadLeg(aLat: number, aLng: number, bLat: number, bLng: number, key: string, draw: (c: [number, number][]) => void, routeIndex?: number | null): void {
     const straight: [number, number][] = [[aLng, aLat], [bLng, bLat]];
-    this.api.postUnwrapped<{ route?: { geometry?: [number, number][] } }>('/api/maps/route', { pickupLat: aLat, pickupLng: aLng, dropoffLat: bLat, dropoffLng: bLng }).subscribe({
+    this.api.postUnwrapped<{ route?: { geometry?: [number, number][] } }>('/api/maps/route', { pickupLat: aLat, pickupLng: aLng, dropoffLat: bLat, dropoffLng: bLng, routeIndex: routeIndex ?? undefined }).subscribe({
       next: (res) => { if (key === this.routeKey) draw(res?.route?.geometry?.length ? res.route.geometry : straight); },
       error: () => { if (key === this.routeKey) draw(straight); },
     });

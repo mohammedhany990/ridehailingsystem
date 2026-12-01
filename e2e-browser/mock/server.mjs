@@ -15,7 +15,7 @@ const jwt = (u) => 'x.' + Buffer.from(JSON.stringify({ sub: u.id, userId: u.id, 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const ok = (data) => ({ success: true, message: 'ok', data });
 const delayMs = Number(process.env.SEARCH_DELAY ?? 0);
-export const state = { searchFail: false };
+export const state = { searchFail: false, alts: false, routeCalls: [] };
 
 function authUser(req) {
   const t = (req.headers.authorization ?? '').replace('Bearer ', '');
@@ -70,7 +70,14 @@ const api = http.createServer(async (req, res) => {
     }
     if (p === '/api/maps/route') {
       const km = Math.hypot(b.pickupLat - b.dropoffLat, b.pickupLng - b.dropoffLng) * 111;
-      return send({ route: { distanceKm: km, durationMinutes: km * 2.5, geometry: [[b.pickupLng, b.pickupLat], [b.dropoffLng, b.dropoffLat]] } });
+      state.routeCalls.push({ idx: b.routeIndex ?? null });
+      const first = { distanceKm: km, durationMinutes: km * 2.5, geometry: [[b.pickupLng, b.pickupLat], [b.dropoffLng, b.dropoffLat]] };
+      if (!state.alts) return send({ route: first });
+      const mid = [(b.pickupLng + b.dropoffLng) / 2 + 0.01, (b.pickupLat + b.dropoffLat) / 2];
+      const second = { distanceKm: km * 1.6, durationMinutes: km * 2.2, geometry: [[b.pickupLng, b.pickupLat], mid, [b.dropoffLng, b.dropoffLat]] };
+      const routes = [first, second];
+      const sel = b.routeIndex >= 0 && b.routeIndex < 2 ? b.routeIndex : 0;
+      return send({ route: routes[sel], routes, selectedIndex: sel });
     }
     if (p === '/api/pricing/estimate') {
       const km = b.distanceKm ?? 5; const mult = { MOTO: 0.7, STANDARD: 1, COMFORT: 1.3, XL: 1.6, PREMIUM: 2 }[b.vehicleType] ?? 1;
@@ -91,7 +98,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/rides/request') {
       if (!/^(MOTO|STANDARD|COMFORT|XL|PREMIUM)$/i.test(b.vehicleType ?? 'STANDARD')) return send({ success: false, message: 'Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM' }, 400);
       if (![...drivers.values()].some((d) => d.status === 'ONLINE' && d.vehicle?.vehicleType === b.vehicleType)) return send({ success: false, message: 'No available ' + b.vehicleType + ' drivers found in your area.' }, 503);
-      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, negotiatedAmount: null, cancellation: null };
+      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
       rides.set(r.id, r); return send(ok(r), 201);
     }
     if (p === '/api/rides/rider/history') return send(ok([...rides.values()].filter((r) => r.riderId === me.id)));
@@ -127,6 +134,8 @@ const api = http.createServer(async (req, res) => {
       add(x.driverId, 'The rider paid ' + x.amount + ' EGP for this ride.');
       return send({ ok: true });
     }
+    if (p === '/__alts') { state.alts = u.searchParams.get('on') === '1'; state.routeCalls = []; return send({ ok: true }); }
+    if (p === '/__routecalls') return send(state.routeCalls);
     if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
     send({ success: false, message: 'mock: unhandled ' + req.method + ' ' + p }, 404);
   } catch (e) { send({ success: false, message: String(e) }, 500); }

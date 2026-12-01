@@ -92,7 +92,7 @@ export class ReplayComponent implements OnInit, OnDestroy {
         queueMicrotask(() => {
           this.map.setPickup(ride.pickupLat, ride.pickupLng);
           this.map.setDropoff(ride.dropoffLat, ride.dropoffLng);
-          this.rideService.route(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng).subscribe({
+          this.rideService.route(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, ride.routeIndex).subscribe({
             next: (res) => {
               this.map.drawRoute(res.route.geometry);
               this.map.fitAll();

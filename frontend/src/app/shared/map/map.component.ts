@@ -230,14 +230,30 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
   }
 
+  private altLines: L.Polyline[] = [];
+
+  drawAlternatives(routes: ([number, number][] | null)[]): void {
+    this.altLines.forEach((l) => l.remove());
+    this.altLines = [];
+    for (const coords of routes) {
+      if (!coords?.length) continue;
+      this.altLines.push(L.polyline(coords.map(([lng, lat]) => [lat, lng] as [number, number]), {
+        color: '#4f7cff', weight: 5, opacity: 0.35, lineCap: 'round', lineJoin: 'round',
+      }).addTo(this.map));
+    }
+    this.routeLine?.bringToFront();
+  }
+
   drawRoute(coords: [number, number][] | null): void {
     this.routeLine?.remove();
     this.routeLine = undefined;
+    if (!coords?.length) this.drawAlternatives([]);
     if (!coords?.length) return;
     const latlngs = coords.map(([lng, lat]) => [lat, lng] as [number, number]);
     this.routeLine = L.polyline(latlngs, {
       color: '#4f7cff', weight: 5, opacity: 0.9, lineCap: 'round', lineJoin: 'round',
     }).addTo(this.map);
+    this.routeLine.bringToFront();
   }
 
   drawTrail(points: { lat: number; lng: number }[], progress = 1): void {

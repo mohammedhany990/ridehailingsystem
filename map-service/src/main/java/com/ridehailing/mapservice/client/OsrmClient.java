@@ -48,7 +48,7 @@ public class OsrmClient {
                         + pickupLng + "," + pickupLat +
                         ";" +
                         dropoffLng + "," + dropoffLat +
-                        "?overview=full&geometries=geojson";
+                        "?overview=full&geometries=geojson&alternatives=3";
 
         return restClient.get()
                 .uri(url)

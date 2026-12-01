@@ -11,4 +11,8 @@ import lombok.Setter;
 public class RouteResponse {
 
     private RouteInfo route;
+
+    private java.util.List<RouteInfo> routes;
+
+    private int selectedIndex;
 }

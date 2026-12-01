@@ -1,6 +1,6 @@
 import { I18nService } from '../../core/i18n.service';
 import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { forkJoin, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
 
@@ -47,8 +47,20 @@ const TIERS: TierOption[] = [
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
+  imports: [NgTemplateOutlet, CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
   template: `
+    <ng-template #routeChipsTpl>
+      @if (routes().length > 1) {
+            <div class="route-chips" role="radiogroup" [attr.aria-label]="'home.routes' | t">
+              @for (r of routes(); track $index) {
+                <button type="button" role="radio" class="route-chip" data-testid="route-chip" [attr.aria-checked]="routeChoice() === $index" [class.selected]="routeChoice() === $index" (click)="selectRoute($index)">
+                  <strong>{{ ($index === 0 ? 'home.routeFastest' : 'home.routeAlt') | t }}{{ $index === 0 ? '' : ' ' + ($index + 1) }}</strong>
+                  <span>{{ r.distanceKm | number: '1.1-1' }} {{ 'unit.km' | t }} · {{ r.durationMinutes | number: '1.0-0' }} {{ 'unit.min' | t }}</span>
+                </button>
+              }
+            </div>
+          }
+    </ng-template>
     @if (isDriver()) {
       <app-driver-home />
     } @else {
@@ -97,6 +109,7 @@ const TIERS: TierOption[] = [
         <div class="sheet-body">
           <h3 class="vh">{{ 'home.chooseVehicle' | t }}</h3>
           <p class="vsub">{{ 'home.chooseVehicleHint' | t }}</p>
+          <ng-container [ngTemplateOutlet]="routeChipsTpl" />
           @if (routeKm() > 0) {
             <div class="route-summary">
               <span>{{ routeKm() | number: '1.1-1' }} {{ 'unit.km' | t }}</span>
@@ -147,6 +160,7 @@ const TIERS: TierOption[] = [
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
         <div class="sheet-body">
+        <ng-container [ngTemplateOutlet]="routeChipsTpl" />
         @if (routeKm() > 0) {
           <div class="route-summary">
             <span>{{ routeKm() | number: '1.1-1' }} {{ 'unit.km' | t }}</span>
@@ -364,6 +378,11 @@ const TIERS: TierOption[] = [
     .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .sheet.small { text-align: center; padding-top: 22px; }
     .grabber { width: 42px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto 12px; }
+    .route-chips { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; }
+    .route-chip { flex: 1; min-width: 110px; display: flex; flex-direction: column; gap: 2px; align-items: center; padding: 8px 10px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; }
+    .route-chip strong { font-size: 13px; }
+    .route-chip span { color: var(--text-dim); }
+    .route-chip.selected { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
     .route-summary { display: flex; gap: 8px; justify-content: center; color: var(--text-dim); font-size: 13px; margin-bottom: 12px; }
     .promo-row { display: flex; gap: 8px; margin-bottom: 6px; }
     .promo-row input {
@@ -495,6 +514,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly tripError = signal('');
   readonly routeKm = signal(0);
   readonly routeMin = signal(0);
+  readonly routes = signal<{ distanceKm: number; durationMinutes: number; geometry: [number, number][] | null }[]>([]);
+  readonly routeChoice = signal(0);
   readonly etaMin = signal<number | null>(null);
   readonly promo = signal('');
   readonly promoMessage = signal('');
@@ -672,6 +693,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private rejectTrip(messageKey: string): void {
     this.dropoff = null;
     this.routeCoords = null;
+    this.routes.set([]);
+    this.routeChoice.set(0);
     this.routeKm.set(0);
     this.routeMin.set(0);
     this.map.clearDropoff();
@@ -702,15 +725,31 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
           }
           return;
         }
-        this.routeKm.set(route.distanceKm);
-        this.routeMin.set(route.durationMinutes);
-        this.routeCoords = route.geometry;
-        this.map.drawRoute(route.geometry);
-        this.map.fitAll(0.55);
-        this.fetchEstimates();
+        const all = res.routes?.length ? res.routes.filter((r) => r.distanceKm >= MIN_TRIP_KM) : [route];
+        this.routes.set(all.length ? all : [route]);
+        this.applyRoute(0, true);
       },
       error: () => this.useEstimatedRoute(pickup, dropoff),
     });
+  }
+
+  selectRoute(index: number): void {
+    if (index === this.routeChoice() || index < 0 || index >= this.routes().length) return;
+    this.applyRoute(index, false);
+  }
+
+  private applyRoute(index: number, fit: boolean): void {
+    const all = this.routes();
+    const route = all[index];
+    if (!route) return;
+    this.routeChoice.set(index);
+    this.routeKm.set(route.distanceKm);
+    this.routeMin.set(route.durationMinutes);
+    this.routeCoords = route.geometry;
+    this.map.drawRoute(route.geometry);
+    this.map.drawAlternatives(all.filter((_, i) => i !== index).map((r) => r.geometry));
+    if (fit) this.map.fitAll(0.55);
+    this.fetchEstimates();
   }
 
   private useEstimatedRoute(pickup: { lat: number; lng: number }, dropoff: { lat: number; lng: number }): void {
@@ -720,6 +759,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const geometry: [number, number][] = [[pickup.lng, pickup.lat], [dropoff.lng, dropoff.lat]];
+    this.routes.set([]);
+    this.routeChoice.set(0);
     this.routeKm.set(km);
     this.routeMin.set(Math.max(1, (km / 35) * 60));
     this.routeCoords = geometry;
@@ -847,6 +888,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         vehicleType: this.selectedTier(),
         searchRadiusKm: 10,
         proposedFare: this.proposedFare() ?? undefined,
+        routeIndex: this.routes().length > 1 ? this.routeChoice() : undefined,
       })
       .subscribe({
         next: (ride) => {

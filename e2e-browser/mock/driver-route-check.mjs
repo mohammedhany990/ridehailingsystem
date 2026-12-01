@@ -64,6 +64,7 @@ try {
   await rider.locator('.search-result').first().click();
   await rider.waitForSelector('[data-testid=dest-confirm]'); await rider.click('[data-testid=dest-confirm-btn]');
   await riderPickVehicle(rider);
+  ok(await rider.locator('[data-testid=route-chip]').count() === 0, 'single route: no route picker is shown');
   await rider.click('.sheet .cta');
   await driver.waitForSelector('.request-card', { timeout: 40000 }); await driver.waitForTimeout(1500);
   ok(await paths(driver) >= 1, 'driver: incoming request shows the pickup to dropoff route (' + await paths(driver) + ' lines)');

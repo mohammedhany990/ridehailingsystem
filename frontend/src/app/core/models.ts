@@ -28,6 +28,7 @@ export interface Ride {
   driverId: string | null;
   status: RideStatus;
   vehicleType: string;
+  routeIndex?: number | null;
   pickupLat: number;
   pickupLng: number;
   dropoffLat: number;

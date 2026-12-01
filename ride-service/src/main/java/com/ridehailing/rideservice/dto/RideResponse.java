@@ -17,6 +17,7 @@ public class RideResponse {
     private UUID                 driverId;
     private RideStatus           status;
     private String vehicleType;
+    private Integer routeIndex;
 
     private java.math.BigDecimal proposedFare;
 

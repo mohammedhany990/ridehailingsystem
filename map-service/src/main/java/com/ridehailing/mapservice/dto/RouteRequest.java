@@ -15,4 +15,6 @@ public class RouteRequest {
 
     private double dropoffLat;
     private double dropoffLng;
+
+    private Integer routeIndex;
 }

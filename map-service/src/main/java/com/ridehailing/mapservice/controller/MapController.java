@@ -28,10 +28,13 @@ public class MapController {
             @RequestBody RouteRequest request
     ) {
 
-        RouteInfo info = mapService.calculateRoute(request);
+        java.util.List<RouteInfo> routes = mapService.calculateRoutes(request);
+        int selected = mapService.selectedIndex(request, routes);
 
         return RouteResponse.builder()
-                .route(info)
+                .route(routes.get(selected))
+                .routes(routes)
+                .selectedIndex(selected)
                 .build();
     }
 
