@@ -1,12 +1,20 @@
 import { I18nService } from '../../core/i18n.service';
 import { Component, inject, output, signal } from '@angular/core';
-import { GeoFix, GeoPoint, GeoService, describeGeo, isBrave, GOOD_ACCURACY_M } from '../../core/geo.service';
+import { GeoFix, GeoPoint, SavedPoint, GeoService, describeGeo, isBrave, GOOD_ACCURACY_M } from '../../core/geo.service';
 import { PlaceService } from '../../core/place.service';
 import { TPipe } from '../t.pipe';
 
 export interface ChosenLocation extends GeoPoint {
   label?: string;
   source: 'detected' | 'saved';
+}
+
+const SUSPECT_ACCURACY_M = 500;
+
+function distKm(a: GeoPoint, b: GeoPoint): number {
+  const r = Math.PI / 180;
+  const x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
 }
 
 type State = 'idle' | 'detecting' | 'confirm' | 'error' | 'saved' | 'hint';
@@ -30,11 +38,14 @@ type State = 'idle' | 'detecting' | 'confirm' | 'error' | 'saved' | 'hint';
             <p class="q">{{ 'loc.isThisYou' | t }}</p>
             <p class="place" data-testid="loc-place">{{ label() || coords() }}</p>
             <small class="diag" data-testid="loc-diag">{{ diag() }}</small>
-            @if (coarse()) { <small class="warn">{{ 'loc.coarse' | t }}</small> }
+            @if (suspect()) { <small class="warn" data-testid="loc-coarse">{{ 'loc.coarse' | t }}</small> }
             @if (brave) { <small class="warn">{{ 'home.locateBrave' | t }}</small> }
-            <div class="btns">
-              <button type="button" class="yes" data-testid="loc-yes" (click)="confirm()">{{ 'loc.yes' | t }}</button>
-              <button type="button" class="no" data-testid="loc-no" (click)="decline()">{{ 'loc.no' | t }}</button>
+            @if (lastSaved(); as last) {
+              <button type="button" class="last" data-testid="loc-last" (click)="useSaved(last)">{{ 'loc.useLast' | t }}: {{ last.label || 'loc.lastPlace' | t }}</button>
+            }
+            <div class="btns" [class.flip]="suspect()">
+              <button type="button" [class.yes]="!suspect()" data-testid="loc-yes" (click)="confirm()">{{ 'loc.yes' | t }}</button>
+              <button type="button" [class.yes]="suspect()" data-testid="loc-no" (click)="decline()">{{ suspect() ? ('loc.chooseMap' | t) : ('loc.no' | t) }}</button>
             </div>
           }
           @case ('error') {
@@ -69,6 +80,8 @@ type State = 'idle' | 'detecting' | 'confirm' | 'error' | 'saved' | 'hint';
     .warn { display: block; color: var(--warn); font-size: 12px; margin: 2px 0; }
     .btns { display: flex; gap: 8px; margin-top: 8px; }
     .btns button { flex: 1; min-height: 44px; padding: 8px 10px; border-radius: var(--radius-sm); font-weight: 700; font-size: 13.5px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--text); }
+    .btns.flip { flex-direction: row-reverse; }
+    .last { width: 100%; min-height: 44px; margin-top: 8px; border-radius: var(--radius-sm); border: 1px dashed var(--brand); background: transparent; color: var(--brand-strong); font-weight: 700; cursor: pointer; }
     .btns .yes { background: var(--brand); border-color: var(--brand); color: #fff; }
     .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin 0.8s linear infinite; flex: none; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -90,6 +103,8 @@ export class LocationSetterComponent {
   readonly diag = signal('');
   readonly errorKey = signal('home.locateFailed');
   readonly coarse = signal(false);
+  readonly suspect = signal(false);
+  readonly lastSaved = signal<SavedPoint | null>(null);
   readonly brave = isBrave();
   private fix: GeoFix | null = null;
   private point: GeoPoint | null = null;
@@ -153,6 +168,10 @@ export class LocationSetterComponent {
       this.fix = r.fix;
       this.point = null;
       this.coarse.set(r.fix.accuracy > GOOD_ACCURACY_M);
+      const last = this.geo.saved();
+      this.lastSaved.set(last);
+      const far = !!last && distKm(last, r.fix) > 5;
+      this.suspect.set(r.fix.accuracy > SUSPECT_ACCURACY_M || far);
       this.state.set('confirm');
       this.previewed.emit(r.fix);
       const name = await this.places.reverse(r.fix.lat, r.fix.lng);
