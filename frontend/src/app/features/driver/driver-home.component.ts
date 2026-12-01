@@ -24,7 +24,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   template: `
     <app-map #map (tapped)="onMapTap($event)" (driverMoved)="onDriverMoved($event)" />
 
-    @if (errorMsg()) {
+    @if (errorMsg() && stage() !== 'offline' && stage() !== 'online') {
       <div class="err-banner" role="alert">{{ errorMsg() }}</div>
     }
 
@@ -77,6 +77,9 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
             <span class="mv-edit">{{ 'drv.editVehicle' | t }}</span>
           </button>
         }
+        @if (errorMsg()) {
+          <p class="sheet-error" role="alert" data-testid="driver-error">{{ errorMsg() }}</p>
+        }
         <button class="cta" type="button" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
           <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
@@ -94,6 +97,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
           <button type="button" class="lb-text" (click)="panelOpen.set(!panelOpen())" [attr.aria-expanded]="panelOpen()">
             <small>{{ 'loc.yourLocation' | t }}</small>
             <strong data-testid="driver-loc-label">{{ locSet() ? (locLabel() || coordsText()) : ('loc.notSet' | t) }}</strong>
+            <em class="chg" data-testid="driver-change">{{ locSet() ? ('loc.change' | t) : ('loc.set' | t) }}</em>
           </button>
           <button type="button" class="locate-btn" data-testid="driver-locate" (click)="locate()" [attr.aria-label]="'aria.useMyLocation' | t">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
@@ -165,6 +169,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .stars { display: flex; justify-content: center; gap: 6px; margin: 8px 0; }
       .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
     .star.on { color: #f5b301; opacity: 1; }
+    .sheet-error { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--danger); background: var(--danger-soft); color: var(--text); border-radius: var(--radius-md); font-size: 13px; text-align: start; }
     .err-banner {
       position: absolute; top: calc(env(safe-area-inset-top, 0px) + 240px); left: 16px; right: 16px; z-index: 450;
       background: var(--bg-elev); border: 1px solid var(--danger); border-radius: var(--radius-md);
@@ -225,6 +230,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
       background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
     }
     .lb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: start; background: none; border: none; color: var(--text); cursor: pointer; padding: 4px 0; min-height: 44px; justify-content: center; }
+    .lb-text .chg { font-style: normal; align-self: flex-start; margin-top: 2px; font-size: 11.5px; font-weight: 700; color: var(--brand-strong); border: 1px solid var(--brand-strong); border-radius: 999px; padding: 1px 10px; }
     .lb-text small { color: var(--text-dim); font-size: 11.5px; }
     .lb-text strong { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .locate-btn {
@@ -458,13 +464,14 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.panelOpen.set(true);
       return;
     }
+    this.errorMsg.set('');
     this.driverService.goOnline().subscribe({
       next: () => {
         this.stage.set('online');
         this.startLocationLoop();
         this.startRequestPolling();
       },
-      error: (e) => this.fail(e),
+      error: (e) => this.fail(e, 'drv.goOnlineFailed'),
     });
   }
 
@@ -572,9 +579,10 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       .subscribe({ next: () => this.rated.set(true), error: (e) => this.fail(e) });
   }
 
-  private fail(e: { error?: { message?: string } }): void {
-    this.errorMsg.set(this.i18n.api(e));
-    setTimeout(() => this.errorMsg.set(''), 6000);
+  private fail(e: { error?: { message?: string } }, prefixKey?: string): void {
+    const detail = this.i18n.api(e);
+    this.errorMsg.set(prefixKey ? `${this.i18n.t(prefixKey)} ${detail}` : detail);
+    setTimeout(() => this.errorMsg.set(''), 12000);
   }
 
   sendOffer(value: string): void {

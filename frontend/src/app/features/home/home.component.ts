@@ -62,8 +62,11 @@ const TIERS: TierOption[] = [
           @if (tripError()) {
             <span class="trip-error" role="alert" data-testid="trip-error">{{ tripError() | t }}</span>
           }
-          @if (stage() === 'dropoff' && pickupLabel()) {
-            <span class="pk" data-testid="pickup-label">{{ pickupLabel() }}</span>
+          @if (stage() === 'dropoff') {
+            <span class="pk-row">
+              <span class="pk" data-testid="pickup-label">{{ pickupLabel() || pickupCoords() }}</span>
+              <button type="button" class="pk-change" data-testid="change-pickup" (click)="changePickup()">{{ 'home.changePickup' | t }}</button>
+            </span>
           }
         </div>
         @if (stage() === 'pickup') {
@@ -320,6 +323,8 @@ const TIERS: TierOption[] = [
       box-shadow: var(--shadow-md);
     }
     .hint-card .trip-error { color: var(--danger); font-size: 12px; max-width: 300px; white-space: normal; text-align: center; }
+    .hint-card .pk-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .hint-card .pk-change { border: 1px solid var(--brand-strong); background: var(--brand-soft); color: var(--brand-strong); border-radius: 999px; padding: 4px 12px; min-height: 28px; font-size: 12px; font-weight: 700; cursor: pointer; flex: none; }
     .hint-card .pk { color: var(--brand-strong); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
     .locate-btn.raised { bottom: calc(env(safe-area-inset-bottom, 0px) + 196px); }
     .dest-confirm {
@@ -605,6 +610,21 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   /** A tap on the map while choosing the pickup is the user telling us where they really are: remember it. */
+  pickupCoords(): string {
+    return this.pickup ? `${this.pickup.lat.toFixed(4)}, ${this.pickup.lng.toFixed(4)}` : '';
+  }
+
+  changePickup(): void {
+    this.pendingDest.set(null);
+    this.dropoff = null;
+    this.routeCoords = null;
+    this.map.clearDropoff();
+    this.map.drawRoute(null);
+    this.tripError.set('');
+    this.stage.set('pickup');
+    setTimeout(() => this.setter?.showHint(), 0);
+  }
+
   onMapTap(point: { lat: number; lng: number }): void {
     this.pendingDest.set(null);
     if (this.stage() === 'pickup') {

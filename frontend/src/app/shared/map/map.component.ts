@@ -74,14 +74,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     }, 400);
   }
 
-  private tileProviders(dark: boolean): { url: string; attribution: string; subdomains?: string }[] {
+  private tileProviders(): { url: string; attribution: string; subdomains?: string }[] {
     const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-    return dark
-      ? [
-        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: osm + ' &copy; Esri' },
-        { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', subdomains: 'abcd', attribution: osm + ' &copy; CARTO' },
-      ]
-      : [
+    return [
         { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: osm },
         { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', subdomains: 'abcd', attribution: osm + ' &copy; CARTO' },
         { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attribution: osm + ' &copy; Esri' },
@@ -92,8 +87,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   /** Use the next tile provider when the current one is blocked or failing, so the map is never left blank. */
   private setTiles(provider = 0): void {
-    const dark = this.theme.theme() === 'dark';
-    const list = this.tileProviders(dark);
+    const list = this.tileProviders();
     this.provider = provider % list.length;
     const cfg = list[this.provider];
     if (this.tileLayer) this.tileLayer.remove();
