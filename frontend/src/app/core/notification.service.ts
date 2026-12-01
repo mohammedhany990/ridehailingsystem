@@ -23,6 +23,8 @@ export class NotificationService {
 
   private stomp?: Client;
   private toastTimer?: ReturnType<typeof setTimeout>;
+  private syncTimer?: ReturnType<typeof setInterval>;
+  private seen = new Set<string>();
 
   refreshUnread(): Observable<number> {
     return this.api.get<number>('/api/notifications/me/unread-count').pipe(
@@ -32,8 +34,29 @@ export class NotificationService {
 
   load(): Observable<AppNotification[]> {
     return this.api.get<AppNotification[]>('/api/notifications/me').pipe(
-      tap((list) => this.notifications.set(list)),
+      tap((list) => {
+        this.notifications.set(list);
+        list.forEach((n) => this.seen.add(n.id));
+      }),
     );
+  }
+
+  private catchUp(): void {
+    this.api.get<AppNotification[]>('/api/notifications/me').subscribe({
+      next: (list) => {
+        const fresh = list.filter((n) => !this.seen.has(n.id) && !n.read && Date.now() - new Date(n.createdAt).getTime() < 180000);
+        list.forEach((n) => this.seen.add(n.id));
+        if (fresh.length === 0) return;
+        this.notifications.set(list);
+        this.unreadCount.update((n) => Math.max(n, fresh.length));
+        [...fresh].reverse().forEach((n) => {
+          this.showToast(n);
+          this.incomingSubject.next(n);
+        });
+        this.refreshUnread().subscribe({ error: () => {} });
+      },
+      error: () => {},
+    });
   }
 
   markAllRead(): Observable<unknown> {
@@ -52,9 +75,12 @@ export class NotificationService {
       connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
       reconnectDelay: 5000,
       onConnect: () => {
+        this.catchUp();
         this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => {
           try {
             const notification = JSON.parse(frame.body) as AppNotification;
+            if (this.seen.has(notification.id)) return;
+            this.seen.add(notification.id);
             this.notifications.update((list) => [notification, ...list]);
             this.unreadCount.update((n) => n + 1);
             this.showToast(notification);
@@ -64,11 +90,16 @@ export class NotificationService {
       },
     });
     this.stomp.activate();
+    if (this.syncTimer) clearInterval(this.syncTimer);
+    this.syncTimer = setInterval(() => this.catchUp(), 15000);
   }
 
   disconnect(): void {
     this.stomp?.deactivate();
     this.stomp = undefined;
+    if (this.syncTimer) clearInterval(this.syncTimer);
+    this.syncTimer = undefined;
+    this.seen.clear();
   }
 
   togglePanel(): void {
