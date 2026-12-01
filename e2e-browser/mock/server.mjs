@@ -92,7 +92,7 @@ const api = http.createServer(async (req, res) => {
     if (p.startsWith('/api/location')) return send(ok({ lat: 30.31, lng: 31.31 }));
     if (p === '/api/payments/earnings/me/daily') { const l = [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED'); return send(ok(l.length ? [{ driverId: me.id, earningDate: new Date().toISOString().slice(0, 10), totalAmount: l.reduce((t, x) => t + x.amount, 0), rideCount: l.length, currency: 'EGP' }] : [])); }
     if (p === '/api/payments/driver/me') return send(ok({ content: [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED') }));
-    if (p === '/api/notifications/me') return send(ok(notifs.get(me.id) ?? []));
+    if (p === '/api/notifications/me') return send(ok({ content: notifs.get(me.id) ?? [], totalElements: (notifs.get(me.id) ?? []).length, number: 0, size: 20 }));
     if (p === '/api/notifications/me/unread-count') return send(ok((notifs.get(me.id) ?? []).filter((n) => !n.read).length));
     if (p === '/api/notifications/me/read-all') { (notifs.get(me.id) ?? []).forEach((n) => { n.read = true; }); return send(ok(0)); }
     if (p === '/api/rides/request') {

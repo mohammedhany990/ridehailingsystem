@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { AppNotification } from './models';
-import { Observable, Subject, tap } from 'rxjs';
+import { Observable, Subject, map, tap } from 'rxjs';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { environment } from '../../environments/environment';
@@ -26,6 +26,12 @@ export class NotificationService {
   private syncTimer?: ReturnType<typeof setInterval>;
   private seen = new Set<string>();
 
+  private static items(body: unknown): AppNotification[] {
+    if (Array.isArray(body)) return body as AppNotification[];
+    const content = (body as { content?: unknown } | null)?.content;
+    return Array.isArray(content) ? (content as AppNotification[]) : [];
+  }
+
   refreshUnread(): Observable<number> {
     return this.api.get<number>('/api/notifications/me/unread-count').pipe(
       tap((n) => this.unreadCount.set(n)),
@@ -33,7 +39,8 @@ export class NotificationService {
   }
 
   load(): Observable<AppNotification[]> {
-    return this.api.get<AppNotification[]>('/api/notifications/me').pipe(
+    return this.api.get<unknown>('/api/notifications/me').pipe(
+      map((body) => NotificationService.items(body)),
       tap((list) => {
         this.notifications.set(list);
         list.forEach((n) => this.seen.add(n.id));
@@ -42,8 +49,9 @@ export class NotificationService {
   }
 
   private catchUp(): void {
-    this.api.get<AppNotification[]>('/api/notifications/me').subscribe({
-      next: (list) => {
+    this.api.get<unknown>('/api/notifications/me').subscribe({
+      next: (body) => {
+        const list = NotificationService.items(body);
         const fresh = list.filter((n) => !this.seen.has(n.id) && !n.read && Date.now() - new Date(n.createdAt).getTime() < 180000);
         list.forEach((n) => this.seen.add(n.id));
         if (fresh.length === 0) return;
