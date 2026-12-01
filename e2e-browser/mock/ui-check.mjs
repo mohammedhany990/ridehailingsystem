@@ -155,9 +155,9 @@ try {
   await driver.click('button:has-text("Back online")'); await driver.waitForSelector('.pill');
   // ---------- ARABIC + LIGHT ----------
   for (const [pg, tag] of [[rider, 'rider'], [driver, 'driver']]) {
-    await pg.click('button[aria-label=language]'); await pg.waitForTimeout(400);
+    await pg.click('[data-testid=lang-toggle]'); await pg.waitForTimeout(400);
     ok(await pg.evaluate(() => document.documentElement.dir === 'rtl'), `${tag}: Arabic switches to RTL`);
-    await pg.click('button[aria-label=theme]'); await pg.waitForTimeout(800);
+    await pg.click('[data-testid=theme-toggle]'); await pg.waitForTimeout(800);
   }
   await driver.waitForTimeout(1500); await shot(driver, 'd11-ar-light-online');
   await driver.reload({ waitUntil: 'networkidle' }); await driver.waitForTimeout(2500); await shot(driver, 'd12-ar-light-reload');

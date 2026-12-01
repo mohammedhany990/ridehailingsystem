@@ -285,16 +285,16 @@ try {
   await rider.waitForTimeout(500);
   await shot(rider, 'rider-12-profile');
 
-  await rider.click('button[aria-label=theme]');
+  await rider.click('[data-testid=theme-toggle]');
   await rider.waitForTimeout(500);
   await shot(rider, 'rider-13-theme-toggled');
-  await rider.click('button[aria-label=language]');
+  await rider.click('[data-testid=lang-toggle]');
   await rider.waitForTimeout(800);
   const dir = await rider.evaluate(() => document.documentElement.dir || document.body.dir);
   expect(dir === 'rtl', `rider: Arabic switches layout to RTL (dir=${dir})`);
   await shot(rider, 'rider-14-arabic-rtl');
   await noHScroll(rider, 'rider profile RTL');
-  await rider.click('button[aria-label=language]');
+  await rider.click('[data-testid=lang-toggle]');
 
   await rider.click('.logout');
   await rider.waitForURL(/\/login/, { timeout: 15000 });

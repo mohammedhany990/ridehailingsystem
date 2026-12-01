@@ -142,13 +142,13 @@ try {
   await shot(driver, 'v08-driver-gets-moto');
 
   // ---------- ARABIC ----------
-  for (const [pg, tag] of [[rider, 'rider'], [driver, 'driver']]) { await pg.click('button[aria-label=language]'); await pg.waitForTimeout(500); }
+  for (const [pg, tag] of [[rider, 'rider'], [driver, 'driver']]) { await pg.click('[data-testid=lang-toggle]'); await pg.waitForTimeout(500); }
   const ra = await rider.evaluate(() => document.body.innerText); const da = await driver.evaluate(() => document.body.innerText);
   ok(LATIN(da).length === 0, 'driver (Arabic, request screen): no English left ' + LATIN(da).join(','));
   await driver.screenshot({ path: SHOTS + '/v09-driver-ar.png' });
   // fresh rider in Arabic to see the vehicle step
   const rc3 = await mk(390, 844); const r2 = await rc3.newPage(); r2.setDefaultTimeout(15000); watch(r2, 'rider2');
-  await signup(r2, 'RIDER', 4); await r2.click('button[aria-label=language]'); await r2.waitForTimeout(500);
+  await signup(r2, 'RIDER', 4); await r2.click('[data-testid=lang-toggle]'); await r2.waitForTimeout(500);
   await riderToVehicleStep(r2); await r2.waitForTimeout(800);
   const t2 = await r2.evaluate(() => document.querySelector('.vehicle-sheet').innerText);
   ok(LATIN(t2).length === 0, 'rider vehicle step (Arabic): no English left ' + LATIN(t2).join(',') + ' | ' + t2.replace(/\s+/g, ' ').slice(0, 80));
@@ -157,7 +157,7 @@ try {
   ok(await r2.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'rider vehicle step (Arabic): no horizontal scroll');
   // driver setup in Arabic
   const dc4 = await mk(390, 844); const d2 = await dc4.newPage(); d2.setDefaultTimeout(12000); watch(d2, 'driver2');
-  await signup(d2, 'DRIVER', 4); await d2.click('button[aria-label=language]'); await d2.waitForSelector('#lic');
+  await signup(d2, 'DRIVER', 4); await d2.click('[data-testid=lang-toggle]'); await d2.waitForSelector('#lic');
   const t3 = await d2.evaluate(() => document.querySelector('.setup-sheet').innerText);
   ok(LATIN(t3).length === 0, 'driver setup (Arabic): no English left ' + LATIN(t3).join(',') + ' | ' + t3.replace(/\s+/g, ' ').slice(0, 80));
   await shot(d2, 'v11-driver-setup-ar');

@@ -95,8 +95,8 @@ try {
   for (const [pg, tag, paths] of [[rider, 'rider', ['/trips', '/profile']], [driver, 'driver', ['/trips', '/profile', '/earnings']]]) {
     for (const [ar, light] of [[false, false], [true, true], [false, true], [true, false]]) {
       await pg.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-      const isAr = await pg.evaluate(() => document.documentElement.dir === 'rtl'); if (isAr !== ar) { await pg.click('button[aria-label=language]'); await pg.waitForTimeout(300); }
-      const isLight = await pg.evaluate(() => document.documentElement.getAttribute('data-theme') === 'light'); if (isLight !== light) { await pg.click(`button[aria-label=theme]`); await pg.waitForTimeout(300); }
+      const isAr = await pg.evaluate(() => document.documentElement.dir === 'rtl'); if (isAr !== ar) { await pg.click('[data-testid=lang-toggle]'); await pg.waitForTimeout(300); }
+      const isLight = await pg.evaluate(() => document.documentElement.getAttribute('data-theme') === 'light'); if (isLight !== light) { await pg.click(`[data-testid=theme-toggle]`); await pg.waitForTimeout(300); }
       for (const path of paths) {
         await pg.goto(BASE + path, { waitUntil: 'networkidle' }); await pg.waitForTimeout(300);
         const name = `${tag}${path.replace('/', '-')}-${ar ? 'ar' : 'en'}-${light ? 'light' : 'dark'}`;

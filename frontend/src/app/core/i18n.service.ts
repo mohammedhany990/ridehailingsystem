@@ -464,7 +464,7 @@ export class I18nService {
       const saved = localStorage.getItem(LANG_KEY);
       if (saved === 'ar' || saved === 'en') return saved;
     } catch {}
-    return 'en';
+    return typeof navigator !== 'undefined' && (navigator.language ?? '').toLowerCase().startsWith('ar') ? 'ar' : 'en';
   }
 
   receiptLine(r: { receiptNumber: string; amount: number; currency: string; status: string }): string {
