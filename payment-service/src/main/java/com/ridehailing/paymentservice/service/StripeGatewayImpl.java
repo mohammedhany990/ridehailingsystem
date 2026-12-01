@@ -18,6 +18,9 @@ public class StripeGatewayImpl implements StripeGateway {
 
     public StripeGatewayImpl(@Value("${stripe.secret-key}") String secretKey) {
         Stripe.apiKey = secretKey;
+        Stripe.setConnectTimeout(8000);
+        Stripe.setReadTimeout(15000);
+        Stripe.setMaxNetworkRetries(0);
     }
 
     @Override

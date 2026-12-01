@@ -2,7 +2,9 @@ import { I18nService } from '../../core/i18n.service';
 import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
-import { forkJoin, Subscription, interval, switchMap } from 'rxjs';
+import { forkJoin, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
+
+const PAY_TIMEOUT_MS = 25000;
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverHomeComponent } from '../driver/driver-home.component';
 import { ProfileService } from '../../core/profile.service';
@@ -281,7 +283,7 @@ const TIERS: TierOption[] = [
             <p class="your-offer">{{ 'rate.prompt' | t }}</p>
             <div class="stars">
               @for (n of [1,2,3,4,5]; track n) {
-                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
+                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' ★'" (click)="stars.set(n)">★</button>
               }
             </div>
             <button type="button" class="chip rate-submit" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
@@ -903,17 +905,22 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     const ride = this.ride();
     if (!ride || this.paying()) return;
     this.paying.set(true);
-    this.rideService.myPayments().subscribe({
+    this.payError.set('');
+    const fail = (err?: unknown, key = 'pay.failed') => {
+      this.paying.set(false);
+      this.payError.set(this.payMessage(err, key));
+    };
+    this.rideService.myPayments().pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
       next: (page) => {
         const payment = page.content.find((p) => p.rideId === ride.id);
         if (!payment) {
-          this.paying.set(false);
+          fail(undefined, 'pay.notReady');
           return;
         }
-        this.rideService.charge(payment.id).subscribe({
+        this.rideService.charge(payment.id).pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
           next: (chargeRes) => {
             if (chargeRes.gateway === 'stripe' && chargeRes.clientSecret) {
-              this.rideService.paymentConfig().subscribe({
+              this.rideService.paymentConfig().pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
                 next: (cfg) => {
                   this.paying.set(false);
                   if (cfg.publishableKey) {
@@ -928,26 +935,34 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
                     this.payError.set(this.i18n.t('pay.noKey'));
                   }
                 },
-                error: () => this.paying.set(false),
+                error: (e) => fail(e),
               });
             } else {
               this.confirm(payment.id);
             }
           },
-          error: () => this.paying.set(false),
+          error: (e) => fail(e),
         });
       },
-      error: () => this.paying.set(false),
+      error: (e) => fail(e),
     });
   }
 
+  private payMessage(err: unknown, key: string): string {
+    if (err instanceof TimeoutError) return this.i18n.t('pay.timeout');
+    return this.i18n.api(err, key);
+  }
+
   private confirm(paymentId: string): void {
-    this.rideService.confirmSimulated(paymentId).subscribe({
+    this.rideService.confirmSimulated(paymentId).pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
       next: () => {
         this.paying.set(false);
         this.showReceipt();
       },
-      error: () => this.paying.set(false),
+      error: (e) => {
+        this.paying.set(false);
+        this.payError.set(this.payMessage(e, 'pay.failed'));
+      },
     });
   }
 
