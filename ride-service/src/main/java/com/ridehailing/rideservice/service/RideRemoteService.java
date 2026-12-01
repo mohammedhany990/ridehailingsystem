@@ -36,6 +36,17 @@ public class RideRemoteService {
         userServiceClient.finishRide(internalToken, driverId);
     }
     @Retry(name = "user")
+    @CircuitBreaker(name = "user", fallbackMethod = "releaseDriverFallback")
+    public void releaseDriver(UUID driverId) {
+        userServiceClient.releaseRide(internalToken, driverId);
+    }
+
+    public void releaseDriverFallback(UUID driverId, Exception ex) {
+        log.error("User Service unavailable while releasing driver {}: {}", driverId, ex.getMessage());
+        throw new ServiceUnavailableException("Unable to update driver status. Please try again.");
+    }
+
+    @Retry(name = "user")
     @CircuitBreaker(name = "user", fallbackMethod = "startRideFallback")
     public void startDriverRide(UUID driverId) {
         userServiceClient.startRide(internalToken, driverId);

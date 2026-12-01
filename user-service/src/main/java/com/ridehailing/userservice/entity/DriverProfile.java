@@ -81,6 +81,12 @@ public class DriverProfile {
         this.status = DriverStatus.ON_RIDE;
     }
 
+    public boolean releaseRide() {
+        if (this.status != DriverStatus.ON_RIDE) return false;
+        this.status = DriverStatus.AVAILABLE;
+        return true;
+    }
+
     public void finishRide() {
         this.status = DriverStatus.AVAILABLE;
         this.totalRides++;

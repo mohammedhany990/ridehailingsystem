@@ -108,6 +108,11 @@ public class RideController {
     }
 
 
+    @PostMapping("/driver/me/release")
+    public ResponseEntity<ApiResponse<String>> releaseDriver(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(rideService.releaseDriverIfIdle(jwtUtils.getUserId(jwt)));
+    }
+
     @GetMapping("/driver/{driverId}/pending")
     public ResponseEntity<ApiResponse<List<RideResponse>>> getPendingForDriver(
             @PathVariable UUID driverId,

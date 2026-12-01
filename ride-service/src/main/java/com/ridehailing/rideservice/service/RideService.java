@@ -212,6 +212,8 @@ public class RideService {
             throw new ForbiddenRideAccessException("Not a participant of this ride");
         }
 
+        boolean driverWasOnRide = ride.getStatus() == RideStatus.IN_PROGRESS && ride.getDriverId() != null;
+
         ride.cancel(actualRole, request.getReason());
 
         if (ride.getAcceptedAt() != null && ride.getCancellation() != null) {
@@ -223,10 +225,26 @@ public class RideService {
         dispatchService.closeAll(saved, com.ridehailing.rideservice.entity.DispatchOfferStatus.EXPIRED,
                 "The rider cancelled this request");
 
+        if (driverWasOnRide) {
+            try {
+                rideRemoteService.releaseDriver(saved.getDriverId());
+            } catch (RuntimeException e) {
+                log.warn("Could not release driver {} after cancelling ride {}: {}", saved.getDriverId(), saved.getId(), e.toString());
+            }
+        }
+
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_CANCELLED", saved.getId(), saved.getRiderId(), saved.getDriverId(), request.getReason()));
 
         return ApiResponse.success("Ride cancelled", rideMapper.toResponse(saved));
+    }
+
+    public ApiResponse<String> releaseDriverIfIdle(UUID driverId) {
+        if (rideRepository.existsByDriverIdAndStatusIn(driverId, List.of(RideStatus.IN_PROGRESS))) {
+            throw new InvalidRideStateException("You have a ride in progress");
+        }
+        rideRemoteService.releaseDriver(driverId);
+        return ApiResponse.success("Driver status refreshed", "OK");
     }
 
     public ApiResponse<RideResponse> getRide(UUID rideId, UUID callerId) {

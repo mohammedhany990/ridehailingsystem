@@ -233,6 +233,14 @@ public class DriverProfileService {
 
         DriverProfile driver = findDriverByUserId(userId);
 
+        if (driver.getStatus() == DriverStatus.ON_RIDE) {
+            return ApiResponse.<String>builder()
+                    .success(true)
+                    .message("Ride already started")
+                    .data(driver.getStatus().name())
+                    .build();
+        }
+
         if (driver.getStatus() != DriverStatus.AVAILABLE) {
             throw new InvalidDriverStateException("Driver not available");
         }
@@ -253,7 +261,11 @@ public class DriverProfileService {
         DriverProfile driver = findDriverByUserId(userId);
 
         if (driver.getStatus() != DriverStatus.ON_RIDE) {
-            throw new InvalidDriverStateException("Driver not on ride");
+            return ApiResponse.<String>builder()
+                    .success(true)
+                    .message("Ride already finished")
+                    .data(driver.getStatus().name())
+                    .build();
         }
 
         driver.finishRide();
@@ -261,6 +273,19 @@ public class DriverProfileService {
         return ApiResponse.<String>builder()
                 .success(true)
                 .message("Ride finished")
+                .data(driver.getStatus().name())
+                .build();
+    }
+
+    @Transactional
+    public ApiResponse<String> releaseRide(UUID userId) {
+
+        DriverProfile driver = findDriverByUserId(userId);
+        boolean released = driver.releaseRide();
+
+        return ApiResponse.<String>builder()
+                .success(true)
+                .message(released ? "Driver released" : "Driver was not on a ride")
                 .data(driver.getStatus().name())
                 .build();
     }

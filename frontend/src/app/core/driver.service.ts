@@ -49,6 +49,10 @@ export class DriverService {
     return this.api.get('/api/drivers/me');
   }
 
+  releaseStaleRide(): Observable<unknown> {
+    return this.api.post('/api/rides/driver/me/release', {});
+  }
+
   goOnline(): Observable<unknown> {
     return this.api.put('/api/drivers/me/online', {});
   }

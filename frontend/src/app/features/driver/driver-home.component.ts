@@ -465,7 +465,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     call.subscribe({ next: () => done(full), error: (e) => this.fail(e) });
   }
 
-  goOnline(): void {
+  goOnline(retried = false): void {
     if (!this.locSet()) {
       this.needLocationMsg.set(true);
       this.panelOpen.set(true);
@@ -478,7 +478,17 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.startLocationLoop();
         this.startRequestPolling();
       },
-      error: (e) => this.fail(e, 'drv.goOnlineFailed'),
+      error: (e) => {
+        const msg = String(e?.error?.message ?? '');
+        if (!retried && /currently on ride/i.test(msg)) {
+          this.driverService.releaseStaleRide().subscribe({
+            next: () => this.goOnline(true),
+            error: () => this.fail(e, 'drv.goOnlineFailed'),
+          });
+          return;
+        }
+        this.fail(e, 'drv.goOnlineFailed');
+      },
     });
   }
 

@@ -31,6 +31,11 @@ public class InternalDriverController {
         return ResponseEntity.ok(driverProfileService.finishRide(userId));
     }
 
+    @PutMapping("/{userId}/release-ride")
+    public ResponseEntity<ApiResponse<String>> releaseRideForDriver(@PathVariable UUID userId) {
+        return ResponseEntity.ok(driverProfileService.releaseRide(userId));
+    }
+
     @PostMapping("/vehicle-types")
     public ResponseEntity<ApiResponse<java.util.Map<String, String>>> vehicleTypes(@RequestBody List<UUID> driverIds) {
         return ResponseEntity.ok(ApiResponse.<java.util.Map<String, String>>builder()
