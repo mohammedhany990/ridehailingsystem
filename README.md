@@ -195,6 +195,10 @@ A mobile-first **Angular 20** app (standalone components + signals) lives in `./
 - Trip history with animated **trail replay**, profile page with avatar upload, live notifications over WebSocket.
 - Served by nginx in Docker (`frontend` service in compose) and production-built in CI.
 
+### Optional: local routing engine that prefers main roads
+
+The app uses the public OSRM servers by default. Those routes favour the shortest path, which in villages often means small streets. `./scripts/enable-osrm.sh` builds an OSRM server for Egypt (first run downloads the Egypt OpenStreetMap extract, needs about 4 GB of free RAM and some minutes) with a profile that penalises small roads, and points map-service at it. The main-road route then shows up as one of the route options in the rider app. `./scripts/enable-osrm.sh off` switches back.
+
 ## ⭐ Product Highlights
 
 - **5 ride tiers** (MOTO, STANDARD, COMFORT, XL, PREMIUM) with per-tier base + per-km pricing.
