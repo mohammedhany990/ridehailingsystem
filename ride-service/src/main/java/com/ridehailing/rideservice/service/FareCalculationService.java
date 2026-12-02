@@ -22,6 +22,10 @@ public class FareCalculationService {
 
     private final PricingClient pricingClient;
 
+    @org.springframework.beans.factory.annotation.Value("${ride.minimum-fare:35.00}")
+    @lombok.Setter
+    private BigDecimal minimumFare = BigDecimal.ZERO;
+
     @CircuitBreaker(name = "pricing", fallbackMethod = "pricingFallback")
     @Retry(name = "pricing")
     public Fare calculate(Ride ride, double distanceKm, double durationMinutes) {
@@ -72,7 +76,7 @@ public class FareCalculationService {
         BigDecimal base = new BigDecimal("10.00");
         BigDecimal ratePerKm = new BigDecimal("5.00");
 
-        BigDecimal total = base.add(ratePerKm.multiply(distance));
+        BigDecimal total = base.add(ratePerKm.multiply(distance)).max(minimumFare).setScale(2, java.math.RoundingMode.HALF_UP);
 
         return Fare.builder()
                 .ride(ride)

@@ -263,6 +263,9 @@ const TIERS: TierOption[] = [
           </div>
         }
         <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        @if (cancelError()) {
+          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
+        }
       </div>
     }
 
@@ -274,6 +277,9 @@ const TIERS: TierOption[] = [
         }
         @if (ride()?.status === 'ACCEPTED') {
           <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        @if (cancelError()) {
+          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
+        }
         }
       </div>
     }
@@ -524,6 +530,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly requestError = signal('');
   readonly paying = signal(false);
   readonly payError = signal('');
+  readonly cancelError = signal('');
   readonly stripeSession = signal<{ clientSecret: string; publishableKey: string; paymentId: string; amount: number; currency: string } | null>(null);
   readonly paid = signal(false);
   readonly receipt = signal('');
@@ -564,6 +571,32 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     const saved = this.geo.saved();
     if (saved) setTimeout(() => { this.map?.centerOn(saved.lat, saved.lng); this.setter?.useSaved(saved); }, 0);
+    this.resumeActiveRide();
+  }
+
+  private resumeActiveRide(): void {
+    this.rideService.riderHistory().subscribe({
+      next: (rides) => {
+        if (this.ride()) return;
+        const ride = (rides ?? []).find((r) => r.status === 'REQUESTED' || r.status === 'ACCEPTED' || r.status === 'IN_PROGRESS');
+        if (!ride) return;
+        this.setter?.hide();
+        this.pickup = { lat: ride.pickupLat, lng: ride.pickupLng };
+        this.dropoff = { lat: ride.dropoffLat, lng: ride.dropoffLng };
+        this.map.setPickup(ride.pickupLat, ride.pickupLng);
+        this.map.setDropoff(ride.dropoffLat, ride.dropoffLng);
+        this.ride.set(ride);
+        this.stage.set(ride.status === 'REQUESTED' ? 'requested' : 'active');
+        this.startPolling(ride.id);
+        if (ride.status !== 'REQUESTED' && ride.driverId) this.trackDriver(ride.driverId);
+        this.map.fitAll(0.4);
+        this.rideService.route(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, ride.routeIndex).subscribe({
+          next: (res) => { if (res?.route?.geometry?.length) this.map.drawRoute(res.route.geometry); },
+          error: () => {},
+        });
+      },
+      error: () => {},
+    });
   }
 
   /** Suggestions rank places near the rider first (otherwise "Tahrir" finds Iraq before Cairo). */
@@ -959,9 +992,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   cancelRide(): void {
     const ride = this.ride();
     if (!ride) return;
+    this.cancelError.set('');
     this.rideService.cancel(ride.id, 'Changed my mind').subscribe({
       next: () => this.reset(),
-      error: () => this.reset(),
+      error: () => this.cancelError.set('home.cancelFailed'),
     });
   }
 

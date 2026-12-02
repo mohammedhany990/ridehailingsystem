@@ -62,7 +62,8 @@ public class StripeGatewayImpl implements StripeGateway {
         try {
             return PaymentIntent.retrieve(paymentIntentId).getStatus();
         } catch (Exception e) {
-            throw new IllegalStateException("Stripe retrieve failed: " + e.getMessage(), e);
+            log.warn("Stripe retrieve failed: {}", e.toString());
+            throw new IllegalStateException("We could not check the payment status. Please try again in a moment.", e);
         }
     }
 
