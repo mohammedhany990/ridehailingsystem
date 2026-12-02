@@ -15,6 +15,7 @@ const jwt = (u) => 'x.' + Buffer.from(JSON.stringify({ sub: u.id, userId: u.id, 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const ok = (data) => ({ success: true, message: 'ok', data });
 const delayMs = Number(process.env.SEARCH_DELAY ?? 0);
+const pickSig = (b) => `${Number(b.pickupLat).toFixed(4)},${Number(b.dropoffLat).toFixed(4)}`;
 export const state = { searchFail: false, alts: false, routeCalls: [] };
 
 function authUser(req) {
@@ -61,12 +62,22 @@ const api = http.createServer(async (req, res) => {
       if (state.searchFail) return send({ message: 'down' }, 503);
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
       const lat = u.searchParams.get('lat'); const lng = u.searchParams.get('lng');
+      if (process.env.DEST_LAT) return send({ results: [{ name: 'Test drop-off', displayName: 'Test drop-off, Kafr Taha', lat: Number(process.env.DEST_LAT), lng: Number(process.env.DEST_LNG) }] });
       const root = await photon(`https://photon.komoot.io/api/?limit=6&q=${encodeURIComponent(u.searchParams.get('q'))}${lat ? `&lat=${lat}&lon=${lng}` : ''}`);
       return send({ results: toPlaces(root) });
     }
     if (p === '/api/maps/reverse') {
       const root = await photon(`https://photon.komoot.io/reverse?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&limit=1`);
       return send({ results: toPlaces(root) });
+    }
+    if (p === '/api/maps/route' && process.env.OSRM_LOCAL) {
+      state.routeCalls.push({ idx: b.routeIndex ?? null });
+      const r = await (await fetch(`${process.env.OSRM_LOCAL}/route/v1/driving/${b.pickupLng},${b.pickupLat};${b.dropoffLng},${b.dropoffLat}?overview=full&geometries=geojson&alternatives=3`)).json();
+      const routes = r.routes.slice(0, 3).map((x) => ({ distanceKm: x.distance / 1000, durationMinutes: x.duration / 60, geometry: x.geometry.coordinates }));
+      const sel = b.routeIndex >= 0 && b.routeIndex < routes.length ? b.routeIndex : 0;
+      state.routeCalls[state.routeCalls.length - 1].all = routes.map((x) => `${x.geometry.length}:${x.distanceKm.toFixed(3)}:${pickSig(b)}`);
+      state.routeCalls[state.routeCalls.length - 1].sig = `${routes[sel].geometry.length}:${routes[sel].distanceKm.toFixed(3)}:${pickSig(b)}`;
+      return send({ route: routes[sel], routes, selectedIndex: sel });
     }
     if (p === '/api/maps/route') {
       const km = Math.hypot(b.pickupLat - b.dropoffLat, b.pickupLng - b.dropoffLng) * 111;

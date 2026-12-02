@@ -576,6 +576,7 @@ services:
       <<: *spring-env
       JWT_SECRET: ${JWT_SECRET}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+      OSRM_BASE_URL: ${OSRM_BASE_URL:-https://router.project-osrm.org}
 
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8089/actuator/health || exit 1"]
@@ -583,3 +584,11 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
+
+  osrm:
+    profiles: ["osrm"]
+    container_name: osrm
+    build: ./deploy/osrm
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
