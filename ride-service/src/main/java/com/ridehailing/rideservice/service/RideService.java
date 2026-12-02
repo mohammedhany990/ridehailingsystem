@@ -40,6 +40,10 @@ public class RideService {
     @Value("${ride.cancellation-fee:10.00}")
     private BigDecimal cancellationFee;
 
+    @Value("${ride.minimum-fare:35.00}")
+    @lombok.Setter
+    private BigDecimal minimumFare = BigDecimal.ZERO;
+
     @Value("${ride.dispatch.batch-size:5}")
     private int dispatchBatchSize;
 
@@ -63,7 +67,7 @@ public class RideService {
                 .dropoffLng(request.getDropoffLng())
                 .status(RideStatus.REQUESTED)
                 .vehicleType(vehicleTypeOf(request))
-                .proposedFare(request.getProposedFare())
+                .proposedFare(request.getProposedFare() == null ? null : request.getProposedFare().max(minimumFare))
                 .routeIndex(request.getRouteIndex())
                 .estimatedFare(request.getEstimatedFare())
                 .distanceKm(request.getDistanceKm())
@@ -194,12 +198,13 @@ public class RideService {
         );
         Fare fare;
         if (ride.getNegotiatedAmount() != null) {
+            BigDecimal agreed = ride.getNegotiatedAmount().max(minimumFare);
             fare = com.ridehailing.rideservice.entity.Fare.builder()
                     .ride(ride)
-                    .baseFare(ride.getNegotiatedAmount())
+                    .baseFare(agreed)
                     .distanceKm(java.math.BigDecimal.valueOf(route.getRoute().getDistanceKm()))
                     .surgeMultiplier(java.math.BigDecimal.ONE)
-                    .totalAmount(ride.getNegotiatedAmount())
+                    .totalAmount(agreed)
                     .currency("EGP")
                     .calculatedAt(Instant.now())
                     .build();

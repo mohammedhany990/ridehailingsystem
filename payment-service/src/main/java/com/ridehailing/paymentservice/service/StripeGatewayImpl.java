@@ -41,9 +41,20 @@ public class StripeGatewayImpl implements StripeGateway {
                     RequestOptions.builder().setIdempotencyKey(idempotencyKey).build()
             );
             return new GatewayIntent(intent.getId(), intent.getClientSecret());
+        } catch (com.stripe.exception.StripeException e) {
+            log.warn("Stripe PaymentIntent creation failed: code={} message={}", e.getCode(), e.getMessage());
+            throw new IllegalStateException(friendlyMessage(e.getCode()), e);
         } catch (Exception e) {
-            throw new IllegalStateException("Stripe PaymentIntent creation failed: " + e.getMessage(), e);
+            log.warn("Stripe PaymentIntent creation failed: {}", e.toString());
+            throw new IllegalStateException(GENERIC_MESSAGE, e);
         }
+    }
+
+    static final String GENERIC_MESSAGE = "We could not start the card payment. Please try again in a moment.";
+    static final String TOO_SMALL_MESSAGE = "This ride total is below the minimum amount a card payment allows. No charge was made.";
+
+    static String friendlyMessage(String stripeCode) {
+        return "amount_too_small".equals(stripeCode) ? TOO_SMALL_MESSAGE : GENERIC_MESSAGE;
     }
 
     @Override

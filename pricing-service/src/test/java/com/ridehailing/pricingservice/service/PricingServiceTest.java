@@ -129,4 +129,27 @@ class PricingServiceTest {
         assertThat(r.getDistanceKm()).isEqualTo(5.0);
         assertThat(r.getDurationMinutes()).isEqualTo(15.0);
     }
+
+    @Test
+    void platformMinimumRaisesShortTripsAboveTheCardChargeLimit() {
+        when(fareRuleRepository.findByVehicleTypeAndActiveTrue("STANDARD")).thenReturn(Optional.of(standardRule));
+        when(surgeService.getSurgeMultiplier(anyDouble(), anyDouble())).thenReturn(BigDecimal.ONE);
+        pricingService.setPlatformMinimumFare(new BigDecimal("35.00"));
+
+        FareEstimateResponse r = pricingService.estimate(request(1.9, 4.5));
+
+        assertThat(r.getEstimatedMinFare()).isGreaterThanOrEqualTo(new BigDecimal("35.00"));
+        assertThat(r.getEstimatedMaxFare()).isGreaterThanOrEqualTo(new BigDecimal("35.00"));
+    }
+
+    @Test
+    void platformMinimumDoesNotChangeLongTrips() {
+        when(fareRuleRepository.findByVehicleTypeAndActiveTrue("STANDARD")).thenReturn(Optional.of(standardRule));
+        when(surgeService.getSurgeMultiplier(anyDouble(), anyDouble())).thenReturn(BigDecimal.ONE);
+        pricingService.setPlatformMinimumFare(new BigDecimal("35.00"));
+
+        FareEstimateResponse r = pricingService.estimate(request(20.0, 30.0));
+
+        assertThat(r.getEstimatedMinFare()).isEqualByComparingTo("119.00");
+    }
 }

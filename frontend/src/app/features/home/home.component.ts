@@ -178,7 +178,7 @@ const TIERS: TierOption[] = [
         }
 
         <div class="offer-row">
-          <input #offerInput type="number" inputmode="decimal" min="1" [placeholder]="'home.offerYourFare' | t" [value]="proposedFare() ?? ''" (input)="onProposedInput(offerInput.value)" />
+          <input #offerInput type="number" inputmode="decimal" min="35" [placeholder]="'home.offerYourFare' | t" [value]="proposedFare() ?? ''" (input)="onProposedInput(offerInput.value)" />
           @if (suggestedFare() !== null) {
             <button type="button" class="chip" (click)="applySuggested(offerInput)">{{ suggestedFare() | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
           }
@@ -245,7 +245,7 @@ const TIERS: TierOption[] = [
           <p class="your-offer">{{ 'home.yourOffer' | t }}: {{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</p>
         }
         <div class="offer-row counter-row">
-          <input #counterInput type="number" inputmode="decimal" min="1" [placeholder]="'home.counterFare' | t" />
+          <input #counterInput type="number" inputmode="decimal" min="35" [placeholder]="'home.counterFare' | t" />
           <button type="button" class="chip" (click)="counterFare(counterInput.value)">{{ 'home.updateFare' | t }}</button>
         </div>
         @if (pendingOffers().length) {

@@ -28,8 +28,15 @@ public class FareNegotiationService {
     private final RideEventPublisher rideEventPublisher;
     private final DispatchService dispatchService;
 
+    @org.springframework.beans.factory.annotation.Value("${ride.minimum-fare:35.00}")
+    @lombok.Setter
+    private BigDecimal minimumFare = BigDecimal.ZERO;
+
     @Transactional
     public FareOfferResponse driverOffer(UUID rideId, UUID driverId, BigDecimal amount) {
+        if (amount != null && amount.compareTo(minimumFare) < 0) {
+            throw new InvalidRideStateException("The lowest fare allowed is " + minimumFare.stripTrailingZeros().toPlainString() + " EGP");
+        }
         Ride ride = findRide(rideId);
         assertNegotiable(ride);
         boolean assigned = driverId.equals(ride.getDriverId());
@@ -126,7 +133,7 @@ public class FareNegotiationService {
         assertRider(ride, riderId);
         assertNegotiable(ride);
 
-        ride.setProposedFare(amount);
+        ride.setProposedFare(amount.max(minimumFare));
         rideRepository.save(ride);
 
         if (ride.getDriverId() != null) {

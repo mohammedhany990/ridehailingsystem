@@ -10,6 +10,8 @@ import com.ridehailing.pricingservice.repository.FareRuleRepository;
 import com.ridehailing.pricingservice.repository.PromoCodeRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -28,6 +30,10 @@ public class PricingService {
     private final FareCalculationRepository fareCalculationRepository;
     private final SurgeService surgeService;
     private final PromoCodeRepository promoCodeRepository;
+
+    @Value("${pricing.platform-minimum-fare:35.00}")
+    @Setter
+    private BigDecimal platformMinimumFare = BigDecimal.ZERO;
 
 
     public FareEstimateResponse estimate(FareEstimateRequest request) {
@@ -48,16 +54,16 @@ public class PricingService {
         BigDecimal distCost = rule.getRatePerKm().multiply(distBd);
         BigDecimal timeCost = rule.getRatePerMin().multiply(durBd);
         BigDecimal rawTotal = base.add(distCost).add(timeCost).multiply(surge);
-        BigDecimal total    = rawTotal.max(rule.getMinimumFare()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total    = floored(rawTotal.max(rule.getMinimumFare()));
 
         PromoCode promo = resolvePromo(request.getPromoCode());
         BigDecimal discount = discountFor(promo, total);
-        BigDecimal chargedTotal = total.subtract(discount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal chargedTotal = floored(total.subtract(discount));
 
         // ±15 % buffer for estimate range
         BigDecimal factor   = new BigDecimal("0.15");
-        BigDecimal minFare  = chargedTotal.multiply(BigDecimal.ONE.subtract(factor)).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal maxFare  = chargedTotal.multiply(BigDecimal.ONE.add(factor)).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal minFare  = floored(chargedTotal.multiply(BigDecimal.ONE.subtract(factor)));
+        BigDecimal maxFare  = floored(chargedTotal.multiply(BigDecimal.ONE.add(factor)));
 
         return FareEstimateResponse.builder()
                 .estimatedMinFare(minFare)
@@ -128,7 +134,7 @@ public class PricingService {
         BigDecimal distCost = rule.getRatePerKm().multiply(distBd);
         BigDecimal timeCost = rule.getRatePerMin().multiply(durBd);
         BigDecimal rawTotal = rule.getBaseFare().add(distCost).add(timeCost).multiply(surge);
-        BigDecimal total    = rawTotal.max(rule.getMinimumFare()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total    = floored(rawTotal.max(rule.getMinimumFare()));
 
         FareCalculation calc = FareCalculation.builder()
                 .rideId(request.getRideId())
@@ -176,5 +182,9 @@ public class PricingService {
                 .currency(fc.getCurrency())
                 .calculatedAt(fc.getCalculatedAt())
                 .build();
+    }
+
+    private BigDecimal floored(BigDecimal amount) {
+        return amount.max(platformMinimumFare).setScale(2, RoundingMode.HALF_UP);
     }
 }

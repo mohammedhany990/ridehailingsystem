@@ -203,4 +203,23 @@ class FareNegotiationServiceTest {
         assertThatThrownBy(() -> service.listOffers(missing, riderId))
                 .isInstanceOf(RideNotFoundException.class);
     }
+
+    @Test
+    void driverOfferBelowTheMinimumFareIsRejected() {
+        service.setMinimumFare(new BigDecimal("35.00"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.driverOffer(ride.getId(), driverId, new BigDecimal("20.00")))
+                .isInstanceOf(com.ridehailing.rideservice.exception.InvalidRideStateException.class)
+                .hasMessage("The lowest fare allowed is 35 EGP");
+    }
+
+    @Test
+    void riderCounterBelowTheMinimumFareIsRaisedToIt() {
+        stubRide();
+        service.setMinimumFare(new BigDecimal("35.00"));
+
+        service.updateProposedFare(ride.getId(), riderId, new BigDecimal("12.00"));
+
+        assertThat(ride.getProposedFare()).isEqualByComparingTo("35.00");
+    }
 }

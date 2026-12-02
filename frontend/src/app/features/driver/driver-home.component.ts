@@ -135,7 +135,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         }
         <button class="decline-btn" type="button" data-testid="decline-request" (click)="decline()">{{ 'drv.decline' | t }}</button>
         <div class="counter-row">
-          <input #offerAmount type="number" inputmode="decimal" min="1" [placeholder]="'driver.counterPlaceholder' | t" />
+          <input #offerAmount type="number" inputmode="decimal" min="35" [placeholder]="'driver.counterPlaceholder' | t" />
           <button class="offer-btn" type="button" (click)="sendOffer(offerAmount.value)">{{ 'driver.sendOffer' | t }}</button>
         </div>
         @if (offerSent()) {
