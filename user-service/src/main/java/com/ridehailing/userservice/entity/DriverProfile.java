@@ -44,9 +44,7 @@ public class DriverProfile {
     @Column(name = "location_updated_at")
     private LocalDateTime locationUpdatedAt;
 
-    @Column(nullable = false)
-    @Builder.Default
-    private Double rating = 5.0;
+    private Double rating;
 
     @Column(name = "total_ratings", nullable = false)
     @Builder.Default

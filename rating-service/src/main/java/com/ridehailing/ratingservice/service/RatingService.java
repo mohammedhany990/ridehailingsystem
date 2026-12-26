@@ -1,7 +1,10 @@
 package com.ridehailing.ratingservice.service;
 
+import com.ridehailing.ratingservice.client.AuthClient;
+import com.ridehailing.ratingservice.client.RatingUpdateRequest;
 import com.ridehailing.ratingservice.client.RideClient;
 import com.ridehailing.ratingservice.client.RideEnvelope;
+import com.ridehailing.ratingservice.client.UserClient;
 import com.ridehailing.ratingservice.dto.*;
 import com.ridehailing.ratingservice.entity.PartyType;
 import com.ridehailing.ratingservice.entity.Rating;
@@ -23,6 +26,11 @@ public class RatingService {
 
     private final RatingRepository ratingRepository;
     private final RideClient rideClient;
+    private final AuthClient authClient;
+    private final UserClient userClient;
+
+    @org.springframework.beans.factory.annotation.Value("${app.internal-token:}")
+    private String internalToken;
 
     @Transactional(Transactional.TxType.NOT_SUPPORTED)
     public ApiResponse<RatingResponse> submitRating(UUID raterId, PartyType raterType,
@@ -65,7 +73,40 @@ public class RatingService {
                 saved.getRateeId(),
                 saved.getScore());
 
+        publishAggregate(saved.getRateeId(), saved.getRateeType());
+
         return ApiResponse.success("Rating submitted successfully", toResponse(saved));
+    }
+
+    private void publishAggregate(UUID rateeId, PartyType rateeType) {
+
+        if (internalToken == null || internalToken.isBlank()) {
+            log.warn("Internal token not configured; rating aggregate not pushed for {}", rateeId);
+            return;
+        }
+
+        RatingSummaryResponse summary = getSummary(rateeId, rateeType);
+
+        RatingUpdateRequest update = RatingUpdateRequest.builder()
+                .rating(summary.getAverageScore())
+                .totalRatings(summary.getTotalRatings())
+                .build();
+
+        try {
+            authClient.updateRating(rateeId, update, internalToken);
+        } catch (RuntimeException e) {
+            log.warn("Rating aggregate not pushed to auth-service for {}: {}", rateeId, e.getMessage());
+        }
+
+        if (rateeType != PartyType.DRIVER) {
+            return;
+        }
+
+        try {
+            userClient.updateRating(rateeId, update, internalToken);
+        } catch (RuntimeException e) {
+            log.warn("Rating aggregate not pushed to user-service for {}: {}", rateeId, e.getMessage());
+        }
     }
 
     private String verifyParticipation(UUID raterId, SubmitRatingRequest request, String authorization) {

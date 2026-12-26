@@ -387,4 +387,24 @@ public class DriverProfileService {
 
     }
 
+    public ApiResponse<String> applyRating(UUID userId, InternalRatingUpdateRequest request) {
+
+        DriverProfile profile = driverProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new DriverProfileNotFoundException("Driver profile not found: " + userId));
+
+        profile.setRating(request.getRating());
+
+        if (request.getTotalRatings() != null) {
+            profile.setTotalRatings(request.getTotalRatings().intValue());
+        }
+
+        driverProfileRepository.save(profile);
+
+        return ApiResponse.<String>builder()
+                .success(true)
+                .message("Rating updated")
+                .data("OK")
+                .build();
+    }
+
 }
