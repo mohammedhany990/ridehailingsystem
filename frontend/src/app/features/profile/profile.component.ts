@@ -3,6 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ProfileService } from '../../core/profile.service';
+import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
@@ -34,8 +35,12 @@ import { I18nService } from '../../core/i18n.service';
 
       <div class="stats">
         <div class="stat">
-          <strong>{{ profile()?.rating | number: '1.1-1' }}</strong>
-          <span>{{ 'profile.rating' | t }}</span>
+          @if (ratingCount() > 0) {
+            <strong>{{ ratingAverage() | number: '1.1-1' }}</strong>
+            <span>{{ 'profile.rating' | t }}</span>
+          } @else {
+            <strong class="none">{{ 'profile.noRating' | t }}</strong>
+          }
         </div>
         <div class="stat">
           <strong>{{ profile()?.createdAt | ldate: 'monthYear' }}</strong>
@@ -89,6 +94,7 @@ import { I18nService } from '../../core/i18n.service';
       border-radius: var(--radius-md); padding: 14px; text-align: center;
     }
     .stat strong { display: block; font-size: 19px; letter-spacing: -0.01em; }
+    .stat strong.none { font-size: 14px; font-weight: 700; color: var(--text-dim); }
     .stat span { font-size: 12px; color: var(--text-faint); }
     .form { display: flex; flex-direction: column; }
     label { font-size: 12.5px; font-weight: 600; color: var(--text-dim); margin: 12px 0 6px 2px; }
@@ -115,6 +121,7 @@ import { I18nService } from '../../core/i18n.service';
 })
 export class ProfileComponent implements OnInit {
   private profileService = inject(ProfileService);
+  private api = inject(ApiService);
   private auth = inject(AuthService);
   private router = inject(Router);
   private fb = inject(FormBuilder);
@@ -125,6 +132,8 @@ export class ProfileComponent implements OnInit {
   readonly avatarError = signal('');
   readonly saving = signal(false);
   readonly saved = signal(false);
+  readonly ratingAverage = signal(0);
+  readonly ratingCount = signal(0);
 
   form = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
@@ -144,6 +153,18 @@ export class ProfileComponent implements OnInit {
       },
       error: () => {},
     });
+    const userId = this.auth.currentUserId();
+    const role = this.auth.currentRole();
+    if (userId && role) {
+      this.api.get<{ averageScore: number; totalRatings: number }>(`/api/ratings/summary/${userId}`, { type: role })
+        .subscribe({
+          next: (summary) => {
+            this.ratingAverage.set(summary.averageScore);
+            this.ratingCount.set(summary.totalRatings);
+          },
+          error: () => {},
+        });
+    }
   }
 
   private bustCache(): void {
