@@ -296,9 +296,11 @@ const TIERS: TierOption[] = [
         @if (ride()?.fare; as fare) {
           <div class="fare-total">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</div>
         }
-        <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
-          {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
-        </button>
+        @if (!paid()) {
+          <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
+            {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
+          </button>
+        }
         @if (payError()) {
           <p class="pay-error" role="alert">{{ payError() }}</p>
         }
@@ -1014,7 +1016,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   pay(): void {
     const ride = this.ride();
-    if (!ride || this.paying()) return;
+    if (!ride || this.paying() || this.paid()) return;
     this.paying.set(true);
     this.payError.set('');
     const fail = (err?: unknown, key = 'pay.failed') => {
