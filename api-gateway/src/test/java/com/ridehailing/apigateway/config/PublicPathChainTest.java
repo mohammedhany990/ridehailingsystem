@@ -44,6 +44,13 @@ class PublicPathChainTest {
     }
 
     @Test
+    void tokenRefreshIsPublic() {
+        HttpStatus status = statusFor(chain(),
+                MockServerHttpRequest.post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON));
+        assertThat(status).isNotIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void protectedPathRequiresAuth() {
         HttpStatus status = statusFor(chain(),
                 MockServerHttpRequest.get("/api/payments/me"));

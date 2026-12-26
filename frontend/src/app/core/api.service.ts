@@ -38,6 +38,10 @@ export class ApiService {
     return this.http.post<ApiResponse<T>>(`${this.base}${path}`, body).pipe(map((r) => r.data));
   }
 
+  postWithHeaders<T>(path: string, body: unknown, headers: Record<string, string>): Observable<T> {
+    return this.http.post<ApiResponse<T>>(`${this.base}${path}`, body, { headers }).pipe(map((r) => r.data));
+  }
+
   postUnwrapped<T>(path: string, body: unknown): Observable<T> {
     return this.http
       .post<ApiResponse<T> | T>(`${this.base}${path}`, body)

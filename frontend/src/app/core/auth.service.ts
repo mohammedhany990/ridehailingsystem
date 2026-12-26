@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
-import { Observable, tap } from 'rxjs';
+import { Observable, finalize, shareReplay, tap, throwError } from 'rxjs';
 import { AuthResponse, Profile } from './models';
 
 const TOKEN_KEY = 'rh.access_token';
@@ -11,6 +11,7 @@ export class AuthService {
   private api = inject(ApiService);
 
   private tokenSignal = signal<string | null>(this.readToken());
+  private refreshInFlight: Observable<AuthResponse> | null = null;
   readonly isAuthenticated = computed(() => !!this.tokenSignal());
   readonly currentUserId = computed(() => {
     const payload = this.decodePayload();
@@ -57,22 +58,43 @@ export class AuthService {
 
   loginWithGoogle(idToken: string): Observable<AuthResponse> {
     return this.api.post<AuthResponse>('/api/auth/google', { idToken }).pipe(
-      tap((res) => {
-        this.tokenSignal.set(res.accessToken);
-        localStorage.setItem(TOKEN_KEY, res.accessToken);
-        if (res.refreshToken) localStorage.setItem(REFRESH_KEY, res.refreshToken);
-      }),
+      tap((res) => this.storeSession(res)),
     );
   }
 
   login(email: string, password: string): Observable<AuthResponse> {
     return this.api.post<AuthResponse>('/api/auth/login', { email, password }).pipe(
-      tap((res) => {
-        this.tokenSignal.set(res.accessToken);
-        localStorage.setItem(TOKEN_KEY, res.accessToken);
-        if (res.refreshToken) localStorage.setItem(REFRESH_KEY, res.refreshToken);
-      }),
+      tap((res) => this.storeSession(res)),
     );
+  }
+
+  refresh(): Observable<AuthResponse> {
+    const refreshToken = this.readRefreshToken();
+    if (!refreshToken) return throwError(() => new Error('No refresh token stored'));
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.api
+        .postWithHeaders<AuthResponse>('/api/auth/refresh', {}, { 'Refresh-Token': refreshToken })
+        .pipe(
+          tap((res) => this.storeSession(res)),
+          shareReplay(1),
+          finalize(() => { this.refreshInFlight = null; }),
+        );
+    }
+    return this.refreshInFlight;
+  }
+
+  private storeSession(res: AuthResponse): void {
+    this.tokenSignal.set(res.accessToken);
+    localStorage.setItem(TOKEN_KEY, res.accessToken);
+    if (res.refreshToken) localStorage.setItem(REFRESH_KEY, res.refreshToken);
+  }
+
+  private readRefreshToken(): string | null {
+    try {
+      return localStorage.getItem(REFRESH_KEY);
+    } catch {
+      return null;
+    }
   }
 
   logout(): void {
