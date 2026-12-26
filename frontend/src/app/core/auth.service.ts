@@ -52,6 +52,14 @@ export class AuthService {
     return this.api.post('/api/auth/verify-email', { email, otp });
   }
 
+  forgotPassword(email: string): Observable<unknown> {
+    return this.api.post('/api/auth/forgot-password', { email });
+  }
+
+  resetPassword(email: string, otp: string, newPassword: string): Observable<unknown> {
+    return this.api.post('/api/auth/reset-password', { email, otp, newPassword });
+  }
+
   resendOtp(email: string): Observable<unknown> {
     return this.api.post('/api/auth/resend-verification-otp', { email });
   }

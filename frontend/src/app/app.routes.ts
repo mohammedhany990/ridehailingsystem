@@ -18,6 +18,16 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/verify.component').then((m) => m.VerifyComponent),
   },
   {
+    path: 'forgot-password',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/forgot.component').then((m) => m.ForgotComponent),
+  },
+  {
+    path: 'reset-password',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/reset.component').then((m) => m.ResetComponent),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./shared/shell/shell.component').then((m) => m.ShellComponent),

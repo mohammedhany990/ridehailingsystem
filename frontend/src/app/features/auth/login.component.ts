@@ -33,6 +33,7 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
             {{ loading() ? ('common.loading' | t) + '…' : ('auth.login' | t) }}
           </button>
         </form>
+        <p class="alt"><a id="forgot-password" routerLink="/forgot-password">{{ 'auth.forgotPassword' | t }}</a></p>
         <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set(i18n.t($event))"></app-google-button>
         <p class="alt">{{ 'auth.noAccount' | t }} <a routerLink="/register">{{ 'auth.register' | t }}</a></p>
       </div>
