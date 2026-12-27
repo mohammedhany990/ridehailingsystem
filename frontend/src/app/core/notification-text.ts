@@ -134,11 +134,7 @@ export function notificationTemplateKey(type: string, audience: string | null | 
 }
 
 function fill(text: string, params: Record<string, string> | null | undefined, lang: Language): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const value = params?.[name];
-    if (value === undefined || value === '') return whole === '{reason}' ? '' : whole;
-    return value;
-  });
+  return text.replace(/\{(\w+)\}/g, (_whole, name: string) => params?.[name] ?? '');
 }
 
 export function notificationText(
