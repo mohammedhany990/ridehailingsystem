@@ -497,54 +497,125 @@ try {
   await shot(rider, 'rider-17-reset-signed-in');
 
   if (process.env.SHOT_TOUR === '1') {
-    const combos = [
-      { lang: 'en', theme: 'light', tag: 'en-light' },
-      { lang: 'en', theme: 'dark', tag: 'en-dark' },
-      { lang: 'ar', theme: 'light', tag: 'ar-light' },
-      { lang: 'ar', theme: 'dark', tag: 'ar-dark' },
-    ];
-    for (const combo of combos) {
-      const label = (name) => `shot-${combo.tag}-${name}`;
-      await rider.evaluate(({ lang, theme }) => {
-        localStorage.setItem('rh.lang', lang);
-        localStorage.setItem('rh.theme', theme);
-      }, combo);
-      await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'domcontentloaded' });
-      await rider.waitForSelector('#email', { timeout: 30000 }).catch(() => {});
-      await shot(rider, label('forgot-password'));
-      await rider.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-      await rider.waitForSelector('#email', { timeout: 30000 }).catch(() => {});
-      await shot(rider, label('sign-in'));
-      await rider.fill('#email', RIDER.email);
-      await rider.fill('#password', NEW_PASS);
-      await rider.click('button.submit');
-      await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
-      await rider.waitForTimeout(1500);
-      await shot(rider, label('home'));
-      await rider.click('.locate-btn').catch(() => {});
-      await rider.waitForSelector('.hint-card >> text=/Dropoff|الوجهة|ينزل/', { timeout: 20000 }).catch(() => {});
-      const search = rider.locator('.search-box input, input[type=search]').first();
-      await search.fill('Tahrir').catch(() => {});
-      await rider.waitForTimeout(2500);
-      await rider.locator('.suggestion, .result, li').first().click({ timeout: 15000 }).catch(() => {});
-      await rider.waitForTimeout(1500);
-      await rider.locator('[data-testid=dest-confirm-btn]').click({ timeout: 15000 }).catch(() => {});
-      await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 30000 }).catch(() => {});
-      await rider.waitForTimeout(2000);
-      await shot(rider, label('vehicle-prices'));
-      await rider.locator('[data-testid=vehicle-sheet] .tier').first().click({ timeout: 10000 }).catch(() => {});
-      await rider.locator('[data-testid=vehicle-continue]').click({ timeout: 10000 }).catch(() => {});
-      await rider.waitForTimeout(2500);
-      await shot(rider, label('request-sheet'));
-      await rider.locator('[data-testid=notif-bell], .bell, [aria-label*=otification]').first().click({ timeout: 10000 }).catch(() => {});
-      await rider.waitForTimeout(1200);
-      await shot(rider, label('notifications'));
-      await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
-      await rider.waitForSelector('.ride-card', { timeout: 20000 }).catch(() => {});
-      await shot(rider, label('trips'));
-      await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
-      await rider.waitForSelector('.stats, .page', { timeout: 20000 }).catch(() => {});
-      await shot(rider, label('profile'));
+    try {
+      await rider.setViewportSize({ width: 1440, height: 800 });
+      await driver.setViewportSize({ width: 1440, height: 800 });
+      if (await driver.locator('.offline-btn').count() === 0) {
+        await driver.click('button:has-text("Go online")', { timeout: 20000 }).catch(() => {});
+        await driver.waitForTimeout(3000);
+        if (await driver.locator('[data-testid=driver-need-location]').count() > 0) {
+          await driver.click('[data-testid=driver-locate]').catch(() => {});
+          await driver.waitForSelector('[data-testid=loc-yes]', { timeout: 15000 }).catch(() => {});
+          await driver.click('[data-testid=loc-yes]').catch(() => {});
+          await driver.click('button:has-text("Go online")', { timeout: 20000 }).catch(() => {});
+          await driver.waitForTimeout(3000);
+        }
+      }
+      const combos = [
+        { lang: 'en', theme: 'light', tag: 'en-light' },
+        { lang: 'en', theme: 'dark', tag: 'en-dark' },
+        { lang: 'ar', theme: 'light', tag: 'ar-light' },
+        { lang: 'ar', theme: 'dark', tag: 'ar-dark' },
+      ];
+      const prices = {};
+      for (const combo of combos) {
+        const label = (name) => `shot-${combo.tag}-${name}`;
+        await rider.evaluate(({ lang, theme }) => {
+          localStorage.setItem('rh.lang', lang);
+          localStorage.setItem('rh.theme', theme);
+          localStorage.removeItem('rh.access_token');
+          localStorage.removeItem('rh.refresh_token');
+        }, combo);
+
+        await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'networkidle' });
+        await rider.waitForSelector('#email', { timeout: 30000 });
+        await rider.waitForTimeout(700);
+        await shot(rider, label('forgot-password'));
+
+        await rider.fill('#email', RIDER.email);
+        await rider.click('button.submit');
+        await rider.waitForURL(/reset-password/, { timeout: 30000 });
+        await rider.waitForSelector('#otp', { timeout: 20000 });
+        await rider.waitForTimeout(700);
+        await shot(rider, label('reset-password'));
+
+        await rider.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+        await rider.waitForSelector('#email', { timeout: 30000 });
+        await rider.waitForTimeout(700);
+        await shot(rider, label('sign-in'));
+
+        await rider.fill('#email', RIDER.email);
+        await rider.fill('#password', NEW_PASS);
+        await rider.click('button.submit');
+        await rider.waitForSelector('.bottom-nav', { timeout: 40000 });
+        await rider.waitForTimeout(3000);
+        await shot(rider, label('home'));
+
+        await rider.click('.locate-btn');
+        if (await rider.waitForSelector('[data-testid=loc-yes]', { timeout: 15000 }).catch(() => null)) {
+          await rider.click('[data-testid=loc-yes]');
+        }
+        await rider.waitForSelector('.hint-card >> text=/Dropoff|الوجهة/', { timeout: 20000 });
+        await rider.waitForTimeout(1500);
+        await rider.fill('#destination-search', 'Tahrir');
+        await rider.waitForSelector('.search-result', { timeout: 40000 });
+        await rider.locator('.search-result').first().click();
+        await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 15000 });
+        await rider.waitForTimeout(1200);
+        await rider.click('[data-testid=dest-confirm-btn]');
+        await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+        await rider.waitForTimeout(2000);
+        await shot(rider, label('vehicle-types'));
+
+        for (const tier of ['MOTO', 'COMFORT', 'XL', 'PREMIUM', 'STANDARD']) {
+          await rider.click(`[data-vehicle=${tier}]`);
+          await rider.waitForFunction(() => { const b = document.querySelector('[data-testid=vehicle-continue]'); return b && !b.disabled; }, null, { timeout: 60000 });
+          await rider.click('[data-testid=vehicle-continue]');
+          await rider.waitForSelector('.tier-price strong', { timeout: 60000 });
+          await rider.waitForTimeout(1500);
+          prices[`${combo.tag}:${tier}`] = ((await rider.textContent('.tier-price')) ?? '').replace(/\s+/g, ' ').trim();
+          if (combo.tag === 'en-light') await shot(rider, `shot-price-${tier.toLowerCase()}`);
+          if (tier !== 'STANDARD') {
+            await rider.click('[data-testid=change-vehicle]');
+            await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 30000 });
+            await rider.waitForTimeout(600);
+          }
+        }
+        await shot(rider, label('request-sheet'));
+
+        await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        await rider.waitForSelector('.locate-btn', { timeout: 30000 });
+        await rider.click('[data-testid=bell]');
+        await rider.waitForSelector('[data-testid=notif-panel]', { timeout: 20000 });
+        await rider.waitForTimeout(1500);
+        const shown = await rider.locator('[data-testid=notif-item]').count();
+        expect(shown > 0, `tour ${combo.tag}: notification panel shows ${shown} notifications`);
+        await shot(rider, label('notifications'));
+
+        await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+        await rider.waitForSelector('.ride-card', { timeout: 30000 });
+        await rider.waitForTimeout(1500);
+        await shot(rider, label('trips'));
+
+        await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+        await rider.waitForSelector('.stats', { timeout: 30000 });
+        await rider.evaluate(() => document.querySelector('.content')?.scrollTo(0, 99999));
+        await rider.waitForTimeout(800);
+        await shot(rider, label('profile'));
+
+        await driver.evaluate(({ lang, theme }) => {
+          localStorage.setItem('rh.lang', lang);
+          localStorage.setItem('rh.theme', theme);
+        }, combo);
+        await driver.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+        await driver.waitForTimeout(2000);
+        await shot(driver, label('driver'));
+      }
+      console.log('PRICE TABLE ' + JSON.stringify(prices));
+    } catch (e) {
+      problem('screenshot tour aborted: ' + e.message);
+      await rider.screenshot({ path: `${SHOTS}/ABORT-tour.png` }).catch(() => {});
     }
   }
 } catch (e) {
