@@ -45,9 +45,7 @@ if ! is_set JWT_PRIVATE_KEY || ! is_set JWT_PUBLIC_KEY; then
   set_var JWT_PUBLIC_KEY "$(openssl pkey -in "$key" -pubout -outform DER | base64 -w0)"
   rm -f "$key"
 fi
-# Mail goes to MailHog (http://localhost:8025) in this mode.
-ensure SPRING_MAIL_USERNAME e2e
-ensure SPRING_MAIL_PASSWORD e2e
+# Mail goes to MailHog (http://localhost:8025) unless .env sets SPRING_MAIL_*.
 
 echo "==> Building and starting the stack (first build takes several minutes)"
 "${COMPOSE[@]}" up -d --build

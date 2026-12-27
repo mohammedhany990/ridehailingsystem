@@ -10,10 +10,10 @@ services:
 
   auth-service:
     environment:
-      SPRING_MAIL_HOST: mailhog
-      SPRING_MAIL_PORT: 1025
-      SPRING_MAIL_USERNAME: e2e
-      SPRING_MAIL_PASSWORD: e2e
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-mailhog}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-1025}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-e2e}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-e2e}
     depends_on:
       config-server:
         condition: service_healthy
@@ -26,7 +26,8 @@ services:
 
   notification-service:
     environment:
-      SPRING_MAIL_HOST: mailhog
-      SPRING_MAIL_PORT: 1025
-      SPRING_MAIL_USERNAME: e2e
-      SPRING_MAIL_PASSWORD: e2e
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-mailhog}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-1025}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-e2e}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-e2e}
+      MAIL_FROM: ${MAIL_FROM:-ryde@e2e.test}

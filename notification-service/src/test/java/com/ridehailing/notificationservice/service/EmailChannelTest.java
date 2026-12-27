@@ -58,6 +58,20 @@ class EmailChannelTest {
     }
 
     @Test
+    void blankFromLeavesTheHeaderToTheMailServer() {
+        EmailChannel withoutFrom = new EmailChannel(mailSender, contacts, "");
+        when(contacts.findContact(userId))
+                .thenReturn(Optional.of(new UserContactClient.UserContact("rider@test.com", "Rider")));
+
+        withoutFrom.deliver(notification(NotificationType.PAYMENT_SUCCEEDED));
+
+        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+        assertThat(captor.getValue().getFrom()).isNull();
+        assertThat(captor.getValue().getTo()).containsExactly("rider@test.com");
+    }
+
+    @Test
     void nonPaymentTypesAreSkipped() {
         channel.deliver(notification(NotificationType.RIDE_COMPLETED));
         verify(mailSender, never()).send(any(SimpleMailMessage.class));
