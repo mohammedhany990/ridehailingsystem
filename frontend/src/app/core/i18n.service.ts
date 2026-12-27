@@ -547,21 +547,13 @@ export class I18nService {
 
   api(err: unknown, fallbackKey = 'common.error'): string {
     const e = err as { status?: number; error?: { message?: string; code?: string } } | null | undefined;
-    const message = e?.error?.message;
     const byCode = codeText(e?.error?.code, this.lang());
     if (byCode) return byCode;
-    if (this.lang() === 'en') {
-      if (message) return message;
-    } else {
-      const translated = translateApiMessage(message);
-      if (translated) return translated;
-    }
     if (e?.status === 0) return this.t('err.network');
     if (e?.status === 401) return this.t('err.unauthorized');
     if (e?.status === 403) return this.t('err.forbidden');
     if (e?.status === 429) return this.t('err.tooMany');
-    if (this.lang() === 'ar' || !message) return this.t(fallbackKey);
-    return message;
+    return this.t(fallbackKey);
   }
 
   text(message: string): string {
