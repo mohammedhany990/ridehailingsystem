@@ -36,6 +36,12 @@ public class InternalDriverController {
         return ResponseEntity.ok(driverProfileService.releaseRide(userId));
     }
 
+    @PutMapping("/{userId}/rating")
+    public ResponseEntity<ApiResponse<String>> applyRating(@PathVariable UUID userId,
+                                                           @RequestBody com.ridehailing.userservice.dto.InternalRatingUpdateRequest request) {
+        return ResponseEntity.ok(driverProfileService.applyRating(userId, request));
+    }
+
     @PostMapping("/vehicle-types")
     public ResponseEntity<ApiResponse<java.util.Map<String, String>>> vehicleTypes(@RequestBody List<UUID> driverIds) {
         return ResponseEntity.ok(ApiResponse.<java.util.Map<String, String>>builder()

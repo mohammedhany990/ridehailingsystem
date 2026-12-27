@@ -45,7 +45,7 @@ async function otpFor(email) {
       const cte = (msg.Content.Headers['Content-Transfer-Encoding']?.[0] ?? '').toLowerCase();
       if (cte === 'base64') body = Buffer.from(body.replace(/[\r\n]/g, ''), 'base64').toString('utf8');
       else body = body.replace(/=\r?\n/g, '');
-      const m = body.match(/<h1>(\d{6})<\/h1>/) ?? body.match(/(\d{6})/);
+      const m = body.match(/id="otp-code">(\d{6})</) ?? body.match(/<td[^>]*>(\d{6})<\/td>/) ?? body.match(/<h1>(\d{6})<\/h1>/);
       if (m) return m[1];
     }
     await new Promise((r) => setTimeout(r, 2000));
@@ -226,6 +226,21 @@ try {
   await shot(rider, 'rider-05-estimate-sheet');
   await noOverlapWithNav(rider, '.sheet .cta', 'rider estimate sheet 1440x800');
 
+  const minFare = async () => {
+    const text = (await rider.textContent('.tier-price strong').catch(() => '')) ?? '';
+    const digits = text.match(/\d+/);
+    return digits ? Number(digits[0]) : NaN;
+  };
+  const fareBeforePromo = await minFare();
+  await rider.fill('.promo-row input', 'RIDE20');
+  await rider.click('.promo-btn');
+  await rider.waitForFunction((before) => {
+    const digits = document.querySelector('.tier-price strong')?.textContent?.match(/\d+/);
+    return digits ? Number(digits[0]) < before : false;
+  }, fareBeforePromo, { timeout: 30000 });
+  expect(true, `rider: promo RIDE20 lowers the fare (${fareBeforePromo} -> ${await minFare()})`);
+  await shot(rider, 'rider-05b-promo');
+
   await rider.click('.sheet .cta');
   await rider.waitForSelector('.sheet >> text=/Finding|finding|Looking/', { timeout: 30000 }).catch(() => {});
   await shot(rider, 'rider-06-searching');
@@ -258,7 +273,8 @@ try {
   await rider.waitForSelector('.paid-ok', { timeout: 60000 });
   await rider.waitForFunction(() => /RCT-/.test(document.querySelector('.paid-ok')?.textContent ?? ''), null, { timeout: 30000 });
   expect(true, 'rider: simulated test-mode payment and receipt shown');
-  await rider.click('.rate .star[aria-label="5 star"]');
+  expect(await rider.locator('button:has-text("Pay (test mode)")').count() === 0, 'rider: the pay button is gone once the ride is paid');
+  await rider.click('.rate .star[aria-label="3 star"]');
   await rider.click('.rate .rate-submit');
   await rider.waitForSelector('[data-testid=rated]', { timeout: 20000 });
   expect(true, 'rider: rates the driver');
@@ -441,13 +457,50 @@ try {
     const hasSheet = await driver.$('.sheet');
     if (hasSheet) await noOverlapWithNav(driver, '.sheet .cta', `driver sheet ${tag}`);
   }
+  await driver.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+  await driver.waitForSelector('.stats', { timeout: 30000 });
+  const driverStats = ((await driver.textContent('.stats').catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
+  expect(/3\.0/.test(driverStats), `driver: profile shows the real rating average (${driverStats})`);
+  await shot(driver, 'driver-16-profile-rating');
+
+  await rider.evaluate(() => localStorage.setItem('rh.access_token', 'not.a.real.token'));
+  await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await rider.waitForTimeout(4000);
+  expect(!/\/login/.test(rider.url()), 'rider: a bad access token with a valid refresh token recovers instead of signing out');
+
+  await rider.evaluate(() => {
+    localStorage.setItem('rh.access_token', 'not.a.real.token');
+    localStorage.setItem('rh.refresh_token', 'also.not.real');
+  });
+  await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await rider.waitForURL(/\/login/, { timeout: 30000 });
+  expect(true, 'rider: with both tokens invalid the app returns to sign in');
+
+  const NEW_PASS = 'NewPassword123!';
+  await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'networkidle' });
+  await rider.fill('#email', RIDER.email);
+  await rider.click('button.submit');
+  await rider.waitForURL(/reset-password/, { timeout: 30000 });
+  expect(true, 'rider: forgot password reaches the reset screen');
+  const resetCode = await otpFor(RIDER.email);
+  await rider.fill('#otp', resetCode);
+  await rider.fill('#newPassword', NEW_PASS);
+  await rider.click('button.submit');
+  await rider.waitForSelector('text=/Password changed/', { timeout: 30000 });
+  await rider.waitForURL(/\/login/, { timeout: 20000 });
+  expect(true, 'rider: reset screen confirms the new password');
+  await rider.fill('#email', RIDER.email);
+  await rider.fill('#password', NEW_PASS);
+  await rider.click('button.submit');
+  await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
+  expect(true, 'rider: signs in with the password set through the reset screen');
+  await shot(rider, 'rider-17-reset-signed-in');
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {
     await p.screenshot({ path: `${SHOTS}/ABORT-${Math.random().toString(36).slice(2, 6)}.png` }).catch(() => {});
   }
 }
-
 await browser.close();
 console.log(`\nJOURNEY SUMMARY: ${passed.length} checks passed, ${problems.length} problems`);
 problems.forEach((p) => console.log(' - ' + p));

@@ -51,7 +51,7 @@ public class OtpService {
                 EmailDetails.builder()
                         .to(user.getEmail())
                         .subject(type.getEmailSubject())
-                        .message(String.format(type.getTemplate(), otp))
+                        .message(type.getTemplate().replace("{code}", otp))
                         .build()
         );
 

@@ -14,7 +14,7 @@ export interface Profile {
   name: string;
   email: string;
   phone: string | null;
-  rating: number;
+  rating: number | null;
   role: string;
   avatarUrl: string | null;
   createdAt: string;

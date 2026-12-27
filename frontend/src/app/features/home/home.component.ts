@@ -2,7 +2,7 @@ import { I18nService } from '../../core/i18n.service';
 import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
-import { forkJoin, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
+import { catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
 
 const PAY_TIMEOUT_MS = 25000;
 import { MapComponent } from '../../shared/map/map.component';
@@ -211,7 +211,7 @@ const TIERS: TierOption[] = [
                 @if (tier.estimate) {
                   <strong>{{ tier.estimate.estimatedMinFare | number: '1.0-0' }}–{{ tier.estimate.estimatedMaxFare | number: '1.0-0' }}</strong>
                   <span>{{ tier.estimate.currency | cur }}</span>
-                } @else {
+                } @else if (!estimatesFailed()) {
                   <span class="shimmer"></span>
                 }
               </div>
@@ -220,6 +220,12 @@ const TIERS: TierOption[] = [
           }
         </div>
         <button type="button" class="cancel-link change-vehicle" data-testid="change-vehicle" (click)="changeVehicle()">{{ 'home.changeVehicle' | t }}</button>
+        @if (estimatesFailed()) {
+          <div class="trip-error req-error fare-error" role="alert" data-testid="fare-error">
+            <span>{{ 'home.fareUnavailable' | t }}</span>
+            <button type="button" class="chip" data-testid="fare-retry" (click)="retryEstimates()">{{ 'common.retry' | t }}</button>
+          </div>
+        }
         @if (requestError()) {
           <div class="trip-error req-error" role="alert" data-testid="request-error">{{ requestError() | t }}</div>
         }
@@ -290,9 +296,11 @@ const TIERS: TierOption[] = [
         @if (ride()?.fare; as fare) {
           <div class="fare-total">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</div>
         }
-        <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
-          {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
-        </button>
+        @if (!paid()) {
+          <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
+            {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
+          </button>
+        }
         @if (payError()) {
           <p class="pay-error" role="alert">{{ payError() }}</p>
         }
@@ -410,6 +418,7 @@ const TIERS: TierOption[] = [
     .tier-cap { display: flex; align-items: center; gap: 4px; color: var(--text-dim); font-size: 13px; font-weight: 600; }
     .change-vehicle { margin-top: -4px; }
     .req-error { margin: 8px 0 0; color: var(--danger); font-size: 13px; }
+    .fare-error { display: flex; align-items: center; justify-content: center; gap: 8px; }
     .tiers { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
     .tier {
       display: flex; align-items: center; gap: 14px; text-align: start;
@@ -528,6 +537,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly promoBad = signal(false);
   readonly requesting = signal(false);
   readonly requestError = signal('');
+  readonly estimatesFailed = signal(false);
   readonly paying = signal(false);
   readonly payError = signal('');
   readonly cancelError = signal('');
@@ -802,25 +812,30 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.fetchEstimates();
   }
 
+  retryEstimates(): void {
+    this.fetchEstimates();
+  }
+
   private fetchEstimates(): void {
     if (!this.pickup || !this.dropoff) return;
     const { pickup, dropoff } = this;
     const promoCode = this.promoBad() || !this.promo() ? undefined : this.promo();
+    this.estimatesFailed.set(false);
     const calls = this.tiers().map((tier) =>
-      this.rideService.estimate({
-        pickupLat: pickup.lat, pickupLng: pickup.lng,
-        dropoffLat: dropoff.lat, dropoffLng: dropoff.lng,
-        vehicleType: tier.type,
-        distanceKm: this.routeKm() || undefined,
-        durationMin: this.routeMin() || undefined,
-        promoCode,
-      }),
+      this.rideService
+        .estimate({
+          pickupLat: pickup.lat, pickupLng: pickup.lng,
+          dropoffLat: dropoff.lat, dropoffLng: dropoff.lng,
+          vehicleType: tier.type,
+          distanceKm: this.routeKm() || undefined,
+          durationMin: this.routeMin() || undefined,
+          promoCode,
+        })
+        .pipe(catchError(() => of(undefined))),
     );
-    forkJoin(calls).subscribe({
-      next: (estimates) => {
-        this.tiers.update((list) => list.map((t, i) => ({ ...t, estimate: estimates[i] })));
-      },
-      error: () => {},
+    forkJoin(calls).subscribe((estimates) => {
+      this.tiers.update((list) => list.map((t, i) => ({ ...t, estimate: estimates[i] })));
+      this.estimatesFailed.set(estimates.some((estimate) => !estimate));
     });
   }
 
@@ -924,6 +939,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         routeIndex: this.routes().length > 1 ? this.routeChoice() : undefined,
         estimatedFare: this.suggestedFare() ?? undefined,
         distanceKm: this.routeKm() > 0 ? Math.round(this.routeKm() * 10) / 10 : undefined,
+        promoCode: this.promoBad() || !this.promo() ? undefined : this.promo(),
       })
       .subscribe({
         next: (ride) => {
@@ -1001,7 +1017,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   pay(): void {
     const ride = this.ride();
-    if (!ride || this.paying()) return;
+    if (!ride || this.paying() || this.paid()) return;
     this.paying.set(true);
     this.payError.set('');
     const fail = (err?: unknown, key = 'pay.failed') => {

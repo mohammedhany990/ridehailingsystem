@@ -16,4 +16,6 @@ public class PricingCalculationRequest {
     private Double durationMinutes;
     @Builder.Default
     private String vehicleType = "STANDARD";
+
+    private String promoCode;
 }

@@ -73,7 +73,12 @@ public class AuthService {
     }
 
     public AuthResponse refreshToken(String refreshToken) {
-        String email = jwtTokenService.extractUsername(refreshToken);
+        String email;
+        try {
+            email = jwtTokenService.extractUsername(refreshToken);
+        } catch (RuntimeException malformed) {
+            throw new InvalidRefreshToken("Invalid refresh token");
+        }
 
         User user = getUserByEmail(email);
 

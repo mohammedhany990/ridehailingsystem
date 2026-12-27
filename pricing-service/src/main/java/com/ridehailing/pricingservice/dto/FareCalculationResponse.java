@@ -20,6 +20,8 @@ public class FareCalculationResponse {
     private BigDecimal distanceCost;
     private BigDecimal timeCost;
     private BigDecimal totalAmount;
+    private String promoCode;
+    private BigDecimal discountAmount;
     private String currency;
     private LocalDateTime calculatedAt;
 }

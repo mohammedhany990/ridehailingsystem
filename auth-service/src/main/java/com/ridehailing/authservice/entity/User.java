@@ -55,9 +55,7 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private Role role;
 
-    @Column(nullable = false)
-    @Builder.Default
-    private Double rating = 5.0;
+    private Double rating;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default

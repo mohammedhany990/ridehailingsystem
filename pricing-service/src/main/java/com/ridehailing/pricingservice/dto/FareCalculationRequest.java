@@ -21,4 +21,6 @@ public class FareCalculationRequest {
     private Double durationMinutes;
 
     private String vehicleType = "STANDARD";
+
+    private String promoCode;
 }

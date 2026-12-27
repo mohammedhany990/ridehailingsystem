@@ -33,7 +33,7 @@ public class EmailService {
 
     @Async("emailTaskExecutor")
     @Retryable(
-            value = { MailException.class, MessagingException.class },
+            retryFor = { MailException.class, MessagingException.class },
             maxAttempts = 3,
             backoff = @Backoff(delay = 2000, multiplier = 2)
     )

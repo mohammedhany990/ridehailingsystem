@@ -31,6 +31,17 @@ feign:
         url: ${RIDE_SERVICE_URL:http://localhost:8083}
         connectTimeout: 2000
         readTimeout: 4000
+      auth-service:
+        url: ${AUTH_SERVICE_URL:http://localhost:8081}
+        connectTimeout: 2000
+        readTimeout: 4000
+      user-service:
+        url: ${USER_SERVICE_URL:http://localhost:8082}
+        connectTimeout: 2000
+        readTimeout: 4000
+
+app:
+  internal-token: ${INTERNAL_SERVICE_TOKEN:}
 
 jwt:
   secret: ${JWT_SECRET}

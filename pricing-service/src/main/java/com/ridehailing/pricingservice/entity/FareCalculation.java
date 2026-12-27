@@ -49,6 +49,12 @@ public class FareCalculation {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(length = 64)
+    private String promoCode;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal discountAmount;
+
     @Column(nullable = false)
     @Builder.Default
     private String currency = "EGP";
