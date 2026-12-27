@@ -3,6 +3,7 @@ package com.ridehailing.contract;
 public enum CommonCode implements ApiCode {
 
     VALIDATION_FAILED("VALIDATION_FAILED"),
+    REQUEST_REJECTED("REQUEST_REJECTED"),
     SERVER_ERROR("SERVER_ERROR");
 
     private final String value;

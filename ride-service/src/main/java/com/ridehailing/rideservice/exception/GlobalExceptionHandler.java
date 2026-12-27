@@ -51,7 +51,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Object>> handleConstraint(ConstraintViolationException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.failure(ex.getMessage()));
+        List<ApiError> errors = ex.getConstraintViolations()
+                .stream()
+                .map(v -> new ApiError(CommonCode.VALIDATION_FAILED.value(), v.getMessage(), v.getPropertyPath().toString()))
+                .toList();
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.failure(CommonCode.VALIDATION_FAILED, ex.getMessage(), errors));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

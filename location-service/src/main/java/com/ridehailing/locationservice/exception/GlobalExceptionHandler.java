@@ -55,12 +55,19 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraint(ConstraintViolationException ex) {
-        return ResponseEntity.badRequest().body(ApiResponse.failure(ex.getMessage()));
+        java.util.List<ApiError> errors = ex.getConstraintViolations()
+                .stream()
+                .map(v -> new ApiError(CommonCode.VALIDATION_FAILED.value(), v.getMessage(), v.getPropertyPath().toString()))
+                .toList();
+
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.failure(CommonCode.VALIDATION_FAILED, ex.getMessage(), errors));
     }
 
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ApiResponse<Object>> handleStatus(org.springframework.web.server.ResponseStatusException ex) {
-        return ResponseEntity.status(ex.getStatusCode()).body(ApiResponse.failure(ex.getReason()));
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(ApiResponse.failure(CommonCode.REQUEST_REJECTED, ex.getReason()));
     }
 
     @ExceptionHandler(Exception.class)
