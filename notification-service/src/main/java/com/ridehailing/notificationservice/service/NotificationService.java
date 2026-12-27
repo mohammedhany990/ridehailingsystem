@@ -38,10 +38,12 @@ public class NotificationService {
         };
 
         if (riderVisible) {
-            created.add(build(event.riderId(), type, riderTitle(type), riderBody(type, event), event));
+            created.add(build(event.riderId(), type, "RIDER", riderTitle(type), riderBody(type, event),
+                    riderParams(type, event), event));
         }
         if (event.driverId() != null) {
-            created.add(build(event.driverId(), type, driverTitle(type), driverBody(type, event), event));
+            created.add(build(event.driverId(), type, "DRIVER", driverTitle(type), driverBody(type, event),
+                    driverParams(type, event), event));
         }
 
         List<Notification> saved = repository.saveAll(created);
@@ -62,14 +64,21 @@ public class NotificationService {
                 ? "The rider paid " + amountText + " for this ride."
                 : "The rider's payment for this ride failed.";
 
+        java.util.Map<String, String> params = NotificationParameters.of(
+                "amount", event.amount() != null ? event.amount().stripTrailingZeros().toPlainString() : null,
+                "currency", event.currency(),
+                "reason", event.failureReason());
+
         List<Notification> created = new ArrayList<>();
         created.add(Notification.builder()
-                .id(UUID.randomUUID()).userId(event.riderId()).type(type)
+                .id(UUID.randomUUID()).userId(event.riderId()).type(type).audience("RIDER")
+                .params(NotificationParameters.write(params))
                 .title(title).body(riderBodyText).rideId(event.rideId())
                 .read(false).createdAt(Instant.now()).build());
         if (event.driverId() != null) {
             created.add(Notification.builder()
-                    .id(UUID.randomUUID()).userId(event.driverId()).type(type)
+                    .id(UUID.randomUUID()).userId(event.driverId()).type(type).audience("DRIVER")
+                    .params(NotificationParameters.write(params))
                     .title(title).body(driverBodyText).rideId(event.rideId())
                     .read(false).createdAt(Instant.now()).build());
         }
@@ -103,11 +112,14 @@ public class NotificationService {
         return count;
     }
 
-    private Notification build(UUID userId, NotificationType type, String title, String body, RideEvent event) {
+    private Notification build(UUID userId, NotificationType type, String audience, String title, String body,
+                               java.util.Map<String, String> params, RideEvent event) {
         return Notification.builder()
                 .id(UUID.randomUUID())
                 .userId(userId)
                 .type(type)
+                .audience(audience)
+                .params(NotificationParameters.write(params))
                 .title(title)
                 .body(body)
                 .rideId(event.rideId())
@@ -178,6 +190,24 @@ public class NotificationService {
             case FARE_OFFER_DECLINED -> "The rider declined your fare offer.";
             case FARE_COUNTERED -> "The rider now proposes " + (event.reason() != null ? event.reason() : "") + " EGP. Accept or make a new offer.";
             default -> "Ride status changed to " + type;
+        };
+    }
+
+    private java.util.Map<String, String> riderParams(NotificationType type, RideEvent event) {
+        return switch (type) {
+            case FARE_OFFERED, FARE_OFFER_ACCEPTED, FARE_COUNTERED ->
+                    NotificationParameters.of("fare", event.reason(), "currency", "EGP");
+            case RIDE_CANCELLED -> NotificationParameters.of("reason", event.reason());
+            default -> java.util.Map.of();
+        };
+    }
+
+    private java.util.Map<String, String> driverParams(NotificationType type, RideEvent event) {
+        return switch (type) {
+            case FARE_OFFERED, FARE_OFFER_ACCEPTED, FARE_COUNTERED ->
+                    NotificationParameters.of("fare", event.reason(), "currency", "EGP");
+            case RIDE_CANCELLED, RIDE_OFFER_CLOSED -> NotificationParameters.of("reason", event.reason());
+            default -> java.util.Map.of();
         };
     }
 }

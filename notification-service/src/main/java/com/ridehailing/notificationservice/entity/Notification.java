@@ -37,6 +37,12 @@ public class Notification {
     @Column(nullable = false)
     private String title;
 
+    @Column(length = 32)
+    private String audience;
+
+    @Column(length = 2000)
+    private String params;
+
     @Column(nullable = false, length = 1000)
     private String body;
 
