@@ -174,7 +174,9 @@ services:
   config-server:
     <<: *spring-service
     container_name: config-server
-    build: ./config-server
+    build:
+      context: .
+      dockerfile: config-server/Dockerfile
     depends_on: []
     ports:
       - "8889:8889"
@@ -192,7 +194,9 @@ services:
   eureka-server:
     <<: *spring-service
     container_name: eureka-server
-    build: ./eureka-server
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
 
     ports:
       - "8761:8761"
@@ -209,7 +213,9 @@ services:
   api-gateway:
     <<: *spring-service
     container_name: api-gateway
-    build: ./api-gateway
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
 
     ports:
       - "8888:8888"

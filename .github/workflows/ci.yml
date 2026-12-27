@@ -47,25 +47,6 @@ jobs:
           path: ${{ matrix.service }}/target/site/jacoco/
           retention-days: 14
 
-  mirror-probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Maven Central
-        run: |
-          START=$(date +%s)
-          mvn -B -q dependency:get -Dartifact=org.springframework.boot:spring-boot-starter-web:3.5.14 -Dtransitive=true -Dmaven.repo.local=/tmp/r-central -DremoteRepositories=central::default::https://repo.maven.apache.org/maven2 || echo "CENTRAL FAILED"
-          echo "CENTRAL_SECONDS=$(( $(date +%s) - START ))"
-      - name: Google mirror of Maven Central
-        run: |
-          START=$(date +%s)
-          mvn -B -q dependency:get -Dartifact=org.springframework.boot:spring-boot-starter-web:3.5.14 -Dtransitive=true -Dmaven.repo.local=/tmp/r-mirror -DremoteRepositories=google::default::https://maven-central.storage-download.googleapis.com/maven2/ || echo "MIRROR FAILED"
-          echo "MIRROR_SECONDS=$(( $(date +%s) - START ))"
-
   notification-templates:
     runs-on: ubuntu-latest
     timeout-minutes: 10
