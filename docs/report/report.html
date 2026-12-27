@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ryde engineering report</title>
+<style>
+  body { font-family: "P052", "URW Palladio L", "Century Schoolbook L", Georgia, serif; font-size: 10.4pt; line-height: 1.45; color: #111; }
+  h1 { font-size: 21pt; line-height: 1.15; margin: 0 0 6pt 0; }
+  h2 { font-size: 13.5pt; margin: 20pt 0 6pt 0; padding-bottom: 3pt; border-bottom: 1px solid #111; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12pt 0 3pt 0; page-break-after: avoid; }
+  p { margin: 0 0 7pt 0; text-align: left; }
+  .sub { font-size: 12.5pt; margin: 0 0 4pt 0; }
+  .meta { font-size: 9pt; color: #444; margin: 0 0 16pt 0; }
+  .rule { border-top: 2px solid #111; margin: 10pt 0 16pt 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.8pt; margin: 4pt 0 10pt 0; }
+  th, td { text-align: left; vertical-align: top; padding: 3.5pt 5pt; border-bottom: 0.6px solid #bbb; }
+  th { border-bottom: 1.2px solid #111; font-size: 8.6pt; }
+  tr { page-break-inside: avoid; }
+  td.k { width: 34%; }
+  ul, ol { margin: 0 0 8pt 0; padding-left: 16pt; }
+  li { margin-bottom: 3.5pt; }
+  code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8.4pt; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8.2pt; background: #f5f5f5; border-left: 2px solid #111; padding: 7pt 9pt; margin: 6pt 0 10pt 0; white-space: pre-wrap; }
+  figure { margin: 8pt 0 12pt 0; page-break-inside: avoid; }
+  figure img { width: 100%; }
+  figcaption { font-size: 8.6pt; color: #333; margin-top: 4pt; }
+  .note { font-size: 9pt; color: #333; }
+  .tight li { margin-bottom: 2pt; }
+</style>
+</head>
+<body>
+
+<h1>Ryde: a ride-hailing platform in twelve services</h1>
+<p class="sub">Architecture, data model, request flows and the decisions behind them</p>
+<p class="meta">github.com/mohammedhany990/ridehailingsystem &nbsp;·&nbsp; December 2026 &nbsp;·&nbsp; every number in this report was counted from the repository</p>
+<div class="rule"></div>
+
+<h2>1. What the system is</h2>
+<p>Ryde is a ride-hailing system that runs in a browser. A rider sets a pickup and a destination on a map, sees a fare for each of five vehicle types, requests a ride, and a nearby driver accepts it, drives it and completes it. A payment, a receipt, a rating and a set of notifications follow. The interface works in English and in Arabic with a right-to-left layout, in a dark and in a light theme.</p>
+<p>Behind the interface are twelve Spring Boot services behind one API gateway, an Angular 20 frontend, PostgreSQL for transactional data, MongoDB for driver positions, Redis for codes, caches and rate limits, and Kafka for the events that connect a completed ride to its payment and its notification. The whole stack starts with one Docker Compose command.</p>
+<p>The project is meant to be read as engineering, not as a demo. Each service owns its database schema, every answer uses one response envelope with named error codes, the JWT is signed with an asymmetric key so only the auth service can mint tokens, dispatch is race-safe under concurrent accepts, and the payment path is idempotent against webhook replays. What is simulated, and what has never been run against a real provider, is listed in section 9 rather than left to be discovered.</p>
+
+<table>
+  <tr><th>Measured from the repository</th><th></th></tr>
+  <tr><td class="k">Services</td><td>12 Spring Boot services behind an API gateway, plus one shared contract module (13 Maven modules)</td></tr>
+  <tr><td class="k">HTTP endpoints</td><td>101</td></tr>
+  <tr><td class="k">Backend code</td><td>336 Java files, 13,708 lines under <span class="mono">src/main</span></td></tr>
+  <tr><td class="k">Backend tests</td><td>176 JUnit tests</td></tr>
+  <tr><td class="k">Browser checks</td><td>148 checks in one Chromium journey against the running stack</td></tr>
+  <tr><td class="k">Frontend</td><td>46 TypeScript files, 6,388 lines, Angular 20.3</td></tr>
+  <tr><td class="k">Data</td><td>7 PostgreSQL databases, 17 tables, 15 Flyway migrations, 1 MongoDB collection</td></tr>
+  <tr><td class="k">Integration</td><td>8 Feign clients, 3 Kafka listeners, 2 topics</td></tr>
+</table>
+
+<h2>2. Architecture</h2>
+
+<figure>
+  <img src="architecture.png" alt="The Ryde stack">
+  <figcaption>Figure 1. One gateway in front of twelve services. Each service owns its schema. Kafka carries the ride and payment events. The map, payment and notification services talk to external providers over HTTPS.</figcaption>
+</figure>
+
+<p>A browser request enters the gateway on port 8888. The gateway validates the access token at the edge and applies a per-route rate limit, then resolves the target service through Eureka and forwards the request. Services find each other the same way. Configuration lives in <span class="mono">config-repo</span> and is served by the config server, so a service container needs its secrets from the environment and nothing else.</p>
+<p>Reads that cross a service boundary go over Feign with the caller's own token, so a service never acts with more authority than the person who made the request. Writes that cross a boundary travel as events instead of synchronous calls: ride-service publishes to <span class="mono">ride-events</span>, payment-service and notification-service consume it, and payment-service publishes its outcome to <span class="mono">payment-events</span>. A payment that is slow, or a notification service that is restarting, cannot hold up the ride.</p>
+
+<h2>3. Service responsibilities</h2>
+<p>Each service owns one part of the domain and one database. The gateway is the only public door: the internal paths under <span class="mono">/api/internal/**</span> are not routed by it and require a shared service token.</p>
+
+<table>
+  <tr><th>Service (port)</th><th>Responsibility</th><th>Data</th></tr>
+  <tr><td class="k">API gateway (8888)</td><td>Single entry point. Validates JWTs at the edge, applies per-route rate limits, routes by path prefix, proxies the two websocket channels.</td><td>Redis (rate limits)</td></tr>
+  <tr><td class="k">eureka (8761)</td><td>Service registry. Every service registers and looks up its peers by name.</td><td>in memory</td></tr>
+  <tr><td class="k">config server (8889)</td><td>Serves configuration from the repository's <span class="mono">config-repo</span> folder to every service at start.</td><td>git</td></tr>
+  <tr><td class="k">auth (8081)</td><td>Registration with email OTP, sign-in, Google sign-in by ID token, access and refresh tokens, password reset, profiles and avatars, admin user statistics.</td><td>auth_db, Redis</td></tr>
+  <tr><td class="k">user (8082)</td><td>Roles, driver profiles, vehicles: plate, make, model, colour, vehicle type.</td><td>user_db</td></tr>
+  <tr><td class="k">ride (8083)</td><td>The ride lifecycle, dispatch of a request to a batch of nearby drivers, fare offers and counters, cancellation, trip breadcrumbs, rider and driver history.</td><td>ride_db</td></tr>
+  <tr><td class="k">location (8084)</td><td>Driver position updates, nearby-driver queries by distance, live position stream over websocket.</td><td>MongoDB, Redis</td></tr>
+  <tr><td class="k">pricing (8085)</td><td>One fare rule per vehicle type, estimates per tier, promo codes, surge, cached estimates.</td><td>pricing_db, Redis</td></tr>
+  <tr><td class="k">payment (8086)</td><td>Creates the payment for a completed ride from the Kafka event, charges through a gateway interface, verifies webhooks by signature, issues receipts, rolls up driver earnings.</td><td>payment_db</td></tr>
+  <tr><td class="k">rating (8088)</td><td>One rating per person per ride, participant check against ride-service, driver average written back to the profile.</td><td>rating_db</td></tr>
+  <tr><td class="k">map (8089)</td><td>Route geometry, distance and duration from OSRM, destination place search through Nominatim with a fallback provider, results cached ten minutes.</td><td>cache only</td></tr>
+  <tr><td class="k">notification (8090)</td><td>Consumes ride and payment events, stores a notification as type, audience and named parameters, pushes it over websocket, sends payment confirmation email.</td><td>notification_db</td></tr>
+</table>
+
+<h2>4. Data model</h2>
+<p>Hibernate runs in <span class="mono">validate</span> mode and Flyway owns every schema, so the migrations in the repository are the schema, not an approximation of it. Each service has its own database, and no service reads another service's tables.</p>
+
+<table>
+  <tr><th>Database</th><th>Tables</th><th>What the constraints buy</th></tr>
+  <tr><td class="k">auth_db</td><td>users</td><td>Unique email. The rating average column is written back by the rating service, so a profile never shows a number that no ride produced.</td></tr>
+  <tr><td class="k">user_db</td><td>driver_profiles, vehicles</td><td>One profile per driver, vehicle details kept apart from the account.</td></tr>
+  <tr><td class="k">ride_db</td><td>rides, ride_dispatch_offers, fare_offers, ride_cancellations, trip_breadcrumbs</td><td>A ride carries status, tier, distance, duration, the quoted estimate and the promo code. <span class="mono">ride_dispatch_offers</span> is unique on (ride, driver), so an offer cannot be duplicated; partial unique keys keep one active ride per rider and per driver. Indexes on (rider, requested time) and (driver, requested time) keep history and dispatch cheap.</td></tr>
+  <tr><td class="k">pricing_db</td><td>fare_rules, promo_codes, fare_calculations</td><td>One fare rule per vehicle type (base, per km, per minute, minimum, currency). A promo is percent or flat with an end date. <span class="mono">fare_calculations</span> stores the parts of every quoted price under a unique ride id, so a later price change cannot rewrite history.</td></tr>
+  <tr><td class="k">rating_db</td><td>ratings</td><td>Unique on (ride, rater): one rating per person per ride, and the database is the last line of defence against a double submit.</td></tr>
+  <tr><td class="k">payment_db</td><td>payments, processed_webhook_events, driver_earnings_daily</td><td>A payment row per ride. The webhook event id is stored before it is acted on, so a replay is ignored instead of charging twice. The daily rollup is what the driver's earnings screen reads.</td></tr>
+  <tr><td class="k">notification_db</td><td>notifications</td><td>Type from a fixed list, audience, named parameters, read flag. The text is not stored: it is rendered by the client, which is why the same row appears in English or Arabic.</td></tr>
+  <tr><td class="k">MongoDB</td><td>location_db.driver_locations</td><td>2dsphere index, queried with <span class="mono">$nearSphere</span> for the drivers near a pickup point.</td></tr>
+</table>
+
+<p>Three stores, three shapes of data. Driver positions arrive every few seconds per driver and are always queried by distance, which is what a geospatial index is for and what a relational row is not. Codes, caches and rate-limit counters expire on their own, which is Redis work. Everything else is transactional and belongs in the database of the service that owns it, so that a schema change is a change in one service and a cross-service read is a call, not a join.</p>
+
+<h2>5. Flow: from a ride request to a payment</h2>
+<ol>
+  <li>The rider sets a pickup on the map and searches a destination. The search goes through the gateway to map-service, which asks Nominatim and caches the answer for ten minutes.</li>
+  <li>The app asks map-service for the route. Distance and duration come from OSRM; the geometry is drawn on the Leaflet map.</li>
+  <li>The vehicle sheet lists the five types with their capacity, and no price, because a price depends on the route and the chosen type.</li>
+  <li>When the rider picks a type, the app calls <span class="mono">POST /api/pricing/estimate</span>. The pricing service applies that type's rule (base, per km, per minute, minimum, surge) and returns a range. Choosing another type asks for another estimate, so each type is priced on its own.</li>
+  <li>The rider can apply a promo code, which is priced by the same service and shown before the request, and can offer a lower fare.</li>
+  <li><span class="mono">POST /api/rides/request</span> stores the ride as <span class="mono">REQUESTED</span> with the chosen type, the estimate and the promo, then asks location-service for nearby drivers and offers the ride to a batch of five.</li>
+  <li>Each offered driver gets a <span class="mono">RIDE_OFFERED</span> notification over the notification websocket, with a fifteen second polling fallback in the driver app. The first driver to accept wins an atomic claim; every other offer is closed with <span class="mono">RIDE_OFFER_CLOSED</span>. A driver who was not offered the ride cannot accept it.</li>
+  <li>The driver starts the trip: the ride becomes <span class="mono">IN_PROGRESS</span>, the app posts breadcrumbs to location-service, and the rider follows the car on the map.</li>
+  <li>The driver completes the ride. The ride becomes <span class="mono">COMPLETED</span> with the final fare, and ride-service publishes the event to <span class="mono">ride-events</span>.</li>
+  <li>payment-service consumes the event and creates one payment for that ride. When the rider confirms, it charges through the payment gateway interface, using an idempotency key so a retry cannot charge twice, and publishes <span class="mono">PAYMENT_SUCCEEDED</span> or <span class="mono">PAYMENT_FAILED</span> to <span class="mono">payment-events</span>.</li>
+  <li>notification-service consumes both topics: the rider and the driver get in-app notifications over websocket, the payment confirmation goes out by email, the receipt is available from the payment service, the pay button disappears once the payment succeeded, and the daily earnings rollup for the driver includes the ride.</li>
+  <li>The rider rates the driver and the driver rates the rider. The rating service checks against ride-service that the caller was a participant of a completed ride, stores one row, and writes the new average back to the profile.</li>
+</ol>
+
+<h2>6. Flow: resetting a password</h2>
+<ol>
+  <li>The rider opens the forgot-password screen and enters the account email. The app calls <span class="mono">POST /api/auth/forgot-password</span>.</li>
+  <li>auth-service looks the account up. If it exists, it stores a six digit code in Redis under the password-reset purpose with a five minute expiry, and mails it. The answer is the same whether or not the account exists, so the endpoint cannot be used to find out which addresses have accounts.</li>
+  <li>The app moves to the reset screen with the email in the address. The screen asks for the code and the new password.</li>
+  <li><span class="mono">POST /api/auth/reset-password</span> verifies the code against the stored one, counts failed attempts and refuses after five, then replaces the stored password hash. Codes are single purpose: a signup code cannot reset a password, and a resend is limited to one a minute.</li>
+  <li>The app confirms and returns to the sign-in screen. Signing in with the new password is one of the browser journey's checks, so the flow is verified against the running stack, not only against mocks.</li>
+</ol>
+
+<h2>7. The API response contract</h2>
+<p>Every service answers with the same envelope, built by one shared module that all twelve services depend on.</p>
+<pre>{
+  "success": false,
+  "code": "AUTH_BAD_CREDENTIALS",
+  "message": "Invalid email or password",
+  "data": null,
+  "errors": [{ "code": "VALIDATION_FAILED", "message": "must not be blank", "field": "email" }]
+}</pre>
+<ul class="tight">
+  <li><span class="mono">code</span> is the contract. It comes from a named constant per area (<span class="mono">AUTH_*</span>, <span class="mono">USER_*</span>, <span class="mono">RIDE_*</span>, <span class="mono">PRICING_*</span>, <span class="mono">PAYMENT_*</span>, <span class="mono">RATING_*</span>, <span class="mono">LOCATION_*</span>, <span class="mono">MAP_*</span>, <span class="mono">NOTIFICATION_*</span>, plus <span class="mono">VALIDATION_FAILED</span>, <span class="mono">REQUEST_REJECTED</span> and <span class="mono">SERVER_ERROR</span>) and is stable across releases.</li>
+  <li>The Angular app maps a code to English or Arabic text, so the server never has to know the user's language, and a new language is a frontend change.</li>
+  <li><span class="mono">message</span> stays for logs and for anyone calling the API by hand. Nothing in the app reads it to decide what to do.</li>
+  <li><span class="mono">errors</span> carries one entry per bad field, so a form can put each message next to its input.</li>
+  <li>Framework errors keep their HTTP status; a failure path without a code of its own is a bug, and the contract tests fail on it.</li>
+</ul>
+
+<h2>8. Decisions and why</h2>
+<ol>
+  <li><b>One database per service.</b> Seven databases rather than one shared schema. A service can change its schema without asking anyone, and a query that would have joined two services becomes a call or an event, which makes the coupling visible.</li>
+  <li><b>A shared contract module.</b> The envelope, the error codes and the request-id helpers live in one Maven module that every service depends on. Twelve services cannot drift into twelve shapes of error.</li>
+  <li><b>Codes first, text second.</b> The app reacts to a code, never to a sentence. A sentence would have to be parsed, translated and kept stable, and it would break the moment someone improved the wording.</li>
+  <li><b>Notifications stored as type, audience and named parameters.</b> One row renders in both languages, and the client owns the wording. A check in the pipeline fails the build when a type has no template in either language, so the two lists cannot drift apart.</li>
+  <li><b>Asymmetric JWT (RS256).</b> Only auth-service holds the private key; every other service verifies with the public key. A compromised downstream service cannot mint a token. HS256 remains as a development fallback only.</li>
+  <li><b>Dispatch as a batch of offers with an atomic claim.</b> Offers go to five nearby drivers at once, and the database decides the winner. Concurrent accepts cannot both succeed, and the losing offers are closed rather than left open.</li>
+  <li><b>Kafka between the ride and the money.</b> The ride does not wait for the payment, and the payment does not disappear if payment-service restarts. It is also the seam that let payment and notification be added without changing ride-service.</li>
+  <li><b>Idempotency on both sides of the payment.</b> A client retry carries an idempotency key, and a Stripe webhook is recorded by event id before it is acted on. Neither a slow network nor a replayed webhook can charge a rider twice.</li>
+  <li><b>Flyway owns the schema, Hibernate validates it.</b> No table is created by surprise at start-up, a schema change is a reviewable migration, and a mismatch fails the boot instead of silently altering a column.</li>
+  <li><b>Three datastores, each for its shape.</b> Positions in MongoDB because the query is by distance, expiring counters in Redis because they expire, everything transactional in PostgreSQL because that is what it is good at. Adding a store was a decision per case, not a default.</li>
+  <li><b>One request id from edge to log line.</b> The gateway creates or validates <span class="mono">X-Request-Id</span>, every Feign call carries it, and every service writes it into its log line, so a single request can be followed across twelve services.</li>
+  <li><b>A simulated payment gateway when no key is present.</b> The whole flow stays runnable and testable without secrets, and the interface is the same one the real gateway implements. The cost is that the default path has never touched a real card, which is stated in the README and in section 9.</li>
+  <li><b>Ride history returns the latest hundred rides.</b> A cap rather than paging, chosen because the screen shows recent trips. It is a known limit, not a claim of pagination.</li>
+</ol>
+
+<h2>9. What is verified, and what is not</h2>
+<h3>Verified against the running stack</h3>
+<ul class="tight">
+  <li>176 JUnit tests across the twelve services: fare rules and promo arithmetic, dispatch and the atomic claim under concurrent accepts, one rating per person under concurrent submits, payment state transitions, OTP expiry and attempt limits, token refresh.</li>
+  <li>A compose smoke job that boots the whole stack, including the production Angular build, and waits for every service to report healthy.</li>
+  <li>148 browser checks in one Chromium journey against that stack: registration and OTP from a real mailbox, five vehicle types, each priced by the pricing service when it is chosen, a promo that changes both the shown and the charged fare, a request refused when no driver of that type is online, accept, start, complete, payment, the pay button disappearing once paid, a receipt, ratings on both sides, the rating average on the profile, session recovery when an access token expires, the full reset flow, Arabic layout with no horizontal scroll at six viewports, and the notification list.</li>
+  <li>Response codes on failure paths, checked from the journey's own network log: an invalid refresh token answers <span class="mono">AUTH_REFRESH_TOKEN_INVALID</span> with status 400 and the envelope above.</li>
+</ul>
+
+<h3>Not verified, or simulated</h3>
+<ul class="tight">
+  <li>Payments run through a simulated gateway unless a Stripe key is configured. No real money has moved, and the real Stripe path has not been exercised against a live account.</li>
+  <li>Google sign-in is verified from the code and from the endpoint's behaviour with no client configured. A real Google client has not been used end to end.</li>
+  <li>Email is English only. In-app notifications are rendered in both languages, but there is no client to render an email template.</li>
+  <li>Maps use OpenStreetMap data: OSRM for routing and Nominatim for place search, both free and rate limited, with no traffic data. Routing near small villages can prefer local streets over the main road.</li>
+  <li>Driver offers arrive over the notification websocket with a fifteen second polling fallback. If the socket drops, an offer can take up to one poll interval to appear.</li>
+  <li>Dispatch is single batch. If every offered driver declines, the ride waits for the stale-ride expiry job instead of escalating to the next batch.</li>
+  <li>Ride history returns the latest hundred rides; there is no pagination for it.</li>
+  <li>The load test is a smoke test of the request path, not a capacity measurement, and its numbers vary with the shared runner.</li>
+  <li>Nothing is deployed from this repository. The deployment guide describes one path, and no host runs it.</li>
+</ul>
+
+<h2>10. Repository layout</h2>
+<table>
+  <tr><th>Path</th><th>What is in it</th></tr>
+  <tr><td class="k">auth-service, user-service, ride-service, location-service, pricing-service, payment-service, rating-service, map-service, notification-service</td><td>One Spring Boot service each, with its own <span class="mono">db/migration</span> folder, tests and Dockerfile.</td></tr>
+  <tr><td class="k">api-gateway, eureka-server, config-server</td><td>The edge: routing and rate limits, service discovery, configuration.</td></tr>
+  <tr><td class="k">api-contract</td><td>The shared envelope, the error codes per area, and the request-id helpers.</td></tr>
+  <tr><td class="k">config-repo</td><td>Configuration per service, served by the config server.</td></tr>
+  <tr><td class="k">frontend</td><td>The Angular app: rider and driver screens, the i18n tables, the code-to-text map, the notification templates.</td></tr>
+  <tr><td class="k">e2e-browser</td><td>The Chromium journey that drives the running stack and captures the screenshots used in the README.</td></tr>
+  <tr><td class="k">scripts</td><td>Start, reset, end-to-end and load-test entry points.</td></tr>
+  <tr><td class="k">docs</td><td>This report, the milestone notes, the runbooks, the deployment guide and the screenshots.</td></tr>
+  <tr><td class="k">docker-compose.yml, docker-compose.e2e.yml, docker-compose.prod.yml</td><td>The stack, the stack plus MailHog for tests, and the production shape.</td></tr>
+</table>
+
+<h2>11. Running it from a clean checkout</h2>
+<p>Docker and Docker Compose are the only requirements. The start script writes a <span class="mono">.env</span> with random secrets for anything that is missing, keeps any value that is already set, starts every service plus MailHog and the frontend, waits for health, and prints the URLs.</p>
+<pre>git clone https://github.com/mohammedhany990/ridehailingsystem.git
+cd ridehailingsystem
+./scripts/start.sh</pre>
+<p>The app is then on <span class="mono">http://localhost:8080</span>, the gateway on <span class="mono">8888</span>, MailHog on <span class="mono">8025</span> for the signup and reset codes. Optional values in <span class="mono">.env</span>: Stripe test keys for the real card sheet, a Google client id for the Google button, and SMTP credentials if the mail should not go through MailHog. Everything else has a working default, which is why the stack comes up without any key at all.</p>
+
+</body>
+</html>

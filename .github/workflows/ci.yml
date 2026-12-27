@@ -33,11 +33,13 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Build ${{ matrix.service }}
+        env:
+          MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retryHandler.class=standard -Daether.connector.requestTimeout=600000 -Daether.connector.connectTimeout=60000"
         run: |
           if [ "${{ matrix.service }}" = "notification-service" ] || [ "${{ matrix.service }}" = "payment-service" ] || [ "${{ matrix.service }}" = "ride-service" ] || [ "${{ matrix.service }}" = "pricing-service" ] || [ "${{ matrix.service }}" = "rating-service" ]; then
-            mvn -B -pl ${{ matrix.service }} -am clean verify -Dmaven.compiler.showDeprecation=true
+            mvn -B -s docker/maven-settings.xml -pl ${{ matrix.service }} -am clean verify -Dmaven.compiler.showDeprecation=true
           else
-            mvn -B -pl ${{ matrix.service }} -am clean package -DskipTests -Dmaven.compiler.showDeprecation=true
+            mvn -B -s docker/maven-settings.xml -pl ${{ matrix.service }} -am clean package -DskipTests -Dmaven.compiler.showDeprecation=true
           fi
       - name: Upload coverage report
         if: matrix.service == 'notification-service' || matrix.service == 'payment-service'
@@ -142,6 +144,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run the browser journey
         working-directory: e2e-browser
+        env:
+          SHOT_TOUR: "1"
         run: node journey.mjs
       - name: Load test (k6)
         continue-on-error: true

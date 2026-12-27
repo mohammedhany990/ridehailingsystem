@@ -209,7 +209,7 @@ const TIERS: TierOption[] = [
               </div>
               <div class="tier-price">
                 @if (tier.estimate) {
-                  <strong>{{ tier.estimate.estimatedMinFare | number: '1.0-0' }}–{{ tier.estimate.estimatedMaxFare | number: '1.0-0' }}</strong>
+                  <strong><bdi>{{ tier.estimate.estimatedMinFare | number: '1.0-0' }}–{{ tier.estimate.estimatedMaxFare | number: '1.0-0' }}</bdi></strong>
                   <span>{{ tier.estimate.currency | cur }}</span>
                 } @else if (!estimatesFailed()) {
                   <span class="shimmer"></span>

@@ -495,6 +495,153 @@ try {
   await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
   expect(true, 'rider: signs in with the password set through the reset screen');
   await shot(rider, 'rider-17-reset-signed-in');
+
+  if (process.env.SHOT_TOUR === '1') {
+    try {
+      await rider.setViewportSize({ width: 1440, height: 800 });
+      await driver.setViewportSize({ width: 1440, height: 800 });
+      await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+      await driver.waitForTimeout(1500);
+      if (await driver.locator('.offline-btn').count() === 0) {
+        await driver.click('button:has-text("Go online")', { timeout: 20000 }).catch(() => {});
+        await driver.waitForTimeout(3000);
+        if (await driver.locator('[data-testid=driver-need-location]').count() > 0) {
+          await driver.click('[data-testid=driver-locate]').catch(() => {});
+          await driver.waitForSelector('[data-testid=loc-yes]', { timeout: 15000 }).catch(() => {});
+          await driver.click('[data-testid=loc-yes]').catch(() => {});
+          await driver.waitForTimeout(1000);
+          await driver.click('button:has-text("Go online")', { timeout: 20000 }).catch(() => {});
+          await driver.waitForTimeout(3000);
+        }
+      }
+      expect(await driver.locator('.offline-btn').count() === 1, 'tour: the driver is online before the screenshots');
+      const combos = [
+        { lang: 'en', theme: 'light', tag: 'en-light' },
+        { lang: 'en', theme: 'dark', tag: 'en-dark' },
+        { lang: 'ar', theme: 'light', tag: 'ar-light' },
+        { lang: 'ar', theme: 'dark', tag: 'ar-dark' },
+      ];
+      const prices = {};
+      for (const combo of combos) {
+        const label = (name) => `shot-${combo.tag}-${name}`;
+        await rider.evaluate(({ lang, theme }) => {
+          localStorage.setItem('rh.lang', lang);
+          localStorage.setItem('rh.theme', theme);
+          localStorage.removeItem('rh.access_token');
+          localStorage.removeItem('rh.refresh_token');
+        }, combo);
+
+        await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('#email', { timeout: 30000 });
+        await rider.waitForTimeout(700);
+        await shot(rider, label('forgot-password'));
+
+        await rider.goto(`${BASE}/reset-password?email=${encodeURIComponent(RIDER.email)}`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('#otp', { timeout: 30000 });
+        await rider.waitForTimeout(700);
+        await shot(rider, label('reset-password'));
+
+        await rider.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('#email', { timeout: 30000 });
+        await rider.waitForTimeout(700);
+        await shot(rider, label('sign-in'));
+
+        await rider.fill('#email', RIDER.email);
+        await rider.fill('#password', NEW_PASS);
+        await rider.click('button.submit');
+        await rider.waitForSelector('.bottom-nav', { timeout: 40000 });
+        await rider.waitForTimeout(3000);
+        await shot(rider, label('home'));
+
+        await rider.click('.locate-btn');
+        if (await rider.waitForSelector('[data-testid=loc-yes]', { timeout: 15000 }).catch(() => null)) {
+          await rider.click('[data-testid=loc-yes]');
+        }
+        await rider.waitForSelector('.hint-card >> text=/Dropoff|الوجهة/', { timeout: 20000 });
+        await rider.waitForTimeout(1500);
+        await rider.fill('#destination-search', 'Tahrir');
+        await rider.waitForSelector('.search-result', { timeout: 40000 });
+        await rider.locator('.search-result').first().click();
+        await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 15000 });
+        await rider.waitForTimeout(1200);
+        await rider.click('[data-testid=dest-confirm-btn]');
+        await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+        await rider.waitForTimeout(2000);
+        await shot(rider, label('vehicle-types'));
+
+        for (const tier of ['MOTO', 'COMFORT', 'XL', 'PREMIUM', 'STANDARD']) {
+          await rider.click(`[data-vehicle=${tier}]`);
+          await rider.waitForFunction(() => { const b = document.querySelector('[data-testid=vehicle-continue]'); return b && !b.disabled; }, null, { timeout: 60000 });
+          await rider.click('[data-testid=vehicle-continue]');
+          await rider.waitForSelector('.tier-price strong', { timeout: 60000 });
+          await rider.waitForTimeout(1500);
+          prices[`${combo.tag}:${tier}`] = ((await rider.textContent('.tier-price')) ?? '').replace(/\s+/g, ' ').trim();
+          if (tier !== 'STANDARD') {
+            await rider.click('[data-testid=change-vehicle]');
+            await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 30000 });
+            await rider.waitForTimeout(600);
+          }
+        }
+        await shot(rider, label('request-sheet'));
+
+        await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('.locate-btn', { timeout: 30000 });
+        await rider.click('[data-testid=bell]');
+        await rider.waitForSelector('[data-testid=notif-panel]', { timeout: 20000 });
+        await rider.waitForTimeout(1500);
+        const shown = await rider.locator('[data-testid=notif-item]').count();
+        expect(shown > 0, `tour ${combo.tag}: notification panel shows ${shown} notifications`);
+        await shot(rider, label('notifications'));
+
+        await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('.ride-card', { timeout: 30000 });
+        await rider.waitForTimeout(1500);
+        await shot(rider, label('trips'));
+
+        await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('.stats', { timeout: 30000 });
+        await rider.evaluate(() => document.querySelector('.content')?.scrollTo(0, 99999));
+        await rider.waitForTimeout(800);
+        await shot(rider, label('profile'));
+
+        await driver.evaluate(({ lang, theme }) => {
+          localStorage.setItem('rh.lang', lang);
+          localStorage.setItem('rh.theme', theme);
+        }, combo);
+        await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+        await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+        await driver.waitForTimeout(1500);
+        if (await driver.locator('[data-testid=go-offline]').count() === 0) {
+          await driver.click('button.cta', { timeout: 10000 }).catch(() => {});
+          await driver.waitForSelector('[data-testid=go-offline]', { timeout: 15000 }).catch(() => {});
+        }
+        for (let attempt = 0; attempt < 6; attempt++) {
+          if (await driver.locator('[data-testid=driver-loc-bar] .lb-text[aria-expanded=true]').count() === 0) break;
+          await driver.click('[data-testid=driver-loc-bar] .lb-text').catch(() => {});
+          await driver.waitForTimeout(700);
+        }
+        await driver.waitForTimeout(1500);
+        expect(await driver.locator('[data-testid=go-offline]').count() === 1, `tour ${combo.tag}: the driver screen shows the driver online`);
+        await shot(driver, label('driver'));
+      }
+      const token = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+      for (const tier of ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM']) {
+        const res = await rider.request.post(`${BASE}/api/pricing/estimate`, {
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          data: { vehicleType: tier, distanceKm: 10, durationMin: 20, pickupLat: 30.0444, pickupLng: 31.2357, dropoffLat: 30.0444, dropoffLng: 31.3400 },
+        });
+        const body = await res.json().catch(() => null);
+        prices[`sample:${tier}`] = body?.data
+          ? `${body.data.estimatedMinFare}-${body.data.estimatedMaxFare} ${body.data.currency}`
+          : `HTTP ${res.status()} ${body?.code ?? ''}`.trim();
+      }
+      console.log('PRICE TABLE ' + JSON.stringify(prices));
+    } catch (e) {
+      problem('screenshot tour aborted: ' + e.message);
+      await rider.screenshot({ path: `${SHOTS}/ABORT-tour.png` }).catch(() => {});
+    }
+  }
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {

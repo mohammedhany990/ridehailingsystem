@@ -36,7 +36,7 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
   },
   RIDE_OFFER_CLOSED_DRIVER: {
     title: { en: 'Request closed', ar: 'تم إغلاق الطلب' },
-    body: { en: 'This request is no longer available.{reason}', ar: 'هذا الطلب لم يعد متاحاً.{reason}' },
+    body: { en: 'This request is no longer available. {reason}', ar: 'هذا الطلب لم يعد متاحاً. {reason}' },
   },
   RIDE_ACCEPTED_RIDER: {
     title: { en: 'Driver on the way', ar: 'السائق في الطريق' },
@@ -64,11 +64,11 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
   },
   RIDE_CANCELLED_RIDER: {
     title: { en: 'Ride cancelled', ar: 'تم إلغاء الرحلة' },
-    body: { en: 'Your ride was cancelled.{reason}', ar: 'تم إلغاء رحلتك.{reason}' },
+    body: { en: 'Your ride was cancelled. {reason}', ar: 'تم إلغاء رحلتك. {reason}' },
   },
   RIDE_CANCELLED_DRIVER: {
     title: { en: 'Ride cancelled', ar: 'تم إلغاء الرحلة' },
-    body: { en: 'This ride was cancelled.{reason}', ar: 'تم إلغاء هذه الرحلة.{reason}' },
+    body: { en: 'This ride was cancelled. {reason}', ar: 'تم إلغاء هذه الرحلة. {reason}' },
   },
   FARE_OFFERED_RIDER: {
     title: { en: 'New fare offer', ar: 'عرض أجرة جديد' },
@@ -112,7 +112,7 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
   },
   PAYMENT_FAILED_RIDER: {
     title: { en: 'Payment failed', ar: 'فشل الدفع' },
-    body: { en: 'Your payment for this ride failed.{reason}', ar: 'فشل دفع هذه الرحلة.{reason}' },
+    body: { en: 'Your payment for this ride failed. {reason}', ar: 'فشل دفع هذه الرحلة. {reason}' },
   },
   PAYMENT_FAILED_DRIVER: {
     title: { en: 'Payment failed', ar: 'فشل الدفع' },
