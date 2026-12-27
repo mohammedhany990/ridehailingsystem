@@ -4,6 +4,6 @@ import org.springframework.http.HttpStatus;
 
 public class InvalidRefreshToken  extends BaseException {
     public InvalidRefreshToken(String message) {
-        super(message, HttpStatus.BAD_REQUEST);
+        super(message, HttpStatus.UNAUTHORIZED);
     }
 }
