@@ -495,6 +495,58 @@ try {
   await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
   expect(true, 'rider: signs in with the password set through the reset screen');
   await shot(rider, 'rider-17-reset-signed-in');
+
+  if (process.env.SHOT_TOUR === '1') {
+    const combos = [
+      { lang: 'en', theme: 'light', tag: 'en-light' },
+      { lang: 'en', theme: 'dark', tag: 'en-dark' },
+      { lang: 'ar', theme: 'light', tag: 'ar-light' },
+      { lang: 'ar', theme: 'dark', tag: 'ar-dark' },
+    ];
+    for (const combo of combos) {
+      const label = (name) => `shot-${combo.tag}-${name}`;
+      await rider.evaluate(({ lang, theme }) => {
+        localStorage.setItem('rh.lang', lang);
+        localStorage.setItem('rh.theme', theme);
+      }, combo);
+      await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'domcontentloaded' });
+      await rider.waitForSelector('#email', { timeout: 30000 }).catch(() => {});
+      await shot(rider, label('forgot-password'));
+      await rider.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+      await rider.waitForSelector('#email', { timeout: 30000 }).catch(() => {});
+      await shot(rider, label('sign-in'));
+      await rider.fill('#email', RIDER.email);
+      await rider.fill('#password', NEW_PASS);
+      await rider.click('button.submit');
+      await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
+      await rider.waitForTimeout(1500);
+      await shot(rider, label('home'));
+      await rider.click('.locate-btn').catch(() => {});
+      await rider.waitForSelector('.hint-card >> text=/Dropoff|الوجهة|ينزل/', { timeout: 20000 }).catch(() => {});
+      const search = rider.locator('.search-box input, input[type=search]').first();
+      await search.fill('Tahrir').catch(() => {});
+      await rider.waitForTimeout(2500);
+      await rider.locator('.suggestion, .result, li').first().click({ timeout: 15000 }).catch(() => {});
+      await rider.waitForTimeout(1500);
+      await rider.locator('[data-testid=dest-confirm-btn]').click({ timeout: 15000 }).catch(() => {});
+      await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 30000 }).catch(() => {});
+      await rider.waitForTimeout(2000);
+      await shot(rider, label('vehicle-prices'));
+      await rider.locator('[data-testid=vehicle-sheet] .tier').first().click({ timeout: 10000 }).catch(() => {});
+      await rider.locator('[data-testid=vehicle-continue]').click({ timeout: 10000 }).catch(() => {});
+      await rider.waitForTimeout(2500);
+      await shot(rider, label('request-sheet'));
+      await rider.locator('[data-testid=notif-bell], .bell, [aria-label*=otification]').first().click({ timeout: 10000 }).catch(() => {});
+      await rider.waitForTimeout(1200);
+      await shot(rider, label('notifications'));
+      await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
+      await rider.waitForSelector('.ride-card', { timeout: 20000 }).catch(() => {});
+      await shot(rider, label('trips'));
+      await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
+      await rider.waitForSelector('.stats, .page', { timeout: 20000 }).catch(() => {});
+      await shot(rider, label('profile'));
+    }
+  }
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {

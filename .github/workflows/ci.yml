@@ -142,6 +142,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run the browser journey
         working-directory: e2e-browser
+        env:
+          SHOT_TOUR: "1"
         run: node journey.mjs
       - name: Load test (k6)
         continue-on-error: true
