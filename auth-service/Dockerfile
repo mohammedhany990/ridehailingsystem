@@ -31,7 +31,7 @@ WORKDIR /app
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 # Copy only the compiled JAR from the build stage
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/auth-service/target/*.jar app.jar
 
 # Give ownership to non-root user
 RUN chown appuser:appgroup app.jar
