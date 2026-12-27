@@ -1,11 +1,13 @@
+# syntax=docker/dockerfile:1.7
 # ── Build stage ───────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /app
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:resolve -B -q 2>/dev/null || true
-COPY src src
-RUN ./mvnw package -DskipTests -B -q
+
+COPY docker/maven-settings.xml ./maven-settings.xml
+ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retryHandler.class=standard -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 -Daether.connector.requestTimeout=600000 -Daether.connector.connectTimeout=60000 -Dmaven.wagon.rto=600000"
+COPY api-gateway/pom.xml ./pom.xml
+COPY api-gateway/src src
+RUN --mount=type=cache,target=/root/.m2 mvn -s ./maven-settings.xml package -DskipTests -B -q
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine

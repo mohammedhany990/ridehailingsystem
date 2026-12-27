@@ -1,15 +1,16 @@
+# syntax=docker/dockerfile:1.7
 # ── Build stage ───────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /app
-COPY location-service/mvnw ./mvnw
+
+COPY docker/maven-settings.xml ./maven-settings.xml
+ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retryHandler.class=standard -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 -Daether.connector.requestTimeout=600000 -Daether.connector.connectTimeout=60000 -Dmaven.wagon.rto=600000"
 COPY location-service/pom.xml ./pom.xml
-COPY location-service/.mvn .mvn
 COPY api-contract/pom.xml ./api-contract/pom.xml
 COPY api-contract/src ./api-contract/src
-RUN chmod +x mvnw && ./mvnw -B -q -f api-contract/pom.xml install -DskipTests
-RUN ./mvnw dependency:resolve -B -q 2>/dev/null || true
+RUN --mount=type=cache,target=/root/.m2 mvn -B -s ./maven-settings.xml -q -f api-contract/pom.xml install -DskipTests
 COPY location-service/src src
-RUN ./mvnw package -DskipTests -B -q
+RUN --mount=type=cache,target=/root/.m2 mvn -s ./maven-settings.xml package -DskipTests -B -q
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine
