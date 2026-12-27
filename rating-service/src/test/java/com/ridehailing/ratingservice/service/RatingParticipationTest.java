@@ -1,6 +1,8 @@
 package com.ridehailing.ratingservice.service;
 
+import com.ridehailing.ratingservice.client.AuthClient;
 import com.ridehailing.ratingservice.client.RideClient;
+import com.ridehailing.ratingservice.client.UserClient;
 import com.ridehailing.ratingservice.client.RideEnvelope;
 import com.ridehailing.ratingservice.dto.SubmitRatingRequest;
 import com.ridehailing.ratingservice.entity.PartyType;
@@ -31,7 +33,7 @@ class RatingParticipationTest {
     void setUp() {
         repository = mock(RatingRepository.class);
         rideClient = mock(RideClient.class);
-        service = new RatingService(repository, rideClient);
+        service = new RatingService(repository, rideClient, mock(AuthClient.class), mock(UserClient.class));
         rideId = UUID.randomUUID();
         rider = UUID.randomUUID();
         driver = UUID.randomUUID();
