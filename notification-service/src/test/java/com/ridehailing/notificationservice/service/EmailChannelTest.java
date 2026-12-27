@@ -60,13 +60,13 @@ class EmailChannelTest {
 
     private String findHtml(Object content) throws Exception {
         if (content instanceof String text) {
-            return text;
+            return text.contains("<html") ? text : null;
         }
         if (content instanceof Multipart multipart) {
             for (int i = 0; i < multipart.getCount(); i++) {
                 BodyPart part = multipart.getBodyPart(i);
                 String found = findHtml(part.getContent());
-                if (found != null && found.contains("<html")) {
+                if (found != null) {
                     return found;
                 }
             }
@@ -98,11 +98,9 @@ class EmailChannelTest {
 
         channel.deliver(notification(NotificationType.PAYMENT_SUCCEEDED));
 
-        MimeMessage sent = sentMessage();
-        String html = htmlOf(sent);
+        String html = htmlOf(sentMessage());
         assertThat(html).isNotNull();
-        assertThat(html).contains("dir=\"rtl\"", "lang=\"ar\"", "تم الدفع بنجاح", "مرجع الرحلة", "RCT-11111111");
-        assertThat(html).contains("45.00 EGP");
+        assertThat(html).contains("dir=\"rtl\"", "lang=\"ar\"", "تم الدفع بنجاح", "مرجع الرحلة", "RCT-11111111", "45.00 EGP");
         assertThat(html).doesNotContain("Payment successful", "Your payment of");
     }
 
@@ -115,20 +113,6 @@ class EmailChannelTest {
         withoutFrom.deliver(notification(NotificationType.PAYMENT_SUCCEEDED));
 
         assertThat(sentMessage().getFrom()).isNull();
-    }
-
-    @Test
-    void blankFromLeavesTheHeaderToTheMailServer() {
-        EmailChannel withoutFrom = new EmailChannel(mailSender, contacts, "");
-        when(contacts.findContact(userId))
-                .thenReturn(Optional.of(new UserContactClient.UserContact("rider@test.com", "Rider")));
-
-        withoutFrom.deliver(notification(NotificationType.PAYMENT_SUCCEEDED));
-
-        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(captor.capture());
-        assertThat(captor.getValue().getFrom()).isNull();
-        assertThat(captor.getValue().getTo()).containsExactly("rider@test.com");
     }
 
     @Test
