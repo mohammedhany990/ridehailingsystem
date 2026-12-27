@@ -7,16 +7,19 @@ FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
+COPY docker/maven-settings.xml ./maven-settings.xml
+ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retryHandler.class=standard -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 -Daether.connector.requestTimeout=600000 -Daether.connector.connectTimeout=60000 -Dmaven.wagon.rto=600000"
+
 # The service depends on the shared contract module, so the build context is the
 # repository root and the contract is installed first.
 COPY api-contract/pom.xml ./api-contract/pom.xml
 COPY api-contract/src ./api-contract/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -f api-contract/pom.xml install -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B -s ./maven-settings.xml -f api-contract/pom.xml install -DskipTests
 
 COPY auth-service/pom.xml ./auth-service/pom.xml
 
 COPY auth-service/src ./auth-service/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -f auth-service/pom.xml package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B -s ./maven-settings.xml -f auth-service/pom.xml package -DskipTests
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Run
