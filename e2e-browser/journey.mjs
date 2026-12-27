@@ -354,6 +354,12 @@ try {
   console.log('INFO driver cleared the cancelled ride after ms', Date.now() - t0);
   expect(await driver.locator('button:has-text("Start trip")').count() === 0, 'driver: Start trip disappears after the rider cancels (real stack)');
   await shot(driver, 'driver-12-rider-cancelled');
+  expect(await driver.locator('[data-testid=driver-notice-close]').count() === 1, 'driver: the notice toast has a close X');
+  await driver.click('[data-testid=driver-notice-close]');
+  await driver.waitForFunction(() => document.querySelectorAll('[data-testid=driver-notice]').length === 0, null, { timeout: 15000 });
+  expect(true, 'driver: clicking the X dismisses the notice toast');
+  await driver.waitForTimeout(1500);
+  expect(await driver.locator('[data-testid=driver-notice]').count() === 0, 'driver: the dismissed toast does not come back on the next render');
   await driver.waitForSelector('.pill', { timeout: 10000 });
   expect(true, 'driver: back online and waiting after the rider cancelled');
 
@@ -372,6 +378,24 @@ try {
   await driver.waitForSelector('[data-testid=driver-notice]', { timeout: 20000 });
   expect(/cancelled/i.test(await driver.locator('[data-testid=driver-notice]').innerText()), 'driver: confirmed cancel clears the ride and shows a notice (real stack)');
   await shot(driver, 'driver-12b-you-cancelled');
+  await driver.evaluate(() => {
+    window.__behindClicks = 0;
+    document.addEventListener('click', (e) => {
+      const t = e.target;
+      if (!(t instanceof Element) || !t.closest('.toast')) window.__behindClicks++;
+    }, true);
+  });
+  const noticeBox = await driver.locator('[data-testid=driver-notice]').boundingBox();
+  const noticeY = noticeBox.y + noticeBox.height / 2;
+  const noticeX = noticeBox.x + noticeBox.width / 2;
+  await driver.mouse.move(noticeX, noticeY);
+  await driver.mouse.down();
+  for (let i = 1; i <= 8; i++) await driver.mouse.move(noticeX - (noticeBox.width / 8) * i, noticeY, { steps: 2 });
+  await driver.mouse.up();
+  await driver.waitForFunction(() => document.querySelectorAll('[data-testid=driver-notice]').length === 0, null, { timeout: 15000 });
+  expect(true, 'driver: swiping the notice toast away dismisses it');
+  expect(await driver.evaluate(() => window.__behindClicks) === 0, 'driver: the swipe does not fire the action behind the toast');
+  await shot(driver, 'driver-12c-toast-swiped');
   await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 45000 });
   expect(true, 'rider: screen clears after the driver cancelled (real stack)');
   await shot(rider, 'rider-12b-driver-cancelled');
