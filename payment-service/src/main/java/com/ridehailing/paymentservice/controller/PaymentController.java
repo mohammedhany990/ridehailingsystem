@@ -1,6 +1,7 @@
 package com.ridehailing.paymentservice.controller;
 
-import com.ridehailing.paymentservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.PaymentCode;
 import com.ridehailing.paymentservice.dto.ChargeResponse;
 import com.ridehailing.paymentservice.dto.PaymentConfigResponse;
 import com.ridehailing.paymentservice.dto.PaymentResponse;
@@ -40,7 +41,7 @@ public class PaymentController {
             rows.removeIf(r -> today.getEarningDate().equals(r.getEarningDate()));
             rows.add(0, today);
         });
-        return ResponseEntity.ok(ApiResponse.success("Daily earnings fetched", rows));
+        return ResponseEntity.ok(ApiResponse.success(PaymentCode.DAILY_EARNINGS_FETCHED, "Daily earnings fetched", rows));
     }
 
     @GetMapping("/me")
@@ -50,6 +51,7 @@ public class PaymentController {
             @RequestParam(defaultValue = "20") int size) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.PAYMENTS_RETRIEVED,
                 "Payments retrieved",
                 paymentService.historyForRider(userId, PageRequest.of(page, size))));
     }
@@ -61,6 +63,7 @@ public class PaymentController {
             @RequestParam(defaultValue = "20") int size) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.DRIVER_PAYMENTS_RETRIEVED,
                 "Driver payments retrieved",
                 paymentService.historyForDriver(userId, PageRequest.of(page, size))));
     }
@@ -71,6 +74,7 @@ public class PaymentController {
             @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.RECEIPT_RETRIEVED,
                 "Receipt retrieved",
                 paymentService.receiptForRide(rideId, userId)));
     }
@@ -80,7 +84,7 @@ public class PaymentController {
             @PathVariable UUID id,
             @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
-        return ResponseEntity.ok(ApiResponse.success("Payment retrieved", paymentService.getOwned(id, userId)));
+        return ResponseEntity.ok(ApiResponse.success(PaymentCode.PAYMENT_RETRIEVED, "Payment retrieved", paymentService.getOwned(id, userId)));
     }
 
     @PostMapping("/{id}/charge")
@@ -90,6 +94,7 @@ public class PaymentController {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         PaymentService.ChargeResult result = paymentService.initiateCharge(id, userId);
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.CHARGE_INITIATED,
                 "Charge initiated",
                 ChargeResponse.from(result.payment(), result.clientSecret(), result.liveGateway())));
     }
@@ -97,6 +102,7 @@ public class PaymentController {
     @GetMapping("/config")
     public ResponseEntity<ApiResponse<PaymentConfigResponse>> config() {
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.CONFIGURATION,
                 "Payment configuration",
                 new PaymentConfigResponse(paymentService.liveGateway() ? "stripe" : "simulated",
                         paymentService.publishableKey())));
@@ -108,6 +114,7 @@ public class PaymentController {
             @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.STATUS_REFRESHED,
                 "Payment status refreshed",
                 PaymentResponse.from(paymentService.refreshFromGateway(id, userId))));
     }
@@ -118,6 +125,7 @@ public class PaymentController {
             @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.CONFIRMED,
                 "Payment confirmed (simulated)",
                 PaymentResponse.from(paymentService.confirmSimulated(id, userId))));
     }

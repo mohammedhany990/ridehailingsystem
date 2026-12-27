@@ -511,7 +511,9 @@ services:
   payment-service:
     <<: *spring-service
     container_name: payment-service
-    build: ./payment-service
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
     ports:
       - "8086:8086"
     environment:

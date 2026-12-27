@@ -51,6 +51,8 @@ export const API_CODES: Record<string, CodeText> = {
   LOCATION_DRIVER_NOT_FOUND: { en: 'Your driver location is not known yet', ar: 'موقع السائق غير معروف بعد' },
   LOCATION_REQUEST_INVALID: { en: 'That location value is not valid', ar: 'قيمة الموقع غير صحيحة' },
   NOTIFICATION_NOT_FOUND: { en: 'This notification no longer exists', ar: 'هذا التنبيه غير موجود' },
+  PAYMENT_NOT_FOUND: { en: 'This payment no longer exists', ar: 'هذه الدفعة غير موجودة' },
+  PAYMENT_STATE_INVALID: { en: 'This payment cannot be changed now', ar: 'لا يمكن تغيير هذه الدفعة الآن' },
 };
 
 export function codeText(code: string | null | undefined, lang: 'ar' | 'en'): string | null {

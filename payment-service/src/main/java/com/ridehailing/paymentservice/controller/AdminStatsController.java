@@ -1,6 +1,7 @@
 package com.ridehailing.paymentservice.controller;
 
-import com.ridehailing.paymentservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.PaymentCode;
 import com.ridehailing.paymentservice.dto.AdminStatsResponse;
 import com.ridehailing.paymentservice.entity.PaymentStatus;
 import com.ridehailing.paymentservice.repository.PaymentRepository;
@@ -35,6 +36,6 @@ public class AdminStatsController {
                 revenueToday == null ? BigDecimal.ZERO : revenueToday,
                 "EGP"
         );
-        return ResponseEntity.ok(ApiResponse.success("Admin stats fetched", stats));
+        return ResponseEntity.ok(ApiResponse.success(PaymentCode.ADMIN_STATS_FETCHED, "Admin stats fetched", stats));
     }
 }
