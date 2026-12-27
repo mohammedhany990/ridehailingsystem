@@ -1,6 +1,10 @@
 package com.ridehailing.locationservice.service;
 
-import com.ridehailing.locationservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.LocationCode;
+
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.LocationCode;
 import com.ridehailing.locationservice.dto.*;
 import com.ridehailing.locationservice.entity.DriverLocation;
 import com.ridehailing.locationservice.entity.LocationHistory;
@@ -124,11 +128,11 @@ public class LocationService {
             LocationResponse response = locationMapper.toResponse(location);
             locationBroadcaster.broadcast(response);
 
-            return ApiResponse.success("Location updated", response);
+            return ApiResponse.success(LocationCode.LOCATION_UPDATED, "Location updated", response);
 
         } catch (Exception e) {
             log.error("Broadcast failed driver={}", driverId, e);
-            return ApiResponse.success("Location updated but broadcast failed", null);
+            return ApiResponse.success(LocationCode.LOCATION_UPDATED_BROADCAST_FAILED, "Location updated but broadcast failed", null);
         }
     }
 
@@ -140,6 +144,7 @@ public class LocationService {
 
         if (snapshot != null) {
             return ApiResponse.success(
+                    LocationCode.LOCATION_FETCHED,
                     "Location fetched from cache",
                     locationMapper.toResponse(snapshot)
             );
@@ -157,6 +162,7 @@ public class LocationService {
         }
 
         return ApiResponse.success(
+                LocationCode.LOCATION_FETCHED,
                 "Location fetched from database",
                 locationMapper.toResponse(location)
         );
@@ -173,7 +179,7 @@ public class LocationService {
                 redisLocationService.findNearbyGeo(circle, request.getLimit());
 
         if (geoResults == null || geoResults.getContent().isEmpty()) {
-            return ApiResponse.success("Nearby drivers fetched: 0", List.of());
+            return ApiResponse.success(LocationCode.NEARBY_DRIVERS_FETCHED, "Nearby drivers fetched: 0", List.of());
         }
 
         List<String> driverIds = geoResults.getContent()
@@ -202,6 +208,7 @@ public class LocationService {
         }
 
         return ApiResponse.success(
+                LocationCode.NEARBY_DRIVERS_FETCHED,
                 "Nearby drivers fetched: " + results.size(),
                 results
         );
@@ -215,7 +222,7 @@ public class LocationService {
                         .map(locationMapper::toHistoryResponse)
                         .toList();
 
-        return ApiResponse.success("History fetched", history);
+        return ApiResponse.success(LocationCode.HISTORY_FETCHED, "History fetched", history);
     }
 
     public ApiResponse<Void> heartbeat(String driverId) {
@@ -237,7 +244,7 @@ public class LocationService {
 
         log.debug("Heartbeat updated driverId={}", driverId);
 
-        return ApiResponse.success("Heartbeat updated", null);
+        return ApiResponse.success(LocationCode.HEARTBEAT_UPDATED, "Heartbeat updated", null);
     }
 
     public ApiResponse<Void> removeDriverLocation(String driverId) {
@@ -253,6 +260,6 @@ public class LocationService {
 
         log.info("Driver {} removed", driverId);
 
-        return ApiResponse.success("Driver removed", null);
+        return ApiResponse.success(LocationCode.DRIVER_REMOVED, "Driver removed", null);
     }
 }

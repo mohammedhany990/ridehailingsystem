@@ -1,6 +1,6 @@
 package com.ridehailing.locationservice.controller;
 
-import com.ridehailing.locationservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.locationservice.dto.*;
 import com.ridehailing.locationservice.service.LocationService;
 import io.swagger.v3.oas.annotations.Operation;

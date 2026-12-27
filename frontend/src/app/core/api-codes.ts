@@ -48,6 +48,8 @@ export const API_CODES: Record<string, CodeText> = {
   RATING_SELF_NOT_ALLOWED: { en: 'You cannot rate yourself', ar: 'لا يمكنك تقييم نفسك' },
   RATING_NOT_PARTICIPANT: { en: 'You were not part of this ride', ar: 'لم تكن طرفاً في هذه الرحلة' },
   RATING_ALREADY_SUBMITTED: { en: 'You already rated this ride', ar: 'لقد قيّمت هذه الرحلة بالفعل' },
+  LOCATION_DRIVER_NOT_FOUND: { en: 'Your driver location is not known yet', ar: 'موقع السائق غير معروف بعد' },
+  LOCATION_REQUEST_INVALID: { en: 'That location value is not valid', ar: 'قيمة الموقع غير صحيحة' },
 };
 
 export function codeText(code: string | null | undefined, lang: 'ar' | 'en'): string | null {

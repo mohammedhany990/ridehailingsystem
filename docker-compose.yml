@@ -472,7 +472,9 @@ services:
   location-service:
     <<: *spring-service
     container_name: location-service
-    build: ./location-service
+    build:
+      context: .
+      dockerfile: location-service/Dockerfile
 
     ports:
       - "8084:8084"
