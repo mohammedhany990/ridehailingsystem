@@ -8,9 +8,9 @@ ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retry
 COPY location-service/pom.xml ./pom.xml
 COPY api-contract/pom.xml ./api-contract/pom.xml
 COPY api-contract/src ./api-contract/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -s ./maven-settings.xml -q -f api-contract/pom.xml install -DskipTests
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -s ./maven-settings.xml -q -f api-contract/pom.xml install -DskipTests
 COPY location-service/src src
-RUN --mount=type=cache,target=/root/.m2 mvn -s ./maven-settings.xml package -DskipTests -B -q
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -s ./maven-settings.xml package -DskipTests -B -q
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine
