@@ -51,7 +51,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Object>> handleConstraint(ConstraintViolationException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.failure(ex.getMessage()));
+        List<ApiError> errors = ex.getConstraintViolations()
+                .stream()
+                .map(v -> new ApiError(CommonCode.VALIDATION_FAILED.value(), v.getMessage(), v.getPropertyPath().toString()))
+                .toList();
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.failure(CommonCode.VALIDATION_FAILED, ex.getMessage(), errors));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -87,6 +93,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGeneric(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse errorResponse) {
+            return ResponseEntity.status(errorResponse.getStatusCode())
+                    .body(ApiResponse.failure(CommonCode.REQUEST_REJECTED, ex.getMessage()));
+        }
         log.error("Unexpected exception: ", ex);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, CommonCode.SERVER_ERROR, "Internal server error");
     }

@@ -4,6 +4,8 @@ import { TPipe } from '../t.pipe';
 import { ThemeService } from '../../core/theme.service';
 import { I18nService } from '../../core/i18n.service';
 import { NotificationService } from '../../core/notification.service';
+import { notificationText } from '../../core/notification-text';
+import { AppNotification } from '../../core/models';
 import { AuthService } from '../../core/auth.service';
 import { ProfileService } from '../../core/profile.service';
 
@@ -44,16 +46,16 @@ import { ProfileService } from '../../core/profile.service';
           }
           @for (n of notifications.notifications().slice(0, 30); track n.id) {
             <div class="notif-item" [class.unread]="!n.read" data-testid="notif-item">
-              <strong>{{ i18n.text(n.title) }}</strong>
-              <span>{{ i18n.text(n.body) }}</span>
+              <strong>{{ notifTitle(n) }}</strong>
+              <span>{{ notifBody(n) }}</span>
             </div>
           }
         </div>
       }
       @if (notifications.toast(); as toast) {
         <div class="toast" role="status">
-          <strong>{{ i18n.text(toast.title) }}</strong>
-          <span>{{ i18n.text(toast.body) }}</span>
+          <strong>{{ notifTitle(toast) }}</strong>
+          <span>{{ notifBody(toast) }}</span>
         </div>
       }
       <nav class="bottom-nav" [attr.aria-label]="'aria.mainNav' | t">
@@ -158,5 +160,13 @@ export class ShellComponent implements OnInit {
     this.notifications.load().subscribe({ error: () => {} });
     this.notifications.connect();
     this.profile.load().subscribe({ error: () => {} });
+  }
+
+  notifTitle(n: AppNotification): string {
+    return notificationText(n, this.i18n.lang()).title;
+  }
+
+  notifBody(n: AppNotification): string {
+    return notificationText(n, this.i18n.lang()).body;
   }
 }

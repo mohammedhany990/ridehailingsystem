@@ -84,6 +84,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGenericException(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse errorResponse) {
+            return ResponseEntity.status(errorResponse.getStatusCode())
+                    .body(ApiResponse.failure(CommonCode.REQUEST_REJECTED, ex.getMessage()));
+        }
 
         log.error("Unexpected exception: ", ex);
 

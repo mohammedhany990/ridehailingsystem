@@ -104,11 +104,16 @@ public class GlobalExceptionHandler {
 
         log.error("Runtime exception occurred", ex);
 
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.failure(ex.getMessage()));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.failure(CommonCode.REQUEST_REJECTED, ex.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGeneric(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse errorResponse) {
+            return ResponseEntity.status(errorResponse.getStatusCode())
+                    .body(ApiResponse.failure(CommonCode.REQUEST_REJECTED, ex.getMessage()));
+        }
 
         log.error("Unexpected exception occurred", ex);
 
