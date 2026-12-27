@@ -1,5 +1,7 @@
 package com.ridehailing.apigateway.config;
 
+import com.ridehailing.contract.RequestId;
+import org.slf4j.MDC;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -13,7 +15,7 @@ import java.util.regex.Pattern;
 @Component
 public class RequestIdFilter implements GlobalFilter, Ordered {
 
-    public static final String HEADER = "X-Request-Id";
+    public static final String HEADER = RequestId.HEADER;
     private static final Pattern SAFE = Pattern.compile("^[A-Za-z0-9._-]{8,64}$");
 
     static String resolve(String incoming) {
@@ -27,7 +29,8 @@ public class RequestIdFilter implements GlobalFilter, Ordered {
                 .request(exchange.getRequest().mutate().header(HEADER, id).build())
                 .build();
         mutated.getResponse().getHeaders().set(HEADER, id);
-        return chain.filter(mutated);
+        MDC.put(RequestId.KEY, id);
+        return chain.filter(mutated).doFinally(done -> MDC.remove(RequestId.KEY));
     }
 
     @Override
