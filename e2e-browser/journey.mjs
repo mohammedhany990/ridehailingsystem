@@ -45,7 +45,7 @@ async function otpFor(email) {
       const cte = (msg.Content.Headers['Content-Transfer-Encoding']?.[0] ?? '').toLowerCase();
       if (cte === 'base64') body = Buffer.from(body.replace(/[\r\n]/g, ''), 'base64').toString('utf8');
       else body = body.replace(/=\r?\n/g, '');
-      const m = body.match(/<h1>(\d{6})<\/h1>/) ?? body.match(/(\d{6})/);
+      const m = body.match(/id="otp-code">(\d{6})</) ?? body.match(/<td[^>]*>(\d{6})<\/td>/) ?? body.match(/<h1>(\d{6})<\/h1>/);
       if (m) return m[1];
     }
     await new Promise((r) => setTimeout(r, 2000));

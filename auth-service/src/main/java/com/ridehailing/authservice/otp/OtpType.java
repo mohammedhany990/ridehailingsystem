@@ -38,7 +38,7 @@ public enum OtpType {
             <td style="padding:0 32px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f6fb;border:1px solid #e3e8f2;border-radius:12px;">
             <tr>
-            <td align="center" style="padding:18px 10px 18px 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;font-weight:700;letter-spacing:10px;color:#10151f;">{code}</td>
+            <td align="center" style="padding:18px 10px 18px 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;font-weight:700;letter-spacing:10px;color:#10151f;"><span id="otp-code">{code}</span></td>
             </tr>
             </table>
             </td>
@@ -93,7 +93,7 @@ public enum OtpType {
             <td style="padding:0 32px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f6fb;border:1px solid #e3e8f2;border-radius:12px;">
             <tr>
-            <td align="center" style="padding:18px 10px 18px 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;font-weight:700;letter-spacing:10px;color:#10151f;">{code}</td>
+            <td align="center" style="padding:18px 10px 18px 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;font-weight:700;letter-spacing:10px;color:#10151f;"><span id="otp-code">{code}</span></td>
             </tr>
             </table>
             </td>

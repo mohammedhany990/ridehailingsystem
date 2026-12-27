@@ -51,8 +51,9 @@ register_and_verify() {
       else
         body=$(echo "$body" | sed 's/=\r\n//g; s/=\n//g')
       fi
-      otp=$(echo "$body" | grep -oE '<h1>[0-9]{6}</h1>' | grep -oE '[0-9]{6}' | head -1 || true)
-      [ -z "$otp" ] && otp=$(echo "$body" | grep -oE '[0-9]{6}' | head -1 || true)
+      otp=$(echo "$body" | grep -oE 'id="otp-code">[0-9]{6}<' | grep -oE '[0-9]{6}' | head -1 || true)
+      [ -z "$otp" ] && otp=$(echo "$body" | grep -oE '<td[^>]*>[0-9]{6}</td>' | grep -oE '[0-9]{6}' | head -1 || true)
+      [ -z "$otp" ] && otp=$(echo "$body" | grep -oE '<h1>[0-9]{6}</h1>' | grep -oE '[0-9]{6}' | head -1 || true)
     fi
     [ -n "$otp" ] && break
     sleep 2
