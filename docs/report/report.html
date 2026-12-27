@@ -46,7 +46,7 @@
   <tr><td class="k">HTTP endpoints</td><td>101</td></tr>
   <tr><td class="k">Backend code</td><td>336 Java files, 13,708 lines under <span class="mono">src/main</span></td></tr>
   <tr><td class="k">Backend tests</td><td>176 JUnit tests</td></tr>
-  <tr><td class="k">Browser checks</td><td>139 checks in one Chromium journey against the running stack</td></tr>
+  <tr><td class="k">Browser checks</td><td>148 checks in one Chromium journey against the running stack</td></tr>
   <tr><td class="k">Frontend</td><td>46 TypeScript files, 6,388 lines, Angular 20.3</td></tr>
   <tr><td class="k">Data</td><td>7 PostgreSQL databases, 17 tables, 15 Flyway migrations, 1 MongoDB collection</td></tr>
   <tr><td class="k">Integration</td><td>8 Feign clients, 3 Kafka listeners, 2 topics</td></tr>
@@ -162,7 +162,7 @@
 <ul class="tight">
   <li>176 JUnit tests across the twelve services: fare rules and promo arithmetic, dispatch and the atomic claim under concurrent accepts, one rating per person under concurrent submits, payment state transitions, OTP expiry and attempt limits, token refresh.</li>
   <li>A compose smoke job that boots the whole stack, including the production Angular build, and waits for every service to report healthy.</li>
-  <li>139 browser checks in one Chromium journey against that stack: registration and OTP from a real mailbox, five vehicle types each with its own fare, a promo that changes both the shown and the charged fare, a request refused when no driver of that type is online, accept, start, complete, payment, the pay button disappearing once paid, a receipt, ratings on both sides, the rating average on the profile, session recovery when an access token expires, the full reset flow, Arabic layout with no horizontal scroll at six viewports, and the notification list.</li>
+  <li>148 browser checks in one Chromium journey against that stack: registration and OTP from a real mailbox, five vehicle types, each priced by the pricing service when it is chosen, a promo that changes both the shown and the charged fare, a request refused when no driver of that type is online, accept, start, complete, payment, the pay button disappearing once paid, a receipt, ratings on both sides, the rating average on the profile, session recovery when an access token expires, the full reset flow, Arabic layout with no horizontal scroll at six viewports, and the notification list.</li>
   <li>Response codes on failure paths, checked from the journey's own network log: an invalid refresh token answers <span class="mono">AUTH_REFRESH_TOKEN_INVALID</span> with status 400 and the envelope above.</li>
 </ul>
 
