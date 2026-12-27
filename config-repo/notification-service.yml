@@ -45,7 +45,7 @@ spring:
         smtp:
           auth: true
           starttls:
-            enable: false
+            enable: ${SMTP_STARTTLS:false}
           connectiontimeout: 5000
           timeout: 5000
           writetimeout: 5000
@@ -67,7 +67,7 @@ app:
     auth-base-url: ${AUTH_SERVICE_BASE_URL:http://auth-service:8081}
     token: ${INTERNAL_SERVICE_TOKEN:}
   email:
-    from: ${NOTIFICATIONS_EMAIL_FROM:noreply@ryde.local}
+    from: ${MAIL_FROM:${SPRING_MAIL_USERNAME:}}
 
 logging:
   level:

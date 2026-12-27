@@ -24,7 +24,7 @@ public class EmailChannel implements NotificationChannel {
 
     public EmailChannel(JavaMailSender mailSender,
                         UserContactClient contacts,
-                        @Value("${app.email.from:noreply@ryde.local}") String fromAddress) {
+                        @Value("${app.email.from:}") String fromAddress) {
         this.mailSender = mailSender;
         this.contacts = contacts;
         this.fromAddress = fromAddress;
@@ -38,7 +38,9 @@ public class EmailChannel implements NotificationChannel {
         contacts.findContact(notification.getUserId()).ifPresentOrElse(contact -> {
             try {
                 SimpleMailMessage message = new SimpleMailMessage();
-                message.setFrom(fromAddress);
+                if (fromAddress != null && !fromAddress.isBlank()) {
+                    message.setFrom(fromAddress);
+                }
                 message.setTo(contact.email());
                 message.setSubject(notification.getTitle() + " - Ryde");
                 message.setText(buildBody(contact.name(), notification));

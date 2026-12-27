@@ -53,6 +53,17 @@ async function otpFor(email) {
   throw new Error('no OTP mail for ' + email);
 }
 
+async function mailFor(predicate, tries = 25) {
+  for (let i = 0; i < tries; i++) {
+    const res = await fetch(`${MAILHOG}/api/v2/messages?limit=100`);
+    const data = await res.json();
+    const msg = data.items.find(predicate);
+    if (msg) return msg;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
+}
+
 async function register(page, user, role, tag) {
   await page.goto(`${BASE}/register`, { waitUntil: 'networkidle' });
   await page.click(role === 'DRIVER' ? 'text=I want to drive' : 'text=I want a ride');
@@ -274,6 +285,11 @@ try {
   await rider.waitForFunction(() => /RCT-/.test(document.querySelector('.paid-ok')?.textContent ?? ''), null, { timeout: 30000 });
   expect(true, 'rider: simulated test-mode payment and receipt shown');
   expect(await rider.locator('button:has-text("Pay (test mode)")').count() === 0, 'rider: the pay button is gone once the ride is paid');
+  const paymentMail = await mailFor((m) => `${m.To[0].Mailbox}@${m.To[0].Domain}` === RIDER.email
+    && /payment/i.test(m.Content.Headers.Subject?.[0] ?? ''));
+  expect(!!paymentMail, 'email: the payment confirmation reached the rider mailbox');
+  const sentFrom = paymentMail ? `${paymentMail.From.Mailbox}@${paymentMail.From.Domain}` : 'none';
+  expect(sentFrom === (process.env.EXPECTED_MAIL_FROM ?? 'ryde@e2e.test'), `email: the message carries the configured From (${sentFrom})`);
   await rider.click('.rate .star[aria-label="3 star"]');
   await rider.click('.rate .rate-submit');
   await rider.waitForSelector('[data-testid=rated]', { timeout: 20000 });
