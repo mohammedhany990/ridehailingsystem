@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 1 — Build
 # Uses the full Maven + JDK image to compile and package the JAR
@@ -10,13 +11,12 @@ WORKDIR /app
 # repository root and the contract is installed first.
 COPY api-contract/pom.xml ./api-contract/pom.xml
 COPY api-contract/src ./api-contract/src
-RUN mvn -B -f api-contract/pom.xml install -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B -f api-contract/pom.xml install -DskipTests
 
 COPY auth-service/pom.xml ./auth-service/pom.xml
-RUN mvn -B -f auth-service/pom.xml dependency:go-offline
 
 COPY auth-service/src ./auth-service/src
-RUN mvn -B -f auth-service/pom.xml package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B -f auth-service/pom.xml package -DskipTests
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Run

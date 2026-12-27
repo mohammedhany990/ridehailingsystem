@@ -1,11 +1,11 @@
+# syntax=docker/dockerfile:1.7
 # ── Build stage ───────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:resolve -B -q 2>/dev/null || true
 COPY src src
-RUN ./mvnw package -DskipTests -B -q
+RUN --mount=type=cache,target=/root/.m2 ./mvnw package -DskipTests -B -q
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine
