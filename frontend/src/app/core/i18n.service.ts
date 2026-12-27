@@ -1,5 +1,4 @@
 import { Injectable, signal } from '@angular/core';
-import { translateApiMessage } from './api-messages';
 import { codeText } from './api-codes';
 
 export type Lang = 'en' | 'ar';
@@ -554,10 +553,6 @@ export class I18nService {
     if (e?.status === 403) return this.t('err.forbidden');
     if (e?.status === 429) return this.t('err.tooMany');
     return this.t(fallbackKey);
-  }
-
-  text(message: string): string {
-    return this.lang() === 'ar' ? (translateApiMessage(message) ?? message) : message;
   }
 
   t(key: string): string {
