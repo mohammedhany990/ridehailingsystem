@@ -7,7 +7,7 @@ COPY docker/maven-settings.xml ./maven-settings.xml
 ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retryHandler.class=standard -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 -Daether.connector.requestTimeout=600000 -Daether.connector.connectTimeout=60000 -Dmaven.wagon.rto=600000"
 COPY config-server/pom.xml ./pom.xml
 COPY config-server/src src
-RUN --mount=type=cache,target=/root/.m2 mvn -s ./maven-settings.xml package -DskipTests -B -q
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -s ./maven-settings.xml package -DskipTests -B -q
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine

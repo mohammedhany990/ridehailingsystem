@@ -14,12 +14,12 @@ ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=6 -Dmaven.wagon.http.retry
 # repository root and the contract is installed first.
 COPY api-contract/pom.xml ./api-contract/pom.xml
 COPY api-contract/src ./api-contract/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -s ./maven-settings.xml -f api-contract/pom.xml install -DskipTests
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -s ./maven-settings.xml -f api-contract/pom.xml install -DskipTests
 
 COPY auth-service/pom.xml ./auth-service/pom.xml
 
 COPY auth-service/src ./auth-service/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -s ./maven-settings.xml -f auth-service/pom.xml package -DskipTests
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -s ./maven-settings.xml -f auth-service/pom.xml package -DskipTests
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Run
