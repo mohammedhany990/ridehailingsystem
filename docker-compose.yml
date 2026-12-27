@@ -398,7 +398,9 @@ services:
   pricing-service:
     <<: *spring-service
     container_name: pricing-service
-    build: ./pricing-service
+    build:
+      context: .
+      dockerfile: pricing-service/Dockerfile
 
     ports:
       - "8085:8085"

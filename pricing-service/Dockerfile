@@ -1,10 +1,14 @@
 # ── Build stage ───────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:resolve -B -q 2>/dev/null || true
-COPY src src
+COPY pricing-service/mvnw ./mvnw
+COPY pricing-service/pom.xml ./pom.xml
+COPY pricing-service/.mvn .mvn
+COPY api-contract/pom.xml ./api-contract/pom.xml
+COPY api-contract/src ./api-contract/src
+RUN chmod +x mvnw && ./mvnw -B -q -f api-contract/pom.xml install -DskipTests
+RUN ./mvnw dependency:resolve -B -q 2>/dev/null || true
+COPY pricing-service/src src
 RUN ./mvnw package -DskipTests -B -q
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────

@@ -1,5 +1,8 @@
 package com.ridehailing.pricingservice.service;
 
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.PricingCode;
+
 import com.ridehailing.pricingservice.dto.*;
 import com.ridehailing.pricingservice.entity.DiscountType;
 import com.ridehailing.pricingservice.entity.FareCalculation;
@@ -162,8 +165,8 @@ public class PricingService {
 
     public ApiResponse<FareCalculationResponse> getByRideId(UUID rideId) {
         return fareCalculationRepository.findByRideId(rideId)
-                .map(fc -> ApiResponse.success("Fare found", toResponse(fc)))
-                .orElse(ApiResponse.error("No fare calculated for ride: " + rideId));
+                .map(fc -> ApiResponse.success(PricingCode.FARE_FOUND, "Fare found", toResponse(fc)))
+                .orElse(ApiResponse.failure(PricingCode.FARE_NOT_FOUND, "No fare calculated for ride: " + rideId));
     }
 
     private FareRule getRule(String vehicleType) {

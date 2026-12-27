@@ -43,6 +43,8 @@ export const API_CODES: Record<string, CodeText> = {
   RIDE_PARAMETER_INVALID: { en: 'That value is not valid', ar: 'هذه القيمة غير صحيحة' },
   RIDE_RESOURCE_NOT_FOUND: { en: 'Not found', ar: 'غير موجود' },
   RIDE_CONSTRAINT_VIOLATION: { en: 'This conflicts with an existing ride', ar: 'هذا يتعارض مع رحلة موجودة' },
+  PRICING_FARE_NOT_FOUND: { en: 'No fare has been calculated for this ride yet', ar: 'لم يتم حساب أجرة هذه الرحلة بعد' },
+  PRICING_PROMO_INVALID: { en: 'That promo code is not valid or has expired', ar: 'كود الخصم غير صحيح أو منتهي' },
 };
 
 export function codeText(code: string | null | undefined, lang: 'ar' | 'en'): string | null {
