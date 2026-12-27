@@ -22,6 +22,10 @@ public class ApiResponse<T> {
         return new ApiResponse<>(true, code.value(), message, data, List.of());
     }
 
+    public static <T> ApiResponse<T> failure(String message) {
+        return new ApiResponse<>(false, null, message, null, List.of());
+    }
+
     public static <T> ApiResponse<T> failure(ApiCode code, String message) {
         return new ApiResponse<>(false, code.value(), message, null, List.of(new ApiError(code.value(), message, null)));
     }

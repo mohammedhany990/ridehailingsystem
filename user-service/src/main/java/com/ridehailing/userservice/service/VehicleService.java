@@ -1,7 +1,8 @@
 package com.ridehailing.userservice.service;
 
 
-import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.dto.CreateVehicleRequest;
 import com.ridehailing.userservice.dto.UpdateVehicleRequest;
 import com.ridehailing.userservice.dto.VehicleResponse;
@@ -59,11 +60,7 @@ public class VehicleService {
 
         driver.setVehicle(saved);
 
-        return ApiResponse.<VehicleResponse>builder()
-                .success(true)
-                .message("Vehicle created successfully")
-                .data(mapToResponse(saved))
-                .build();
+        return ApiResponse.success(UserCode.VEHICLE_CREATED, "Vehicle created successfully", mapToResponse(saved));
     }
 
 
@@ -74,11 +71,7 @@ public class VehicleService {
                 .orElseThrow(() ->
                         new RuntimeException("Vehicle not found"));
 
-        return ApiResponse.<VehicleResponse>builder()
-                .success(true)
-                .message("Vehicle fetched successfully")
-                .data(mapToResponse(vehicle))
-                .build();
+        return ApiResponse.success(UserCode.VEHICLE_FETCHED, "Vehicle fetched successfully", mapToResponse(vehicle));
     }
 
 
@@ -100,11 +93,7 @@ public class VehicleService {
         vehicle.setColor(request.getColor());
         vehicle.setYear(request.getYear());
 
-        return ApiResponse.<VehicleResponse>builder()
-                .success(true)
-                .message("Vehicle updated successfully")
-                .data(mapToResponse(vehicle))
-                .build();
+        return ApiResponse.success(UserCode.VEHICLE_UPDATED, "Vehicle updated successfully", mapToResponse(vehicle));
     }
 
 
@@ -121,11 +110,7 @@ public class VehicleService {
 
         vehicleRepository.delete(vehicle);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Vehicle deleted successfully")
-                .data(vehicle.getId().toString())
-                .build();
+        return ApiResponse.success(UserCode.VEHICLE_DELETED, "Vehicle deleted successfully", vehicle.getId().toString());
     }
 
 

@@ -312,7 +312,9 @@ services:
   user-service:
     <<: *spring-service
     container_name: user-service
-    build: ./user-service
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
 
     ports:
       - "8082:8082"

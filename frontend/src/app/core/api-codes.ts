@@ -24,6 +24,15 @@ export const API_CODES: Record<string, CodeText> = {
   AUTH_EMAIL_SEND_FAILED: { en: 'The email could not be sent, try again', ar: 'تعذّر إرسال البريد، حاول مرة أخرى' },
   VALIDATION_FAILED: { en: 'Check the fields and try again', ar: 'راجع البيانات وحاول مرة أخرى' },
   SERVER_ERROR: { en: 'Something went wrong, try again', ar: 'حدث خطأ في الخادم، حاول مرة أخرى' },
+  USER_DRIVER_PROFILE_ALREADY_EXISTS: { en: 'You already have a driver profile', ar: 'لديك ملف سائق بالفعل' },
+  USER_DRIVER_PROFILE_NOT_FOUND: { en: 'Complete your driver profile first', ar: 'أكمل ملف السائق أولاً' },
+  USER_DRIVER_STATE_INVALID: { en: 'That action is not allowed in your current state', ar: 'هذا الإجراء غير متاح في حالتك الحالية' },
+  USER_LICENSE_NUMBER_ALREADY_EXISTS: { en: 'This licence number is already registered', ar: 'رقم الرخصة مسجل بالفعل' },
+  USER_PLATE_NUMBER_ALREADY_EXISTS: { en: 'This plate number is already registered', ar: 'رقم اللوحة مسجل بالفعل' },
+  USER_REQUEST_BODY_INVALID: { en: 'Check the details and try again', ar: 'راجع البيانات وحاول مرة أخرى' },
+  USER_PARAMETER_INVALID: { en: 'That value is not valid', ar: 'هذه القيمة غير صحيحة' },
+  USER_RESOURCE_NOT_FOUND: { en: 'Not found', ar: 'غير موجود' },
+  USER_CONSTRAINT_VIOLATION: { en: 'This conflicts with existing data', ar: 'هذا يتعارض مع بيانات موجودة' },
 };
 
 export function codeText(code: string | null | undefined, lang: 'ar' | 'en'): string | null {

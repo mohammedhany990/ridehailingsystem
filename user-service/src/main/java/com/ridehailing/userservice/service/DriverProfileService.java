@@ -1,6 +1,7 @@
 package com.ridehailing.userservice.service;
 
-import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.dto.*;
 import com.ridehailing.userservice.entity.DriverProfile;
 import com.ridehailing.userservice.entity.DriverStatus;
@@ -69,11 +70,7 @@ public class DriverProfileService {
             saved.setVehicle(vehicle);
         }
 
-        return ApiResponse.<DriverProfileResponse>builder()
-                .success(true)
-                .message("Driver profile created successfully")
-                .data(mapToResponse(saved))
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_PROFILE_CREATED, "Driver profile created successfully", mapToResponse(saved));
     }
 
 
@@ -85,11 +82,7 @@ public class DriverProfileService {
                 .map(this::mapToResponse)
                 .toList();
 
-        return ApiResponse.<List<DriverProfileResponse>>builder()
-                .success(true)
-                .message("Drivers fetched successfully")
-                .data(result)
-                .build();
+        return ApiResponse.success(UserCode.DRIVERS_FETCHED, "Drivers fetched successfully", result);
     }
 
     @Transactional
@@ -115,11 +108,7 @@ public class DriverProfileService {
                 .vehicle(vehicle)
                 .build();
 
-        return ApiResponse.<DriverProfileDetailsResponse>builder()
-                .success(true)
-                .message("Driver profile found")
-                .data(response)
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_PROFILE_FOUND, "Driver profile found", response);
     }
 
 
@@ -128,11 +117,7 @@ public class DriverProfileService {
 
         DriverProfile driver = findDriverByUserId(userId);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Driver status fetched successfully")
-                .data(driver.getStatus().name())
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_STATUS_FETCHED, "Driver status fetched successfully", driver.getStatus().name());
     }
 
     @Transactional(Transactional.TxType.SUPPORTS)
@@ -164,11 +149,7 @@ public class DriverProfileService {
         DriverProfile driver = findDriverByUserId(userId);
         driver.setStatus(status);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Driver status updated")
-                .data(driver.getStatus().name())
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_STATUS_UPDATED, "Driver status updated", driver.getStatus().name());
     }
 
     public ApiResponse<List<StatusResponse>> getStatuses() {
@@ -181,11 +162,7 @@ public class DriverProfileService {
                 )
                 .toList();
 
-        return ApiResponse.<List<StatusResponse>>builder()
-                .success(true)
-                .data(statuses)
-                .message("Available statuses")
-                .build();
+        return ApiResponse.success(UserCode.AVAILABLE_STATUSES, "Available statuses", statuses);
     }
 
     @Transactional
@@ -203,11 +180,7 @@ public class DriverProfileService {
 
         driver.goOnline();
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Driver is now online")
-                .data(driver.getStatus().name())
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_ONLINE, "Driver is now online", driver.getStatus().name());
     }
 
     @Transactional
@@ -221,11 +194,7 @@ public class DriverProfileService {
 
         driver.goOffline();
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Driver is now offline")
-                .data(driver.getStatus().name())
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_OFFLINE, "Driver is now offline", driver.getStatus().name());
     }
 
     @Transactional
@@ -234,11 +203,7 @@ public class DriverProfileService {
         DriverProfile driver = findDriverByUserId(userId);
 
         if (driver.getStatus() == DriverStatus.ON_RIDE) {
-            return ApiResponse.<String>builder()
-                    .success(true)
-                    .message("Ride already started")
-                    .data(driver.getStatus().name())
-                    .build();
+            return ApiResponse.success(UserCode.RIDE_ALREADY_STARTED, "Ride already started", driver.getStatus().name());
         }
 
         if (driver.getStatus() != DriverStatus.AVAILABLE) {
@@ -247,11 +212,7 @@ public class DriverProfileService {
 
         driver.startRide();
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Ride started")
-                .data(driver.getStatus().name())
-                .build();
+        return ApiResponse.success(UserCode.RIDE_STARTED, "Ride started", driver.getStatus().name());
     }
 
 
@@ -261,20 +222,12 @@ public class DriverProfileService {
         DriverProfile driver = findDriverByUserId(userId);
 
         if (driver.getStatus() != DriverStatus.ON_RIDE) {
-            return ApiResponse.<String>builder()
-                    .success(true)
-                    .message("Ride already finished")
-                    .data(driver.getStatus().name())
-                    .build();
+            return ApiResponse.success(UserCode.RIDE_ALREADY_FINISHED, "Ride already finished", driver.getStatus().name());
         }
 
         driver.finishRide();
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Ride finished")
-                .data(driver.getStatus().name())
-                .build();
+        return ApiResponse.success(UserCode.RIDE_FINISHED, "Ride finished", driver.getStatus().name());
     }
 
     @Transactional
@@ -283,11 +236,9 @@ public class DriverProfileService {
         DriverProfile driver = findDriverByUserId(userId);
         boolean released = driver.releaseRide();
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message(released ? "Driver released" : "Driver was not on a ride")
-                .data(driver.getStatus().name())
-                .build();
+        return released
+                ? ApiResponse.success(UserCode.DRIVER_RELEASED, "Driver released", driver.getStatus().name())
+                : ApiResponse.success(UserCode.DRIVER_NOT_ON_RIDE, "Driver was not on a ride", driver.getStatus().name());
     }
 
 
@@ -300,11 +251,7 @@ public class DriverProfileService {
 
         driver.updateLocation(lat, lng);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Location updated")
-                .data("Lat: " + lat + ", Lng: " + lng)
-                .build();
+        return ApiResponse.success(UserCode.LOCATION_UPDATED, "Location updated", "Lat: " + lat + ", Lng: " + lng);
     }
 
 
@@ -314,11 +261,7 @@ public class DriverProfileService {
         DriverProfile driver = findDriverByUserId(userId);
         driverProfileRepository.delete(driver);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Driver deleted")
-                .data(driver.getId().toString())
-                .build();
+        return ApiResponse.success(UserCode.DRIVER_DELETED, "Driver deleted", driver.getId().toString());
     }
 
     private void validateLocation(Double lat, Double lng) {
@@ -400,11 +343,7 @@ public class DriverProfileService {
 
         driverProfileRepository.save(profile);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Rating updated")
-                .data("OK")
-                .build();
+        return ApiResponse.success(UserCode.RATING_UPDATED, "Rating updated", "OK");
     }
 
 }

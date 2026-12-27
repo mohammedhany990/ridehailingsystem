@@ -1,6 +1,7 @@
 package com.ridehailing.userservice.controller;
 
-import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.service.DriverProfileService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,8 +28,7 @@ class DriverRideStatusEndpointTest {
     @Test
     void startRideForDriverDelegatesToService() {
         UUID userId = UUID.randomUUID();
-        ApiResponse<String> ok = ApiResponse.<String>builder()
-                .success(true).message("Ride started").data("ON_RIDE").build();
+        ApiResponse<String> ok = ApiResponse.success(UserCode.RIDE_STARTED, "Ride started", "ON_RIDE");
         when(driverProfileService.startRide(userId)).thenReturn(ok);
 
         var response = controller.startRideForDriver(userId);
@@ -41,8 +41,7 @@ class DriverRideStatusEndpointTest {
     @Test
     void finishRideForDriverDelegatesToService() {
         UUID userId = UUID.randomUUID();
-        ApiResponse<String> ok = ApiResponse.<String>builder()
-                .success(true).message("Ride finished").data("AVAILABLE").build();
+        ApiResponse<String> ok = ApiResponse.success(UserCode.RIDE_FINISHED, "Ride finished", "AVAILABLE");
         when(driverProfileService.finishRide(userId)).thenReturn(ok);
 
         var response = controller.finishRideForDriver(userId);
