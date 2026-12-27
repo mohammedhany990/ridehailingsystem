@@ -87,8 +87,8 @@ export interface Trail {
 export interface AppNotification {
   id: string;
   type: string;
-  title: string;
-  body: string;
+  audience: 'RIDER' | 'DRIVER';
+  params: Record<string, string>;
   read: boolean;
   createdAt: string;
 }
