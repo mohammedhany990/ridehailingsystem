@@ -586,7 +586,9 @@ services:
   map-service:
     <<: *spring-service
     container_name: map-service
-    build: ./map-service
+    build:
+      context: .
+      dockerfile: map-service/Dockerfile
 
     ports:
       - "8089:8089"

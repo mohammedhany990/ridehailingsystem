@@ -27,7 +27,11 @@ public class RideRemoteService {
     @Retry(name = "map")
     @CircuitBreaker(name = "map", fallbackMethod = "routeFallback")
     public RouteResponse getRoute(RouteRequest request) {
-        return mapClient.route(request);
+        com.ridehailing.contract.ApiResponse<RouteResponse> response = mapClient.route(request);
+        if (response == null || !response.isSuccess() || response.getData() == null) {
+            throw new IllegalStateException("Route service returned no route");
+        }
+        return response.getData();
     }
 
     @Retry(name = "user")

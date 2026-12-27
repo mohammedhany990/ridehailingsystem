@@ -1,5 +1,6 @@
 package com.ridehailing.rideservice.client;
 
+import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.rideservice.client.dto.RouteRequest;
 import com.ridehailing.rideservice.client.dto.RouteResponse;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 public interface MapClient {
 
     @PostMapping("/api/maps/route")
-    RouteResponse route(
+    ApiResponse<RouteResponse> route(
             @RequestBody RouteRequest request
     );
 }
