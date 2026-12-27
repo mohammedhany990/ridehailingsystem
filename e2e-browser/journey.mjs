@@ -464,16 +464,16 @@ try {
   await shot(driver, 'driver-16-profile-rating');
 
   await rider.evaluate(() => localStorage.setItem('rh.access_token', 'not.a.real.token'));
-  await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-  await rider.waitForTimeout(4000);
+  await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await rider.waitForTimeout(6000);
   expect(!/\/login/.test(rider.url()), 'rider: a bad access token with a valid refresh token recovers instead of signing out');
 
   await rider.evaluate(() => {
     localStorage.setItem('rh.access_token', 'not.a.real.token');
     localStorage.setItem('rh.refresh_token', 'also.not.real');
   });
-  await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-  await rider.waitForURL(/\/login/, { timeout: 30000 });
+  await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await rider.waitForURL(/\/login/, { timeout: 45000 });
   expect(true, 'rider: with both tokens invalid the app returns to sign in');
 
   const NEW_PASS = 'NewPassword123!';

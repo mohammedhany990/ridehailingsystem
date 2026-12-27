@@ -1,6 +1,9 @@
 package com.ridehailing.locationservice.exception;
 
-import com.ridehailing.locationservice.common.ApiResponse;
+import com.ridehailing.contract.ApiError;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.CommonCode;
+import com.ridehailing.contract.LocationCode;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -20,17 +23,23 @@ public class GlobalExceptionHandler {
 
         log.warn("Handled exception [{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
 
-        return buildResponse(ex.getStatus(), ex.getMessage());
+        return ResponseEntity.status(ex.getStatus()).body(ApiResponse.failure(ex.getCode(), ex.getMessage()));
     }
 
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Object>> handleBadArg(IllegalArgumentException ex) {
-        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.failure(LocationCode.REQUEST_INVALID, ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Object>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+
+        java.util.List<ApiError> errors = ex.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(err -> new ApiError(CommonCode.VALIDATION_FAILED.value(), err.getDefaultMessage(), err.getField()))
+                .toList();
 
         String errorMessage = ex.getBindingResult()
                 .getFieldErrors()
@@ -41,16 +50,17 @@ public class GlobalExceptionHandler {
 
         log.warn("Validation error: {}", errorMessage);
 
-        return buildResponse(HttpStatus.BAD_REQUEST, errorMessage);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.failure(CommonCode.VALIDATION_FAILED, errorMessage, errors));
     }
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraint(ConstraintViolationException ex) {
-        return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
+        return ResponseEntity.badRequest().body(ApiResponse.failure(ex.getMessage()));
     }
 
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ApiResponse<Object>> handleStatus(org.springframework.web.server.ResponseStatusException ex) {
-        return buildResponse(HttpStatus.valueOf(ex.getStatusCode().value()), ex.getReason());
+        return ResponseEntity.status(ex.getStatusCode()).body(ApiResponse.failure(ex.getReason()));
     }
 
     @ExceptionHandler(Exception.class)
@@ -58,16 +68,10 @@ public class GlobalExceptionHandler {
 
         log.error("Unexpected exception: ", ex);
 
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, CommonCode.SERVER_ERROR, "Internal server error");
     }
-    private ResponseEntity<ApiResponse<Object>> buildResponse(HttpStatus status, String message) {
+    private ResponseEntity<ApiResponse<Object>> buildResponse(HttpStatus status, com.ridehailing.contract.ApiCode code, String message) {
 
-        ApiResponse<Object> response = ApiResponse.builder()
-                .success(false)
-                .message(message)
-                .data(null)
-                .build();
-
-        return ResponseEntity.status(status).body(response);
+        return ResponseEntity.status(status).body(ApiResponse.failure(code, message));
     }
 }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "refactor/**"]
   pull_request:
     branches: [main]
 
@@ -33,12 +33,11 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Build ${{ matrix.service }}
-        working-directory: ${{ matrix.service }}
         run: |
-          if [ "${{ matrix.service }}" = "notification-service" ] || [ "${{ matrix.service }}" = "payment-service" ] || [ "${{ matrix.service }}" = "ride-service" ] || [ "${{ matrix.service }}" = "pricing-service" ]; then
-            mvn -B clean verify -Dmaven.compiler.showDeprecation=true
+          if [ "${{ matrix.service }}" = "notification-service" ] || [ "${{ matrix.service }}" = "payment-service" ] || [ "${{ matrix.service }}" = "ride-service" ] || [ "${{ matrix.service }}" = "pricing-service" ] || [ "${{ matrix.service }}" = "rating-service" ]; then
+            mvn -B -pl ${{ matrix.service }} -am clean verify -Dmaven.compiler.showDeprecation=true
           else
-            mvn -B clean package -DskipTests -Dmaven.compiler.showDeprecation=true
+            mvn -B -pl ${{ matrix.service }} -am clean package -DskipTests -Dmaven.compiler.showDeprecation=true
           fi
       - name: Upload coverage report
         if: matrix.service == 'notification-service' || matrix.service == 'payment-service'

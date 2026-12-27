@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.controller;
 
-import com.ridehailing.rideservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RideCode;
 import com.ridehailing.rideservice.dto.BreadcrumbRequest;
 import com.ridehailing.rideservice.dto.TrailResponse;
 import com.ridehailing.rideservice.service.TripTrailService;

@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.service;
 
-import com.ridehailing.rideservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RideCode;
 import com.ridehailing.rideservice.dto.BreadcrumbPoint;
 import com.ridehailing.rideservice.dto.BreadcrumbRequest;
 import com.ridehailing.rideservice.dto.TrailResponse;
@@ -43,7 +44,7 @@ public class TripTrailService {
                 .recordedAt(Instant.now())
                 .build());
 
-        return ApiResponse.success("Breadcrumb recorded", null);
+        return ApiResponse.success(RideCode.BREADCRUMB_RECORDED, "Breadcrumb recorded", null);
     }
 
     public ApiResponse<TrailResponse> getTrail(UUID rideId) {
@@ -60,7 +61,7 @@ public class TripTrailService {
                         .build())
                 .toList();
 
-        return ApiResponse.success("Trip trail", TrailResponse.builder()
+        return ApiResponse.success(RideCode.TRIP_TRAIL, "Trip trail", TrailResponse.builder()
                 .rideId(rideId)
                 .status(ride.getStatus())
                 .pointCount(points.size())

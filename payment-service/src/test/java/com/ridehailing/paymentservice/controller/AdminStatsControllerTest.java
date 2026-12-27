@@ -37,7 +37,7 @@ class AdminStatsControllerTest {
         var response = controller.stats();
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        AdminStatsResponse stats = response.getBody().data();
+        AdminStatsResponse stats = response.getBody().getData();
         assertEquals(30L, stats.totalPayments());
         assertEquals(25L, stats.succeededPayments());
         assertEquals(new BigDecimal("4200.50"), stats.totalRevenue());
@@ -53,7 +53,7 @@ class AdminStatsControllerTest {
         when(paymentRepository.sumSucceededAmounts()).thenReturn(null);
         when(paymentRepository.sumSucceededAmountsSince(any(Instant.class))).thenReturn(null);
 
-        AdminStatsResponse stats = controller.stats().getBody().data();
+        AdminStatsResponse stats = controller.stats().getBody().getData();
 
         assertEquals(BigDecimal.ZERO, stats.totalRevenue());
         assertEquals(BigDecimal.ZERO, stats.revenueToday());

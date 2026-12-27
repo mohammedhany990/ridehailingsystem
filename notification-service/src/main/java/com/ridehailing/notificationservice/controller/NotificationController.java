@@ -1,6 +1,7 @@
 package com.ridehailing.notificationservice.controller;
 
-import com.ridehailing.notificationservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.NotificationCode;
 import com.ridehailing.notificationservice.dto.NotificationResponse;
 import com.ridehailing.notificationservice.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class NotificationController {
             @RequestParam(defaultValue = "20") int size) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                NotificationCode.NOTIFICATIONS_RETRIEVED,
                 "Notifications retrieved",
                 notificationService.getForUser(userId, PageRequest.of(page, size))
         ));
@@ -41,6 +43,7 @@ public class NotificationController {
     public ResponseEntity<ApiResponse<Long>> unreadCount(@AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         return ResponseEntity.ok(ApiResponse.success(
+                NotificationCode.UNREAD_COUNT,
                 "Unread count", notificationService.unreadCount(userId)));
     }
 
@@ -50,13 +53,13 @@ public class NotificationController {
             @AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         notificationService.markRead(id, userId);
-        return ResponseEntity.ok(ApiResponse.success("Marked as read", null));
+        return ResponseEntity.ok(ApiResponse.success(NotificationCode.MARKED_READ, "Marked as read", null));
     }
 
     @PutMapping("/me/read-all")
     public ResponseEntity<ApiResponse<Long>> markAllRead(@AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getClaim("userId"));
         long updated = notificationService.markAllRead(userId);
-        return ResponseEntity.ok(ApiResponse.success("All marked as read", updated));
+        return ResponseEntity.ok(ApiResponse.success(NotificationCode.ALL_MARKED_READ, "All marked as read", updated));
     }
 }

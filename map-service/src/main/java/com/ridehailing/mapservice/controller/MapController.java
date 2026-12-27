@@ -1,6 +1,8 @@
 package com.ridehailing.mapservice.controller;
 
 
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.MapCode;
 import com.ridehailing.mapservice.dto.PlaceSearchResponse;
 import com.ridehailing.mapservice.dto.RouteInfo;
 import com.ridehailing.mapservice.dto.RouteRequest;
@@ -24,41 +26,41 @@ public class MapController {
     private final MapService mapService;
 
     @PostMapping("/route")
-    public RouteResponse route(
+    public ApiResponse<RouteResponse> route(
             @RequestBody RouteRequest request
     ) {
 
         java.util.List<RouteInfo> routes = mapService.calculateRoutes(request);
         int selected = mapService.selectedIndex(request, routes);
 
-        return RouteResponse.builder()
+        return ApiResponse.success(MapCode.ROUTE_CALCULATED, "Route calculated", RouteResponse.builder()
                 .route(routes.get(selected))
                 .routes(routes)
                 .selectedIndex(selected)
-                .build();
+                .build());
     }
 
     @GetMapping("/search")
-    public PlaceSearchResponse search(
+    public ApiResponse<PlaceSearchResponse> search(
             @RequestParam @NotBlank @Size(min = 2, max = 120) String q,
             @RequestParam(defaultValue = "5") @Min(1) @Max(8) int limit,
             @RequestParam(required = false) @Min(-90) @Max(90) Double lat,
             @RequestParam(required = false) @Min(-180) @Max(180) Double lng
     ) {
 
-        return PlaceSearchResponse.builder()
+        return ApiResponse.success(MapCode.PLACES_FOUND, "Places found", PlaceSearchResponse.builder()
                 .results(mapService.searchPlaces(q.trim(), limit, lat, lng))
-                .build();
+                .build());
     }
 
     @GetMapping("/reverse")
-    public PlaceSearchResponse reverse(
+    public ApiResponse<PlaceSearchResponse> reverse(
             @RequestParam @Min(-90) @Max(90) double lat,
             @RequestParam @Min(-180) @Max(180) double lng
     ) {
 
-        return PlaceSearchResponse.builder()
+        return ApiResponse.success(MapCode.PLACE_FOUND, "Place found", PlaceSearchResponse.builder()
                 .results(mapService.reversePlace(lat, lng).map(List::of).orElse(List.of()))
-                .build();
+                .build());
     }
 }

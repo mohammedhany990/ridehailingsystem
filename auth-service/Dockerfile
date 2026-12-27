@@ -6,19 +6,17 @@ FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
-# Copy the parent pom first (for dependency caching)
-# If building a single service, just copy its pom.xml
-COPY pom.xml .
+# The service depends on the shared contract module, so the build context is the
+# repository root and the contract is installed first.
+COPY api-contract/pom.xml ./api-contract/pom.xml
+COPY api-contract/src ./api-contract/src
+RUN mvn -B -f api-contract/pom.xml install -DskipTests
 
-# Download all dependencies before copying source
-# This layer is cached as long as pom.xml doesn't change
-RUN mvn dependency:go-offline -B
+COPY auth-service/pom.xml ./auth-service/pom.xml
+RUN mvn -B -f auth-service/pom.xml dependency:go-offline
 
-# Copy source code
-COPY src ./src
-
-# Build the JAR, skip tests (tests run in CI separately)
-RUN mvn package -DskipTests -B
+COPY auth-service/src ./auth-service/src
+RUN mvn -B -f auth-service/pom.xml package -DskipTests
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Run
@@ -33,7 +31,7 @@ WORKDIR /app
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 # Copy only the compiled JAR from the build stage
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/auth-service/target/*.jar app.jar
 
 # Give ownership to non-root user
 RUN chown appuser:appgroup app.jar

@@ -1,6 +1,7 @@
 package com.ridehailing.authservice.controller;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.AuthCode;
 import com.ridehailing.authservice.dto.InternalRatingUpdateRequest;
 import com.ridehailing.authservice.dto.InternalUserResponse;
 import com.ridehailing.authservice.exception.UserNotFoundException;
@@ -28,7 +29,7 @@ public class InternalUsersController {
         InternalUserResponse response = userRepository.findById(id)
                 .map(InternalUserResponse::from)
                 .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
-        return ResponseEntity.ok(ApiResponse.success("User fetched", response));
+        return ResponseEntity.ok(ApiResponse.success(AuthCode.INTERNAL_USER_FETCHED, "User fetched", response));
     }
 
     @PutMapping("/{id}/rating")
@@ -38,6 +39,6 @@ public class InternalUsersController {
                 .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
         user.setRating(request.getRating());
         userRepository.save(user);
-        return ResponseEntity.ok(ApiResponse.success("Rating updated", "OK"));
+        return ResponseEntity.ok(ApiResponse.success(AuthCode.INTERNAL_RATING_UPDATED, "Rating updated", "OK"));
     }
 }

@@ -1,6 +1,7 @@
 package com.ridehailing.userservice.controller;
 
-import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.service.DriverProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -44,20 +45,13 @@ public class InternalDriverController {
 
     @PostMapping("/vehicle-types")
     public ResponseEntity<ApiResponse<java.util.Map<String, String>>> vehicleTypes(@RequestBody List<UUID> driverIds) {
-        return ResponseEntity.ok(ApiResponse.<java.util.Map<String, String>>builder()
-                .success(true)
-                .message("Vehicle types")
-                .data(driverProfileService.vehicleTypesFor(driverIds))
-                .build());
+        return ResponseEntity.ok(ApiResponse.success(
+                UserCode.VEHICLE_TYPES, "Vehicle types", driverProfileService.vehicleTypesFor(driverIds)));
     }
 
     @PostMapping("/mark-offline")
     public ResponseEntity<ApiResponse<String>> markDriversOffline(@RequestBody List<UUID> driverIds) {
         driverProfileService.markDriversOffline(driverIds);
-        return ResponseEntity.ok(ApiResponse.<String>builder()
-                .success(true)
-                .message("Drivers marked offline")
-                .data("OK")
-                .build());
+        return ResponseEntity.ok(ApiResponse.success(UserCode.DRIVERS_MARKED_OFFLINE, "Drivers marked offline", "OK"));
     }
 }

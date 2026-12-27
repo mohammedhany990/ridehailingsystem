@@ -239,7 +239,9 @@ services:
   auth-service:
     <<: *spring-service
     container_name: auth-service
-    build: ./auth-service
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
 
     ports:
       - "8081:8081"
@@ -310,7 +312,9 @@ services:
   user-service:
     <<: *spring-service
     container_name: user-service
-    build: ./user-service
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
 
     ports:
       - "8082:8082"
@@ -344,7 +348,9 @@ services:
   ride-service:
     <<: *spring-service
     container_name: ride-service
-    build: ./ride-service
+    build:
+      context: .
+      dockerfile: ride-service/Dockerfile
 
     ports:
       - "8083:8083"
@@ -392,7 +398,9 @@ services:
   pricing-service:
     <<: *spring-service
     container_name: pricing-service
-    build: ./pricing-service
+    build:
+      context: .
+      dockerfile: pricing-service/Dockerfile
 
     ports:
       - "8085:8085"
@@ -427,7 +435,9 @@ services:
   rating-service:
     <<: *spring-service
     container_name: rating-service
-    build: ./rating-service
+    build:
+      context: .
+      dockerfile: rating-service/Dockerfile
 
     ports:
       - "8088:8088"
@@ -462,7 +472,9 @@ services:
   location-service:
     <<: *spring-service
     container_name: location-service
-    build: ./location-service
+    build:
+      context: .
+      dockerfile: location-service/Dockerfile
 
     ports:
       - "8084:8084"
@@ -499,7 +511,9 @@ services:
   payment-service:
     <<: *spring-service
     container_name: payment-service
-    build: ./payment-service
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
     ports:
       - "8086:8086"
     environment:
@@ -533,7 +547,9 @@ services:
   notification-service:
     <<: *spring-service
     container_name: notification-service
-    build: ./notification-service
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
     ports:
       - "8090:8090"
     environment:
@@ -570,7 +586,9 @@ services:
   map-service:
     <<: *spring-service
     container_name: map-service
-    build: ./map-service
+    build:
+      context: .
+      dockerfile: map-service/Dockerfile
 
     ports:
       - "8089:8089"

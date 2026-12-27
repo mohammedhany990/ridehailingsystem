@@ -1,6 +1,7 @@
 package com.ridehailing.authservice.service;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.AuthCode;
 import com.ridehailing.authservice.dto.*;
 import com.ridehailing.authservice.entity.Role;
 import com.ridehailing.authservice.entity.User;
@@ -51,10 +52,7 @@ public class AuthService {
                 OtpType.EMAIL_VERIFICATION
         );
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("User registered successfully, an OTP has been sent to your email")
-                .build();
+        return ApiResponse.success(AuthCode.REGISTERED, "User registered successfully, an OTP has been sent to your email", null);
     }
 
 
@@ -157,10 +155,7 @@ public class AuthService {
                 OtpType.EMAIL_VERIFICATION
         );
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("OTP sent successfully")
-                .build();
+        return ApiResponse.success(AuthCode.VERIFICATION_CODE_SENT, "OTP sent successfully", null);
     }
 
     public ApiResponse<String> sendResetPasswordOtp(ForgotPasswordRequest request) {
@@ -173,10 +168,7 @@ public class AuthService {
                         )
                 );
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("If the account exists, an OTP has been sent")
-                .build();
+        return ApiResponse.success(AuthCode.PASSWORD_RESET_CODE_SENT, "If the account exists, an OTP has been sent", null);
     }
 
     @Transactional
@@ -194,10 +186,7 @@ public class AuthService {
 
         userRepository.save(user);
 
-        return ApiResponse.<String>builder()
-                .success(true)
-                .message("Password reset successfully")
-                .build();
+        return ApiResponse.success(AuthCode.PASSWORD_RESET, "Password reset successfully", null);
     }
 
 

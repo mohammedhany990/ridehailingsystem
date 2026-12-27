@@ -1,6 +1,7 @@
 package com.ridehailing.userservice.controller;
 
-import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.dto.CreateVehicleRequest;
 import com.ridehailing.userservice.dto.UpdateVehicleRequest;
 import com.ridehailing.userservice.dto.VehicleResponse;

@@ -3,7 +3,8 @@ package com.ridehailing.rideservice.service;
 
 import com.ridehailing.rideservice.client.dto.RouteRequest;
 import com.ridehailing.rideservice.client.dto.RouteResponse;
-import com.ridehailing.rideservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RideCode;
 import com.ridehailing.rideservice.dto.*;
 import com.ridehailing.rideservice.entity.*;
 import com.ridehailing.rideservice.event.RideEvent;
@@ -87,7 +88,7 @@ public class RideService {
 
         dispatchService.createOffers(saved, driverIds);
 
-        return ApiResponse.success("Ride requested", rideMapper.toResponse(saved));
+        return ApiResponse.success(RideCode.RIDE_REQUESTED, "Ride requested", rideMapper.toResponse(saved));
     }
 
     private static String vehicleTypeOf(RideRequest request) {
@@ -136,7 +137,7 @@ public class RideService {
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_ACCEPTED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));
 
-        return ApiResponse.success("Ride accepted", rideMapper.toResponse(saved));
+        return ApiResponse.success(RideCode.RIDE_ACCEPTED, "Ride accepted", rideMapper.toResponse(saved));
     }
 
 
@@ -161,7 +162,7 @@ public class RideService {
                 log.warn("Could not look for other drivers for ride {}: {}", rideId, e.toString());
             }
         }
-        return ApiResponse.success("Request declined", "DECLINED");
+        return ApiResponse.success(RideCode.REQUEST_DECLINED, "Request declined", "DECLINED");
     }
 
     public ApiResponse<RideResponse> startRide(UUID rideId, UUID callerId, String bearerToken) {
@@ -178,7 +179,7 @@ public class RideService {
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_STARTED", saved.getId(), saved.getRiderId(), saved.getDriverId(), null));
 
-        return ApiResponse.success("Ride started", rideMapper.toResponse(saved));
+        return ApiResponse.success(RideCode.RIDE_STARTED, "Ride started", rideMapper.toResponse(saved));
     }
 
     public ApiResponse<RideResponse> completeRide(UUID rideId, UUID callerId, String bearerToken) {
@@ -227,7 +228,7 @@ public class RideService {
         rideEventPublisher.publish(RideEvent.completed(
                 saved.getId(), saved.getRiderId(), saved.getDriverId(), fare.getTotalAmount(), fare.getCurrency()));
 
-        return ApiResponse.success("Ride completed", rideMapper.toResponse(saved));
+        return ApiResponse.success(RideCode.RIDE_COMPLETED, "Ride completed", rideMapper.toResponse(saved));
     }
 
 
@@ -268,7 +269,7 @@ public class RideService {
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_CANCELLED", saved.getId(), saved.getRiderId(), saved.getDriverId(), request.getReason()));
 
-        return ApiResponse.success("Ride cancelled", rideMapper.toResponse(saved));
+        return ApiResponse.success(RideCode.RIDE_CANCELLED, "Ride cancelled", rideMapper.toResponse(saved));
     }
 
     public ApiResponse<String> releaseDriverIfIdle(UUID driverId) {
@@ -276,7 +277,7 @@ public class RideService {
             throw new InvalidRideStateException("You have a ride in progress");
         }
         rideRemoteService.releaseDriver(driverId);
-        return ApiResponse.success("Driver status refreshed", "OK");
+        return ApiResponse.success(RideCode.DRIVER_STATUS_REFRESHED, "Driver status refreshed", "OK");
     }
 
     public ApiResponse<RideResponse> getRide(UUID rideId, UUID callerId) {
@@ -288,7 +289,7 @@ public class RideService {
             throw new RideNotFoundException("Ride not found");
         }
 
-        return ApiResponse.success("Ride found", rideMapper.toResponse(ride));
+        return ApiResponse.success(RideCode.RIDE_FOUND, "Ride found", rideMapper.toResponse(ride));
     }
 
     private static final org.springframework.data.domain.Pageable HISTORY_PAGE =
@@ -302,7 +303,7 @@ public class RideService {
                 .map(rideMapper::toResponse)
                 .toList();
 
-        return ApiResponse.success("Rider history", rides);
+        return ApiResponse.success(RideCode.RIDER_HISTORY, "Rider history", rides);
     }
 
     public ApiResponse<List<RideResponse>> getDriverHistory(UUID driverId) {
@@ -312,7 +313,7 @@ public class RideService {
                 .map(rideMapper::toResponse)
                 .toList();
 
-        return ApiResponse.success("Driver history", rides);
+        return ApiResponse.success(RideCode.DRIVER_HISTORY, "Driver history", rides);
     }
 
     public ApiResponse<List<RideResponse>> getPendingForDriver(UUID driverId) {
@@ -322,7 +323,7 @@ public class RideService {
                 .map(rideMapper::toResponse)
                 .toList();
 
-        return ApiResponse.success("Pending ride offers", rides);
+        return ApiResponse.success(RideCode.PENDING_OFFERS, "Pending ride offers", rides);
     }
 
     private void requireAssignedDriver(Ride ride, UUID callerId) {

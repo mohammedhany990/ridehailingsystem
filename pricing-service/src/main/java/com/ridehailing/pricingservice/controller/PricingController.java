@@ -1,5 +1,8 @@
 package com.ridehailing.pricingservice.controller;
 
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.PricingCode;
+
 import com.ridehailing.pricingservice.dto.*;
 import com.ridehailing.pricingservice.service.PricingService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,7 +27,7 @@ public class PricingController {
     public ResponseEntity<ApiResponse<FareEstimateResponse>> estimate(
             @Valid @RequestBody FareEstimateRequest request) {
         FareEstimateResponse estimate = pricingService.estimate(request);
-        return ResponseEntity.ok(ApiResponse.success("Fare estimated", estimate));
+        return ResponseEntity.ok(ApiResponse.success(PricingCode.FARE_ESTIMATED, "Fare estimated", estimate));
     }
 
     @PostMapping("/calculate")
@@ -32,14 +35,14 @@ public class PricingController {
     public ResponseEntity<ApiResponse<FareCalculationResponse>> calculate(
             @Valid @RequestBody FareCalculationRequest request) {
         FareCalculationResponse response = pricingService.calculate(request);
-        return ResponseEntity.ok(ApiResponse.success("Fare calculated", response));
+        return ResponseEntity.ok(ApiResponse.success(PricingCode.FARE_CALCULATED, "Fare calculated", response));
     }
 
     @PostMapping("/promo/validate")
     @Operation(summary = "Validate a promo code")
     public ResponseEntity<ApiResponse<PromoValidationResponse>> validatePromo(
             @Valid @RequestBody PromoValidationRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Promo validation", pricingService.validatePromo(request.getCode())));
+        return ResponseEntity.ok(ApiResponse.success(PricingCode.PROMO_VALIDATION, "Promo validation", pricingService.validatePromo(request.getCode())));
     }
 
     @GetMapping("/ride/{rideId}")

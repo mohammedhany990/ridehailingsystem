@@ -1,6 +1,9 @@
 package com.ridehailing.userservice.exception;
 
-import com.ridehailing.userservice.common.ApiResponse;
+import com.ridehailing.contract.ApiError;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.CommonCode;
+import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.entity.DriverStatus;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.Arrays;
+import java.util.List;
 
 @Slf4j
 @RestControllerAdvice
@@ -24,11 +28,17 @@ public class GlobalExceptionHandler {
 
         log.warn("Handled BaseException [{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
 
-        return buildResponse(ex.getStatus(), ex.getMessage());
+        return ResponseEntity.status(ex.getStatus()).body(ApiResponse.failure(ex.getCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Object>> handleValidation(MethodArgumentNotValidException ex) {
+
+        List<ApiError> errors = ex.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(err -> new ApiError(CommonCode.VALIDATION_FAILED.value(), err.getDefaultMessage(), err.getField()))
+                .toList();
 
         String error = ex.getBindingResult()
                 .getFieldErrors()
@@ -39,7 +49,8 @@ public class GlobalExceptionHandler {
 
         log.warn("Validation error: {}", error);
 
-        return buildResponse(HttpStatus.BAD_REQUEST, error);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.failure(CommonCode.VALIDATION_FAILED, error, errors));
     }
 
 
@@ -48,7 +59,7 @@ public class GlobalExceptionHandler {
 
         log.warn("Invalid request body for DriverStatus: {}", ex.getMessage());
 
-        return buildResponse(HttpStatus.BAD_REQUEST, "Invalid request body");
+        return buildResponse(HttpStatus.BAD_REQUEST, UserCode.REQUEST_BODY_INVALID, "Invalid request body");
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -69,7 +80,7 @@ public class GlobalExceptionHandler {
 
         log.warn("Type mismatch: {}", message);
 
-        return buildResponse(HttpStatus.BAD_REQUEST, message);
+        return buildResponse(HttpStatus.BAD_REQUEST, UserCode.PARAMETER_INVALID, message);
     }
 
     @ExceptionHandler(EntityNotFoundException.class)
@@ -77,7 +88,7 @@ public class GlobalExceptionHandler {
 
         log.warn("Not found: {}", ex.getMessage());
 
-        return buildResponse(HttpStatus.NOT_FOUND, "Resource not found");
+        return buildResponse(HttpStatus.NOT_FOUND, UserCode.RESOURCE_NOT_FOUND, "Resource not found");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -85,7 +96,7 @@ public class GlobalExceptionHandler {
 
         log.warn("Data integrity violation: {}", ex.getMessage());
 
-        return buildResponse(HttpStatus.CONFLICT, "Database constraint violation");
+        return buildResponse(HttpStatus.CONFLICT, UserCode.CONSTRAINT_VIOLATION, "Database constraint violation");
     }
 
     @ExceptionHandler(RuntimeException.class)
@@ -93,7 +104,7 @@ public class GlobalExceptionHandler {
 
         log.error("Runtime exception occurred", ex);
 
-        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.failure(ex.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)
@@ -101,17 +112,11 @@ public class GlobalExceptionHandler {
 
         log.error("Unexpected exception occurred", ex);
 
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, CommonCode.SERVER_ERROR, "Internal server error");
     }
 
-    private ResponseEntity<ApiResponse<Object>> buildResponse(HttpStatus status, String message) {
+    private ResponseEntity<ApiResponse<Object>> buildResponse(HttpStatus status, com.ridehailing.contract.ApiCode code, String message) {
 
-        ApiResponse<Object> response = ApiResponse.builder()
-                .success(false)
-                .message(message)
-                .data(null)
-                .build();
-
-        return ResponseEntity.status(status).body(response);
+        return ResponseEntity.status(status).body(ApiResponse.failure(code, message));
     }
 }

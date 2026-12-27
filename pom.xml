@@ -24,6 +24,7 @@
     </properties>
 
     <modules>
+        <module>api-contract</module>
         <module>auth-service</module>
         <module>user-service</module>
         <module>location-service</module>

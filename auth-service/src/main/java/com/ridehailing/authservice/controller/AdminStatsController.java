@@ -1,6 +1,7 @@
 package com.ridehailing.authservice.controller;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.AuthCode;
 import com.ridehailing.authservice.dto.AdminStatsResponse;
 import com.ridehailing.authservice.entity.Role;
 import com.ridehailing.authservice.repository.UserRepository;
@@ -26,6 +27,6 @@ public class AdminStatsController {
                 userRepository.countByRole(Role.ADMIN),
                 userRepository.countByEnabledTrue()
         );
-        return ResponseEntity.ok(ApiResponse.success("Admin stats fetched", stats));
+        return ResponseEntity.ok(ApiResponse.success(AuthCode.ADMIN_STATS_FETCHED, "Admin stats fetched", stats));
     }
 }

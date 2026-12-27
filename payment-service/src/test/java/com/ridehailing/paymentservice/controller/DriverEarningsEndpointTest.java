@@ -44,7 +44,7 @@ class DriverEarningsEndpointTest {
         var response = controller.myDailyEarnings(jwt);
 
         assertEquals(200, response.getStatusCode().value());
-        assertEquals(1, response.getBody().data().size());
+        assertEquals(1, response.getBody().getData().size());
         verify(earningsDailyRepository).findByDriverIdOrderByEarningDateDesc(driverId);
     }
 
@@ -60,7 +60,7 @@ class DriverEarningsEndpointTest {
         when(earningsDailyRepository.findByDriverIdOrderByEarningDateDesc(driverId)).thenReturn(List.of(yesterday));
         when(paymentService.earningsToday(driverId)).thenReturn(java.util.Optional.of(live));
 
-        var data = controller.myDailyEarnings(jwt).getBody().data();
+        var data = controller.myDailyEarnings(jwt).getBody().getData();
 
         assertEquals(2, data.size());
         assertEquals(today, data.get(0).getEarningDate());

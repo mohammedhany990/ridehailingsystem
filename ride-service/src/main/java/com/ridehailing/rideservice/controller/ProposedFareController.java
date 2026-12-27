@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.controller;
 
-import com.ridehailing.rideservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RideCode;
 import com.ridehailing.rideservice.dto.FareOfferResponse;
 import com.ridehailing.rideservice.dto.ProposedFareUpdate;
 import com.ridehailing.rideservice.service.FareNegotiationService;
@@ -31,6 +32,6 @@ public class ProposedFareController {
         UUID riderId = jwtUtils.getUserId(jwt);
         FareOfferResponse pending = fareNegotiationService.updateProposedFare(
                 rideId, riderId, request.getAmount());
-        return ResponseEntity.ok(ApiResponse.success("Proposed fare updated", pending));
+        return ResponseEntity.ok(ApiResponse.success(RideCode.PROPOSED_FARE_UPDATED, "Proposed fare updated", pending));
     }
 }

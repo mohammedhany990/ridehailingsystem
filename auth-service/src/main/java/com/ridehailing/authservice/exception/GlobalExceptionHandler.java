@@ -1,6 +1,9 @@
 package com.ridehailing.authservice.exception;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiError;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.AuthCode;
+import com.ridehailing.contract.CommonCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +13,8 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.List;
 
 @Slf4j
 @RestControllerAdvice
@@ -21,7 +26,7 @@ public class GlobalExceptionHandler {
 
         log.warn("Handled exception [{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
 
-        return buildResponse(ex.getStatus(), ex.getMessage());
+        return ResponseEntity.status(ex.getStatus()).body(ApiResponse.failure(ex.getCode(), ex.getMessage()));
     }
 
 
@@ -30,7 +35,8 @@ public class GlobalExceptionHandler {
 
         log.warn("DisabledException: {}", ex.getMessage());
 
-        return buildResponse(HttpStatus.UNAUTHORIZED, "Please verify your email first");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.failure(AuthCode.EMAIL_NOT_VERIFIED, "Please verify your email first"));
     }
 
 
@@ -39,7 +45,8 @@ public class GlobalExceptionHandler {
 
         log.warn("BadCredentialsException: {}", ex.getMessage());
 
-        return buildResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.failure(AuthCode.BAD_CREDENTIALS, "Invalid email or password"));
     }
 
 
@@ -48,12 +55,19 @@ public class GlobalExceptionHandler {
 
         log.warn("AuthenticationException [{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
 
-        return buildResponse(HttpStatus.UNAUTHORIZED, "Authentication failed");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.failure(AuthCode.AUTHENTICATION_FAILED, "Authentication failed"));
     }
 
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Object>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+
+        List<ApiError> errors = ex.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(err -> new ApiError(CommonCode.VALIDATION_FAILED.value(), err.getDefaultMessage(), err.getField()))
+                .toList();
 
         String errorMessage = ex.getBindingResult()
                 .getFieldErrors()
@@ -64,7 +78,8 @@ public class GlobalExceptionHandler {
 
         log.warn("Validation error: {}", errorMessage);
 
-        return buildResponse(HttpStatus.BAD_REQUEST, errorMessage);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.failure(CommonCode.VALIDATION_FAILED, errorMessage, errors));
     }
 
     @ExceptionHandler(Exception.class)
@@ -72,18 +87,7 @@ public class GlobalExceptionHandler {
 
         log.error("Unexpected exception: ", ex);
 
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
-    }
-
-
-    private ResponseEntity<ApiResponse<Object>> buildResponse(HttpStatus status, String message) {
-
-        ApiResponse<Object> response = ApiResponse.builder()
-                .success(false)
-                .message(message)
-                .data(null)
-                .build();
-
-        return ResponseEntity.status(status).body(response);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.failure(CommonCode.SERVER_ERROR, "Internal server error"));
     }
 }
