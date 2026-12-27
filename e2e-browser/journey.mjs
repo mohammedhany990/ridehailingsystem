@@ -616,6 +616,10 @@ try {
           await driver.click('button.cta', { timeout: 10000 }).catch(() => {});
           await driver.waitForSelector('[data-testid=go-offline]', { timeout: 15000 }).catch(() => {});
         }
+        if (await driver.locator('[data-testid=driver-loc-bar] .lb-text[aria-expanded=true]').count() > 0) {
+          await driver.click('[data-testid=driver-loc-bar] .lb-text').catch(() => {});
+          await driver.waitForTimeout(600);
+        }
         await driver.waitForTimeout(1500);
         expect(await driver.locator('[data-testid=go-offline]').count() === 1, `tour ${combo.tag}: the driver screen shows the driver online`);
         await shot(driver, label('driver'));
