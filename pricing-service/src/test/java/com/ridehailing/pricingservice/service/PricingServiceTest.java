@@ -143,6 +143,29 @@ class PricingServiceTest {
     }
 
     @Test
+    void promoStillLowersAFareSittingOnThePlatformMinimum() {
+        when(fareRuleRepository.findByVehicleTypeAndActiveTrue("STANDARD")).thenReturn(Optional.of(standardRule));
+        when(surgeService.getSurgeMultiplier(anyDouble(), anyDouble())).thenReturn(BigDecimal.ONE);
+        when(promoCodeRepository.findByCodeIgnoreCaseAndActiveTrue("RIDE20"))
+                .thenReturn(Optional.of(PromoCode.builder()
+                        .code("RIDE20")
+                        .discountType(DiscountType.PERCENT)
+                        .value(new BigDecimal("20"))
+                        .active(true)
+                        .build()));
+        pricingService.setPlatformMinimumFare(new BigDecimal("35.00"));
+
+        FareEstimateRequest r = request(0.1, 0.5);
+        r.setPromoCode("RIDE20");
+
+        FareEstimateResponse res = pricingService.estimate(r);
+
+        assertThat(res.getDiscountAmount()).isEqualByComparingTo("7.00");
+        assertThat(res.getEstimatedMinFare()).isEqualByComparingTo("28.00");
+        assertThat(res.getEstimatedMaxFare()).isEqualByComparingTo("32.20");
+    }
+
+    @Test
     void platformMinimumDoesNotChangeLongTrips() {
         when(fareRuleRepository.findByVehicleTypeAndActiveTrue("STANDARD")).thenReturn(Optional.of(standardRule));
         when(surgeService.getSurgeMultiplier(anyDouble(), anyDouble())).thenReturn(BigDecimal.ONE);

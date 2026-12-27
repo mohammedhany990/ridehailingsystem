@@ -35,6 +35,7 @@ public class FareCalculationService {
                 .distanceKm(distanceKm)
                 .durationMinutes(durationMinutes)
                 .vehicleType(ride.getVehicleType() != null ? ride.getVehicleType() : "STANDARD")
+                .promoCode(ride.getPromoCode())
                 .build();
 
         UserApiResponse<PricingCalculationResponse> response =

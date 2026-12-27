@@ -76,6 +76,9 @@ public class Ride {
 
     private java.math.BigDecimal estimatedFare;
 
+    @Column(length = 64)
+    private String promoCode;
+
     private Double distanceKm;
 
     @Column(precision = 10, scale = 2)

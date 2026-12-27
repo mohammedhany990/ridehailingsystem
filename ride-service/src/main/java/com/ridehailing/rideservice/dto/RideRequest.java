@@ -53,6 +53,9 @@ public class RideRequest {
     @Positive(message = "Distance must be positive")
     private Double distanceKm;
 
+    @jakarta.validation.constraints.Size(max = 64, message = "Promo code is too long")
+    private String promoCode;
+
     @Positive(message = "Search radius must be positive")
     @DecimalMax(value = "50.0",   message = "Search radius cannot exceed 50 km")
     @Builder.Default

@@ -14,6 +14,7 @@ export interface RideRequestBody {
   routeIndex?: number;
   estimatedFare?: number;
   distanceKm?: number;
+  promoCode?: string;
 }
 
 @Injectable({ providedIn: 'root' })

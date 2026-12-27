@@ -70,6 +70,7 @@ public class RideService {
                 .proposedFare(request.getProposedFare() == null ? null : request.getProposedFare().max(minimumFare))
                 .routeIndex(request.getRouteIndex())
                 .estimatedFare(request.getEstimatedFare())
+                .promoCode(request.getPromoCode() == null || request.getPromoCode().isBlank() ? null : request.getPromoCode().trim())
                 .distanceKm(request.getDistanceKm())
                 .requestedAt(Instant.now())
                 .build();

@@ -58,12 +58,13 @@ public class PricingService {
 
         PromoCode promo = resolvePromo(request.getPromoCode());
         BigDecimal discount = discountFor(promo, total);
-        BigDecimal chargedTotal = floored(total.subtract(discount));
+        BigDecimal chargedTotal = total.subtract(discount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         // ±15 % buffer for estimate range
         BigDecimal factor   = new BigDecimal("0.15");
-        BigDecimal minFare  = floored(chargedTotal.multiply(BigDecimal.ONE.subtract(factor)));
-        BigDecimal maxFare  = floored(chargedTotal.multiply(BigDecimal.ONE.add(factor)));
+        BigDecimal rangeFloor = platformMinimumFare.min(chargedTotal);
+        BigDecimal minFare  = chargedTotal.multiply(BigDecimal.ONE.subtract(factor)).max(rangeFloor).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal maxFare  = chargedTotal.multiply(BigDecimal.ONE.add(factor)).max(rangeFloor).setScale(2, RoundingMode.HALF_UP);
 
         return FareEstimateResponse.builder()
                 .estimatedMinFare(minFare)
@@ -135,6 +136,9 @@ public class PricingService {
         BigDecimal timeCost = rule.getRatePerMin().multiply(durBd);
         BigDecimal rawTotal = rule.getBaseFare().add(distCost).add(timeCost).multiply(surge);
         BigDecimal total    = floored(rawTotal.max(rule.getMinimumFare()));
+        PromoCode promo     = resolvePromo(request.getPromoCode());
+        BigDecimal discount = discountFor(promo, total);
+        BigDecimal charged  = total.subtract(discount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         FareCalculation calc = FareCalculation.builder()
                 .rideId(request.getRideId())
@@ -145,12 +149,14 @@ public class PricingService {
                 .surgeMultiplier(surge)
                 .distanceCost(distCost.setScale(2, RoundingMode.HALF_UP))
                 .timeCost(timeCost.setScale(2, RoundingMode.HALF_UP))
-                .totalAmount(total)
+                .totalAmount(charged)
+                .promoCode(promo != null ? promo.getCode() : null)
+                .discountAmount(discount)
                 .currency(rule.getCurrency())
                 .build();
 
         FareCalculation saved = fareCalculationRepository.save(calc);
-        log.info("Fare calculated: rideId={}, total={} {}", request.getRideId(), total, rule.getCurrency());
+        log.info("Fare calculated: rideId={}, total={} {}", request.getRideId(), charged, rule.getCurrency());
         return toResponse(saved);
     }
 
@@ -179,6 +185,8 @@ public class PricingService {
                 .distanceCost(fc.getDistanceCost())
                 .timeCost(fc.getTimeCost())
                 .totalAmount(fc.getTotalAmount())
+                .promoCode(fc.getPromoCode())
+                .discountAmount(fc.getDiscountAmount())
                 .currency(fc.getCurrency())
                 .calculatedAt(fc.getCalculatedAt())
                 .build();
