@@ -33,6 +33,16 @@ export const API_CODES: Record<string, CodeText> = {
   USER_PARAMETER_INVALID: { en: 'That value is not valid', ar: 'هذه القيمة غير صحيحة' },
   USER_RESOURCE_NOT_FOUND: { en: 'Not found', ar: 'غير موجود' },
   USER_CONSTRAINT_VIOLATION: { en: 'This conflicts with existing data', ar: 'هذا يتعارض مع بيانات موجودة' },
+  RIDE_DRIVER_NOT_AVAILABLE: { en: 'The driver is not available right now', ar: 'السائق غير متاح الآن' },
+  RIDE_ACCESS_FORBIDDEN: { en: 'This ride is not yours', ar: 'هذه الرحلة ليست لك' },
+  RIDE_STATE_INVALID: { en: 'That action is not allowed for this ride now', ar: 'هذا الإجراء غير متاح لهذه الرحلة الآن' },
+  RIDE_NO_DRIVER_AVAILABLE: { en: 'No driver is available nearby, try another type or wait a moment', ar: 'لا يوجد سائق متاح قريباً، جرّب نوعاً آخر أو انتظر قليلاً' },
+  RIDE_NOT_FOUND: { en: 'This ride no longer exists', ar: 'هذه الرحلة غير موجودة' },
+  RIDE_SERVICE_UNAVAILABLE: { en: 'The ride service is busy, try again', ar: 'خدمة الرحلات مشغولة، حاول مرة أخرى' },
+  RIDE_REQUEST_BODY_INVALID: { en: 'Check the trip details and try again', ar: 'راجع تفاصيل الرحلة وحاول مرة أخرى' },
+  RIDE_PARAMETER_INVALID: { en: 'That value is not valid', ar: 'هذه القيمة غير صحيحة' },
+  RIDE_RESOURCE_NOT_FOUND: { en: 'Not found', ar: 'غير موجود' },
+  RIDE_CONSTRAINT_VIOLATION: { en: 'This conflicts with an existing ride', ar: 'هذا يتعارض مع رحلة موجودة' },
 };
 
 export function codeText(code: string | null | undefined, lang: 'ar' | 'en'): string | null {

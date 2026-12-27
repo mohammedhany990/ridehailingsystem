@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.controller;
 
-import com.ridehailing.rideservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RideCode;
 import com.ridehailing.rideservice.dto.FareOfferRequest;
 import com.ridehailing.rideservice.dto.FareOfferResponse;
 import com.ridehailing.rideservice.dto.ProposedFareUpdate;
@@ -35,7 +36,7 @@ public class FareOfferController {
         }
         FareOfferResponse offer = fareNegotiationService.driverOffer(
                 rideId, request.getDriverId(), request.getAmount());
-        return ResponseEntity.ok(ApiResponse.success("Fare offer sent to rider", offer));
+        return ResponseEntity.ok(ApiResponse.success(RideCode.FARE_OFFER_SENT, "Fare offer sent to rider", offer));
     }
 
     @GetMapping
@@ -45,7 +46,7 @@ public class FareOfferController {
     ) {
         UUID riderId = jwtUtils.getUserId(jwt);
         return ResponseEntity.ok(ApiResponse.success(
-                "Offers fetched", fareNegotiationService.listOffers(rideId, riderId)));
+                RideCode.OFFERS_FETCHED, "Offers fetched", fareNegotiationService.listOffers(rideId, riderId)));
     }
 
     @PutMapping("/{offerId}/accept")
@@ -56,7 +57,7 @@ public class FareOfferController {
     ) {
         UUID riderId = jwtUtils.getUserId(jwt);
         FareOfferResponse offer = fareNegotiationService.acceptOffer(rideId, offerId, riderId);
-        return ResponseEntity.ok(ApiResponse.success("Offer accepted, driver assigned", offer));
+        return ResponseEntity.ok(ApiResponse.success(RideCode.OFFER_ACCEPTED, "Offer accepted, driver assigned", offer));
     }
 
     @PutMapping("/{offerId}/decline")
@@ -67,6 +68,6 @@ public class FareOfferController {
     ) {
         UUID riderId = jwtUtils.getUserId(jwt);
         FareOfferResponse offer = fareNegotiationService.declineOffer(rideId, offerId, riderId);
-        return ResponseEntity.ok(ApiResponse.success("Offer declined", offer));
+        return ResponseEntity.ok(ApiResponse.success(RideCode.OFFER_DECLINED, "Offer declined", offer));
     }
 }

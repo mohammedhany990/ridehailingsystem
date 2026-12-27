@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.controller;
 
-import com.ridehailing.rideservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RideCode;
 import com.ridehailing.rideservice.dto.AdminStatsResponse;
 import com.ridehailing.rideservice.entity.RideStatus;
 import com.ridehailing.rideservice.repository.RideRepository;
@@ -38,6 +39,6 @@ public class AdminStatsController {
                 active,
                 byStatus
         );
-        return ResponseEntity.ok(ApiResponse.success("Admin stats fetched", stats));
+        return ResponseEntity.ok(ApiResponse.success(RideCode.ADMIN_STATS_FETCHED, "Admin stats fetched", stats));
     }
 }

@@ -348,7 +348,9 @@ services:
   ride-service:
     <<: *spring-service
     container_name: ride-service
-    build: ./ride-service
+    build:
+      context: .
+      dockerfile: ride-service/Dockerfile
 
     ports:
       - "8083:8083"
