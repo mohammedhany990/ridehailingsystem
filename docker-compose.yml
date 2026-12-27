@@ -545,7 +545,9 @@ services:
   notification-service:
     <<: *spring-service
     container_name: notification-service
-    build: ./notification-service
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
     ports:
       - "8090:8090"
     environment:

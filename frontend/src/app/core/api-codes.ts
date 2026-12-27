@@ -50,6 +50,7 @@ export const API_CODES: Record<string, CodeText> = {
   RATING_ALREADY_SUBMITTED: { en: 'You already rated this ride', ar: 'لقد قيّمت هذه الرحلة بالفعل' },
   LOCATION_DRIVER_NOT_FOUND: { en: 'Your driver location is not known yet', ar: 'موقع السائق غير معروف بعد' },
   LOCATION_REQUEST_INVALID: { en: 'That location value is not valid', ar: 'قيمة الموقع غير صحيحة' },
+  NOTIFICATION_NOT_FOUND: { en: 'This notification no longer exists', ar: 'هذا التنبيه غير موجود' },
 };
 
 export function codeText(code: string | null | undefined, lang: 'ar' | 'en'): string | null {
