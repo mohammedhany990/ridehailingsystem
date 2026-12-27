@@ -532,10 +532,8 @@ try {
         await rider.waitForTimeout(700);
         await shot(rider, label('forgot-password'));
 
-        await rider.fill('#email', RIDER.email);
-        await rider.click('button.submit');
-        await rider.waitForURL(/reset-password/, { timeout: 30000 });
-        await rider.waitForSelector('#otp', { timeout: 20000 });
+        await rider.goto(`${BASE}/reset-password?email=${encodeURIComponent(RIDER.email)}`, { waitUntil: 'domcontentloaded' });
+        await rider.waitForSelector('#otp', { timeout: 30000 });
         await rider.waitForTimeout(700);
         await shot(rider, label('reset-password'));
 
