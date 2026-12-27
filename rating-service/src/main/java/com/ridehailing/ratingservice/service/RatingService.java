@@ -1,5 +1,8 @@
 package com.ridehailing.ratingservice.service;
 
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RatingCode;
+
 import com.ridehailing.ratingservice.client.AuthClient;
 import com.ridehailing.ratingservice.client.RatingUpdateRequest;
 import com.ridehailing.ratingservice.client.RideClient;
@@ -38,16 +41,16 @@ public class RatingService {
                                                     String authorization) {
 
         if (raterId.equals(request.getRateeId())) {
-            return ApiResponse.error("You cannot rate yourself");
+            return ApiResponse.failure(RatingCode.SELF_RATING_NOT_ALLOWED, "You cannot rate yourself");
         }
 
         String participationError = verifyParticipation(raterId, request, authorization);
         if (participationError != null) {
-            return ApiResponse.error(participationError);
+            return ApiResponse.failure(RatingCode.NOT_A_PARTICIPANT, participationError);
         }
 
         if (ratingRepository.existsByRideIdAndRaterId(request.getRideId(), raterId)) {
-            return ApiResponse.error("You already rated this ride");
+            return ApiResponse.failure(RatingCode.ALREADY_RATED, "You already rated this ride");
         }
 
         Rating rating = Rating.builder()
@@ -64,7 +67,7 @@ public class RatingService {
         try {
             saved = ratingRepository.save(rating);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
-            return ApiResponse.error("You already rated this ride");
+            return ApiResponse.failure(RatingCode.ALREADY_RATED, "You already rated this ride");
         }
 
         log.info("Rating created: rideId={}, raterId={}, rateeId={}, score={}",
@@ -75,7 +78,7 @@ public class RatingService {
 
         publishAggregate(saved.getRateeId(), saved.getRateeType());
 
-        return ApiResponse.success("Rating submitted successfully", toResponse(saved));
+        return ApiResponse.success(RatingCode.RATING_SUBMITTED, "Rating submitted successfully", toResponse(saved));
     }
 
     private void publishAggregate(UUID rateeId, PartyType rateeType) {

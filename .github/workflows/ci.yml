@@ -34,7 +34,7 @@ jobs:
           cache: maven
       - name: Build ${{ matrix.service }}
         run: |
-          if [ "${{ matrix.service }}" = "notification-service" ] || [ "${{ matrix.service }}" = "payment-service" ] || [ "${{ matrix.service }}" = "ride-service" ] || [ "${{ matrix.service }}" = "pricing-service" ]; then
+          if [ "${{ matrix.service }}" = "notification-service" ] || [ "${{ matrix.service }}" = "payment-service" ] || [ "${{ matrix.service }}" = "ride-service" ] || [ "${{ matrix.service }}" = "pricing-service" ] || [ "${{ matrix.service }}" = "rating-service" ]; then
             mvn -B -pl ${{ matrix.service }} -am clean verify -Dmaven.compiler.showDeprecation=true
           else
             mvn -B -pl ${{ matrix.service }} -am clean package -DskipTests -Dmaven.compiler.showDeprecation=true

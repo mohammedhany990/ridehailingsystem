@@ -1,5 +1,7 @@
 package com.ridehailing.ratingservice.controller;
 
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.RatingCode;
 import com.ridehailing.ratingservice.dto.*;
 import com.ridehailing.ratingservice.entity.PartyType;
 import com.ridehailing.ratingservice.service.RatingService;
@@ -47,7 +49,7 @@ public class RatingController {
 
         Page<RatingResponse> result = ratingService.getRatingsForUser(userId, page, size);
 
-        return ResponseEntity.ok(ApiResponse.success("Ratings fetched", result));
+        return ResponseEntity.ok(ApiResponse.success(RatingCode.RATINGS_FETCHED, "Ratings fetched", result));
     }
 
     @GetMapping("/ride/{rideId}")
@@ -56,8 +58,7 @@ public class RatingController {
             @PathVariable UUID rideId) {
 
         return ResponseEntity.ok(
-                ApiResponse.success("Ratings fetched",
-                        ratingService.getRatingsForRide(rideId))
+                ApiResponse.success(RatingCode.RATINGS_FETCHED, "Ratings fetched", ratingService.getRatingsForRide(rideId))
         );
     }
 
@@ -68,8 +69,7 @@ public class RatingController {
             @RequestParam PartyType type) {
 
         return ResponseEntity.ok(
-                ApiResponse.success("Summary fetched",
-                        ratingService.getSummary(userId, type))
+                ApiResponse.success(RatingCode.RATING_SUMMARY_FETCHED, "Summary fetched", ratingService.getSummary(userId, type))
         );
     }
 }

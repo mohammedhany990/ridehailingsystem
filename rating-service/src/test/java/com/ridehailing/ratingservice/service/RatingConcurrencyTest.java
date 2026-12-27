@@ -1,6 +1,6 @@
 package com.ridehailing.ratingservice.service;
 
-import com.ridehailing.ratingservice.dto.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.ratingservice.dto.RatingResponse;
 import com.ridehailing.ratingservice.dto.SubmitRatingRequest;
 import com.ridehailing.ratingservice.entity.PartyType;
@@ -49,6 +49,12 @@ class RatingConcurrencyTest {
 
     @MockitoBean
     RideClient rideClient;
+
+    @MockitoBean
+    com.ridehailing.ratingservice.client.AuthClient authClient;
+
+    @MockitoBean
+    com.ridehailing.ratingservice.client.UserClient userClient;
 
     @Test
     void concurrentDuplicateRatingsFromTheSameRaterCreateExactlyOneRow() throws Exception {

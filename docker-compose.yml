@@ -435,7 +435,9 @@ services:
   rating-service:
     <<: *spring-service
     container_name: rating-service
-    build: ./rating-service
+    build:
+      context: .
+      dockerfile: rating-service/Dockerfile
 
     ports:
       - "8088:8088"
