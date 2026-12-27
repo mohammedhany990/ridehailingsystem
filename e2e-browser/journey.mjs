@@ -572,7 +572,6 @@ try {
           await rider.waitForSelector('.tier-price strong', { timeout: 60000 });
           await rider.waitForTimeout(1500);
           prices[`${combo.tag}:${tier}`] = ((await rider.textContent('.tier-price')) ?? '').replace(/\s+/g, ' ').trim();
-          if (combo.tag === 'en-light') await shot(rider, `shot-price-${tier.toLowerCase()}`);
           if (tier !== 'STANDARD') {
             await rider.click('[data-testid=change-vehicle]');
             await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 30000 });
@@ -609,6 +608,17 @@ try {
         await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
         await driver.waitForTimeout(2000);
         await shot(driver, label('driver'));
+      }
+      const token = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+      for (const tier of ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM']) {
+        const res = await rider.request.post(`${BASE}/api/pricing/estimate`, {
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          data: { vehicleType: tier, distanceKm: 10, durationMin: 20, pickupLat: 30.0444, pickupLng: 31.2357 },
+        });
+        const body = await res.json().catch(() => null);
+        prices[`sample:${tier}`] = body?.data
+          ? `${body.data.estimatedMinFare}-${body.data.estimatedMaxFare} ${body.data.currency}`
+          : `HTTP ${res.status()} ${body?.code ?? ''}`.trim();
       }
       console.log('PRICE TABLE ' + JSON.stringify(prices));
     } catch (e) {
