@@ -28,7 +28,7 @@ public class UserContactClient {
         this.internalToken = internalToken;
     }
 
-    public record UserContact(String email, String name) {
+    public record UserContact(String email, String name, String language) {
     }
 
     public Optional<UserContact> findContact(UUID userId) {
@@ -45,7 +45,7 @@ public class UserContactClient {
             if (data == null || data.path("email").isMissingNode() || data.path("email").asText().isBlank()) {
                 return Optional.empty();
             }
-            return Optional.of(new UserContact(data.path("email").asText(), data.path("name").asText("")));
+            return Optional.of(new UserContact(data.path("email").asText(), data.path("name").asText(""), data.path("language").asText("en")));
         } catch (Exception e) {
             log.warn("Could not look up contact for user {}: {}", userId, e.getMessage());
             return Optional.empty();

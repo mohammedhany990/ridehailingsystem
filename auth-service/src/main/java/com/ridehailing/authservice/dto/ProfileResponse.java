@@ -18,6 +18,7 @@ public class ProfileResponse {
     private Double rating;
     private String role;
     private String avatarUrl;
+    private String language;
     private LocalDateTime createdAt;
 
     public static ProfileResponse from(User user) {
@@ -28,6 +29,7 @@ public class ProfileResponse {
                 .phone(user.getPhone())
                 .rating(user.getRating())
                 .role(user.getRole().name())
+                .language(user.getLanguage())
                 .avatarUrl(user.getAvatarFilename() != null
                         ? "/api/auth/profile/avatar/" + user.getId()
                         : null)

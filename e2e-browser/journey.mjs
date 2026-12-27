@@ -53,6 +53,18 @@ async function otpFor(email) {
   throw new Error('no OTP mail for ' + email);
 }
 
+function rawMailText(raw) {
+  const trimmed = (raw ?? '').trim();
+  if (/^[A-Za-z0-9+/=\r\n]+$/.test(trimmed) && trimmed.length % 4 === 0 && trimmed.length > 40) {
+    try {
+      return Buffer.from(trimmed.replace(/[\r\n]/g, ''), 'base64').toString('utf8');
+    } catch {
+      /* not base64 */
+    }
+  }
+  return trimmed.replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+}
+
 async function mailFor(predicate, tries = 25) {
   for (let i = 0; i < tries; i++) {
     const res = await fetch(`${MAILHOG}/api/v2/messages?limit=100`);
@@ -290,6 +302,12 @@ try {
   expect(!!paymentMail, 'email: the payment confirmation reached the rider mailbox');
   const sentFrom = paymentMail ? `${paymentMail.From.Mailbox}@${paymentMail.From.Domain}` : 'none';
   expect(sentFrom === (process.env.EXPECTED_MAIL_FROM ?? 'ryde@e2e.test'), `email: the message carries the configured From (${sentFrom})`);
+  const mailBody = rawMailText(paymentMail ? (paymentMail.Content.Body ?? '') : '');
+  expect(/id="email-heading"/.test(mailBody) && /id="ride-reference"/.test(mailBody),
+    'email: the payment email uses the branded template');
+  expect(/EGP/.test(mailBody) && /RCT-/.test(mailBody),
+    'email: the payment email carries the amount and the ride reference');
+  expect(/dir="ltr"/.test(mailBody), 'email: the English email declares its direction');
   await rider.click('.rate .star[aria-label="3 star"]');
   await rider.click('.rate .rate-submit');
   await rider.waitForSelector('[data-testid=rated]', { timeout: 20000 });
@@ -409,6 +427,13 @@ try {
   await rider.waitForTimeout(800);
   const dir = await rider.evaluate(() => document.documentElement.dir || document.body.dir);
   expect(dir === 'rtl', `rider: Arabic switches layout to RTL (dir=${dir})`);
+  const savedLanguage = await rider.evaluate(async () => {
+    const token = localStorage.getItem('rh.access_token');
+    const res = await fetch('/api/auth/profile/me', { headers: { Authorization: `Bearer ${token}` } });
+    const body = await res.json().catch(() => null);
+    return body?.data?.language;
+  });
+  expect(savedLanguage === 'ar', `email: the account remembers the Arabic choice (${savedLanguage})`);
   await shot(rider, 'rider-14-arabic-rtl');
   await noHScroll(rider, 'rider profile RTL');
   await rider.click('[data-testid=lang-toggle]');

@@ -19,6 +19,12 @@ export class ProfileService {
     );
   }
 
+  setLanguage(language: string): Observable<Profile> {
+    return this.api.put<Profile>('/api/auth/profile/me/language', { language }).pipe(
+      tap((p) => this.profile.set(p)),
+    );
+  }
+
   uploadAvatar(file: File): Observable<Profile> {
     const form = new FormData();
     form.append('file', file);

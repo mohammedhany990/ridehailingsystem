@@ -63,6 +63,13 @@ public class ProfileService {
     }
 
     @Transactional
+    public ProfileResponse updateLanguage(String email, String language) {
+        User user = findByEmail(email);
+        user.setLanguage(language);
+        return ProfileResponse.from(userRepository.save(user));
+    }
+
+    @Transactional
     public ProfileResponse saveAvatar(String email, MultipartFile file) {
         User user = findByEmail(email);
 
