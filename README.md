@@ -199,6 +199,27 @@ A mobile-first **Angular 20** app (standalone components + signals) lives in `./
 
 The app uses the public OSRM servers by default. Those routes favour the shortest path, which in villages often means small streets. `./scripts/enable-osrm.sh` builds an OSRM server for Egypt (first run downloads the Egypt OpenStreetMap extract, needs about 4 GB of free RAM and some minutes) with a profile that penalises small roads, and points map-service at it. The main-road route then shows up as one of the route options in the rider app. `./scripts/enable-osrm.sh off` switches back.
 
+## 🔌 API Response Contract
+
+Every service answers with the same envelope, and every failure carries a code the client understands:
+
+```json
+{
+  "success": false,
+  "code": "AUTH_BAD_CREDENTIALS",
+  "message": "Invalid email or password",
+  "data": null,
+  "errors": [{ "code": "VALIDATION_FAILED", "message": "must not be blank", "field": "email" }]
+}
+```
+
+- `code` is the contract. It comes from a shared `api-contract` module and is stable; the Angular app maps it to English and Arabic text, so the UI is translated at the edge and the server never has to know the user's language.
+- `message` stays for logs and for anyone calling the API by hand.
+- `errors` lists one entry per bad field on a validation failure.
+- Codes are grouped by area: `AUTH_*`, `USER_*`, `RIDE_*`, `PRICING_*`, `RATING_*`, `LOCATION_*`, `PAYMENT_*`, `NOTIFICATION_*`, `MAP_*`, plus `VALIDATION_FAILED`, `REQUEST_REJECTED` and `SERVER_ERROR`.
+
+---
+
 ## ⭐ Product Highlights
 
 - **5 ride tiers** (MOTO, STANDARD, COMFORT, XL, PREMIUM) with per-tier base + per-km pricing.
@@ -226,10 +247,23 @@ Every push to `main` runs the GitHub Actions pipeline (`.github/workflows/ci.yml
 
 Race-safe ride accept with multi-driver dispatch, participant-verified ratings, idempotent Stripe webhooks, Flyway-managed schemas, bounded ride history without N+1 queries, per-request ids in logs. A k6 run in CI (40 req/s sustained for 45 s on a shared runner) measured p95 33 ms with 0 failures. What is verified and what is not covered (no websocket push for driver offers, ride history capped rather than paged) is in `docs/ENGINEERING.md` and `docs/Ryde-Engineering-Report.pdf`.
 
+## ⚠️ Known Limitations
+
+- **Payments are Stripe test mode.** No real money moves, and without `STRIPE_ENABLED=true` the simulated gateway is used instead. Nothing here has been run against a live Stripe account.
+- **Google sign-in is verified from the code, not from a real client.** CI checks the endpoint's behaviour with no client configured (503); a real Google client ID has not been exercised end to end.
+- **Email is English only.** In-app notifications are rendered by the app in Arabic and English from a notification type and its parameters, but the email channel has no client to render a template, so its text is English.
+- **Maps use OpenStreetMap data.** Routing runs on a self-hosted OSRM instance and place search on Nominatim with Photon as a fallback, both free and rate-limited; there is no paid provider and no traffic data. Routing near small villages can prefer local streets over the main road.
+- **No live deployment is included.** `docs/deployment.md` describes one path (a free-tier VM plus DuckDuckDNS and Caddy) but nothing is hosted from this repository.
+- **Driver tracking is polling-based in the browser** (with WebSocket channels available); the journey verifies the UI through polling, so a dropped socket does not break the flow but is also not detected by it.
+- **The load test is a smoke test**, not a capacity measurement: it exercises the request path with k6 and its results are not a benchmark.
+
+---
+
 ## 📚 Documentation
 
 - Milestone docs: `docs/milestones/M0` ... `M15` (what each milestone shipped, in plain language).
 - Runbooks: `docs/runbooks/` (e.g. JWT secret rotation).
+- Architecture and decisions, written for a reviewer: `docs/Ryde-Engineering-Report.pdf`.
 - Production deployment guide: `docs/deployment.md`.
 
 ---
