@@ -49,6 +49,7 @@ export class NotificationService {
   }
 
   private catchUp(): void {
+    if (!this.auth.token()) return;
     this.api.get<unknown>('/api/notifications/me').subscribe({
       next: (body) => {
         const list = NotificationService.items(body);

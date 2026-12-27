@@ -493,11 +493,17 @@ try {
   expect(true, 'rider: with both tokens invalid the app returns to sign in');
 
   const NEW_PASS = 'NewPassword123!';
-  await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'networkidle' });
+  // Reach the reset screen the way a person does, by clicking inside the running app rather
+  // than reloading it. A reload hid the bug this covers: the notification sync kept running
+  // after the session ended and its next poll signed the user out of the reset screen.
+  await rider.click('#forgot-password');
+  await rider.waitForURL(/forgot-password/, { timeout: 20000 });
   await rider.fill('#email', RIDER.email);
   await rider.click('button.submit');
   await rider.waitForURL(/reset-password/, { timeout: 30000 });
   expect(true, 'rider: forgot password reaches the reset screen');
+  await rider.waitForTimeout(20000);
+  expect(/reset-password/.test(rider.url()), 'rider: the reset screen stays put once the session has ended');
   const resetCode = await otpFor(RIDER.email);
   await rider.fill('#otp', resetCode);
   await rider.fill('#newPassword', NEW_PASS);
