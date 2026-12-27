@@ -500,6 +500,9 @@ try {
     try {
       await rider.setViewportSize({ width: 1440, height: 800 });
       await driver.setViewportSize({ width: 1440, height: 800 });
+      await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+      await driver.waitForTimeout(1500);
       if (await driver.locator('.offline-btn').count() === 0) {
         await driver.click('button:has-text("Go online")', { timeout: 20000 }).catch(() => {});
         await driver.waitForTimeout(3000);
@@ -507,10 +510,12 @@ try {
           await driver.click('[data-testid=driver-locate]').catch(() => {});
           await driver.waitForSelector('[data-testid=loc-yes]', { timeout: 15000 }).catch(() => {});
           await driver.click('[data-testid=loc-yes]').catch(() => {});
+          await driver.waitForTimeout(1000);
           await driver.click('button:has-text("Go online")', { timeout: 20000 }).catch(() => {});
           await driver.waitForTimeout(3000);
         }
       }
+      expect(await driver.locator('.offline-btn').count() === 1, 'tour: the driver is online before the screenshots');
       const combos = [
         { lang: 'en', theme: 'light', tag: 'en-light' },
         { lang: 'en', theme: 'dark', tag: 'en-dark' },
