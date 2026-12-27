@@ -611,7 +611,13 @@ try {
         }, combo);
         await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
         await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
-        await driver.waitForTimeout(2000);
+        await driver.waitForTimeout(1500);
+        if (await driver.locator('[data-testid=go-offline]').count() === 0) {
+          await driver.click('button.cta', { timeout: 10000 }).catch(() => {});
+          await driver.waitForSelector('[data-testid=go-offline]', { timeout: 15000 }).catch(() => {});
+        }
+        await driver.waitForTimeout(1500);
+        expect(await driver.locator('[data-testid=go-offline]').count() === 1, `tour ${combo.tag}: the driver screen shows the driver online`);
         await shot(driver, label('driver'));
       }
       const token = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
