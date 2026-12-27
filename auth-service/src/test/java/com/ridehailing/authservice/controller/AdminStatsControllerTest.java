@@ -1,6 +1,6 @@
 package com.ridehailing.authservice.controller;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.authservice.dto.AdminStatsResponse;
 import com.ridehailing.authservice.entity.Role;
 import com.ridehailing.authservice.repository.UserRepository;

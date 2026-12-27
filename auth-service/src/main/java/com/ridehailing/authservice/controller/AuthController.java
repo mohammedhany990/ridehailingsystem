@@ -1,6 +1,7 @@
 package com.ridehailing.authservice.controller;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.AuthCode;
 import com.ridehailing.authservice.dto.*;
 import com.ridehailing.authservice.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,11 +38,7 @@ public class AuthController {
         AuthResponse response = authService.login(request);
 
         return ResponseEntity.ok(
-                ApiResponse.<AuthResponse>builder()
-                        .success(true)
-                        .message("Login successful")
-                        .data(response)
-                        .build()
+                ApiResponse.success(AuthCode.LOGGED_IN, "Login successful", response)
         );
     }
 
@@ -52,11 +49,7 @@ public class AuthController {
         AuthResponse response = authService.loginWithGoogle(request.getIdToken());
 
         return ResponseEntity.ok(
-                ApiResponse.<AuthResponse>builder()
-                        .success(true)
-                        .message("Login successful")
-                        .data(response)
-                        .build()
+                ApiResponse.success(AuthCode.GOOGLE_LOGGED_IN, "Login successful", response)
         );
     }
 
@@ -67,11 +60,7 @@ public class AuthController {
         AuthResponse response = authService.refreshToken(refreshToken);
 
         return ResponseEntity.ok(
-                ApiResponse.<AuthResponse>builder()
-                        .success(true)
-                        .message("Token refreshed successfully")
-                        .data(response)
-                        .build()
+                ApiResponse.success(AuthCode.TOKEN_REFRESHED, "Token refreshed successfully", response)
         );
     }
 
@@ -117,11 +106,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse<String>> validate() {
 
         return ResponseEntity.ok(
-                ApiResponse.<String>builder()
-                        .success(true)
-                        .message("Token is valid")
-                        .data("valid")
-                        .build()
+                ApiResponse.success(AuthCode.TOKEN_VALID, "Token is valid", "valid")
         );
     }
 
@@ -132,10 +117,7 @@ public class AuthController {
         authService.verifyEmail(request);
 
         return ResponseEntity.ok(
-                ApiResponse.<String>builder()
-                        .success(true)
-                        .message("Email verified successfully")
-                        .build()
+                ApiResponse.success(AuthCode.EMAIL_VERIFIED, "Email verified successfully", null)
         );
     }
 

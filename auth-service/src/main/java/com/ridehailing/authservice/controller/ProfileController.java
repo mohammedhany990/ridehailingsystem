@@ -1,6 +1,7 @@
 package com.ridehailing.authservice.controller;
 
-import com.ridehailing.authservice.common.ApiResponse;
+import com.ridehailing.contract.ApiResponse;
+import com.ridehailing.contract.AuthCode;
 import com.ridehailing.authservice.dto.ProfileResponse;
 import com.ridehailing.authservice.dto.UpdateProfileRequest;
 import com.ridehailing.authservice.exception.AuthenticationRequiredException;
@@ -33,7 +34,7 @@ public class ProfileController {
     public ResponseEntity<ApiResponse<ProfileResponse>> me(
             @AuthenticationPrincipal UserDetails principal) {
         return ResponseEntity.ok(ApiResponse.success(
-                "Profile retrieved", profileService.getProfile(emailOf(principal))));
+                AuthCode.PROFILE_FETCHED, "Profile retrieved", profileService.getProfile(emailOf(principal))));
     }
 
     @PutMapping("/me")
@@ -42,7 +43,7 @@ public class ProfileController {
             @AuthenticationPrincipal UserDetails principal,
             @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(ApiResponse.success(
-                "Profile updated", profileService.updateProfile(emailOf(principal), request)));
+                AuthCode.PROFILE_UPDATED, "Profile updated", profileService.updateProfile(emailOf(principal), request)));
     }
 
     @PostMapping("/me/avatar")
@@ -51,7 +52,7 @@ public class ProfileController {
             @AuthenticationPrincipal UserDetails principal,
             @RequestParam("file") MultipartFile file) {
         return ResponseEntity.ok(ApiResponse.success(
-                "Avatar updated", profileService.saveAvatar(emailOf(principal), file)));
+                AuthCode.AVATAR_UPDATED, "Avatar updated", profileService.saveAvatar(emailOf(principal), file)));
     }
 
     @GetMapping("/avatar/{userId}")

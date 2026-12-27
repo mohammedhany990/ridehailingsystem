@@ -239,7 +239,9 @@ services:
   auth-service:
     <<: *spring-service
     container_name: auth-service
-    build: ./auth-service
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
 
     ports:
       - "8081:8081"

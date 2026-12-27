@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { translateApiMessage } from './api-messages';
+import { codeText } from './api-codes';
 
 export type Lang = 'en' | 'ar';
 const LANG_KEY = 'rh.lang';
@@ -545,8 +546,10 @@ export class I18nService {
   }
 
   api(err: unknown, fallbackKey = 'common.error'): string {
-    const e = err as { status?: number; error?: { message?: string } } | null | undefined;
+    const e = err as { status?: number; error?: { message?: string; code?: string } } | null | undefined;
     const message = e?.error?.message;
+    const byCode = codeText(e?.error?.code, this.lang());
+    if (byCode) return byCode;
     if (this.lang() === 'en') {
       if (message) return message;
     } else {
