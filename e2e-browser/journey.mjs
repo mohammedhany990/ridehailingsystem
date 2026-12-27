@@ -613,7 +613,7 @@ try {
       for (const tier of ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM']) {
         const res = await rider.request.post(`${BASE}/api/pricing/estimate`, {
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          data: { vehicleType: tier, distanceKm: 10, durationMin: 20, pickupLat: 30.0444, pickupLng: 31.2357 },
+          data: { vehicleType: tier, distanceKm: 10, durationMin: 20, pickupLat: 30.0444, pickupLng: 31.2357, dropoffLat: 30.0444, dropoffLng: 31.3400 },
         });
         const body = await res.json().catch(() => null);
         prices[`sample:${tier}`] = body?.data
