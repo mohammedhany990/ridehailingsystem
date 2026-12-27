@@ -527,7 +527,7 @@ try {
           localStorage.removeItem('rh.refresh_token');
         }, combo);
 
-        await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'networkidle' });
+        await rider.goto(`${BASE}/forgot-password`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('#email', { timeout: 30000 });
         await rider.waitForTimeout(700);
         await shot(rider, label('forgot-password'));
@@ -539,7 +539,7 @@ try {
         await rider.waitForTimeout(700);
         await shot(rider, label('reset-password'));
 
-        await rider.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+        await rider.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('#email', { timeout: 30000 });
         await rider.waitForTimeout(700);
         await shot(rider, label('sign-in'));
@@ -583,7 +583,7 @@ try {
         }
         await shot(rider, label('request-sheet'));
 
-        await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('.locate-btn', { timeout: 30000 });
         await rider.click('[data-testid=bell]');
         await rider.waitForSelector('[data-testid=notif-panel]', { timeout: 20000 });
@@ -592,12 +592,12 @@ try {
         expect(shown > 0, `tour ${combo.tag}: notification panel shows ${shown} notifications`);
         await shot(rider, label('notifications'));
 
-        await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+        await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('.ride-card', { timeout: 30000 });
         await rider.waitForTimeout(1500);
         await shot(rider, label('trips'));
 
-        await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+        await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('.stats', { timeout: 30000 });
         await rider.evaluate(() => document.querySelector('.content')?.scrollTo(0, 99999));
         await rider.waitForTimeout(800);
@@ -607,7 +607,7 @@ try {
           localStorage.setItem('rh.lang', lang);
           localStorage.setItem('rh.theme', theme);
         }, combo);
-        await driver.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
         await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
         await driver.waitForTimeout(2000);
         await shot(driver, label('driver'));
