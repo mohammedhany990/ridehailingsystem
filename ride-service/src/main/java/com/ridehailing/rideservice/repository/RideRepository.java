@@ -14,7 +14,7 @@ import java.util.UUID;
 
 import java.time.Instant;
 
-public interface RideRepository extends JpaRepository<Ride, UUID> {
+public interface RideRepository extends JpaRepository<Ride, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Ride> {
 
     List<Ride> findByStatusAndRequestedAtBefore(RideStatus status, Instant cutoff);
 
@@ -32,6 +32,8 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
     Optional<Ride> findByIdWithDetails(@Param("id") UUID id);
 
     boolean existsByDriverIdAndStatusIn(UUID driverId, List<RideStatus> statuses);
+
+    Optional<Ride> findFirstByDriverIdAndStatusOrderByRequestedAtDesc(UUID driverId, RideStatus status);
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { AdminService, PaymentStats, RideStats, UserStats } from '../../core/admin.service';
 import { TPipe } from '../../shared/t.pipe';
@@ -7,10 +8,12 @@ import { CurPipe } from '../../shared/cur.pipe';
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CurPipe, DecimalPipe, TPipe],
+  imports: [CurPipe, DecimalPipe, TPipe, RouterLink],
   template: `
     <div class="page">
-      <h1>{{ 'admin.title' | t }}</h1>
+      <div class="quick">
+        <a routerLink="/admin/rides" data-testid="quick-rides">{{ 'admin.quickRides' | t }}</a>
+      </div>
       @if (loading()) {
         <p class="dim">{{ 'common.loading' | t }}…</p>
       } @else {
@@ -48,9 +51,12 @@ import { CurPipe } from '../../shared/cur.pipe';
     </div>
   `,
   styles: `
-    .page {
-      padding: calc(env(safe-area-inset-top, 0px) + 76px) 18px 110px;
-      max-width: 640px; margin: 0 auto; animation: fade-up var(--dur-med) var(--ease-out);
+    .page { padding: 0; max-width: none; }
+    .quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .quick a {
+      text-decoration: none; color: var(--text); font-size: 13px; font-weight: 600;
+      background: var(--brand-soft); border: 1px solid var(--line);
+      border-radius: 999px; padding: 8px 14px;
     }
     h1 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 18px; }
     h2 { font-size: 15px; color: var(--text-dim); margin: 22px 0 10px; }

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth.guard';
+import { adminGuard, authGuard, guestGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -54,7 +54,22 @@ export const routes: Routes = [
       },
       {
         path: 'admin',
-        loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminComponent),
+        canActivate: [adminGuard],
+        loadComponent: () => import('./features/admin/admin-layout.component').then((m) => m.AdminLayoutComponent),
+        children: [
+          {
+            path: '',
+            loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminComponent),
+          },
+          {
+            path: 'rides',
+            loadComponent: () => import('./features/admin/admin-rides.component').then((m) => m.AdminRidesComponent),
+          },
+          {
+            path: 'rides/:id',
+            loadComponent: () => import('./features/admin/admin-ride-detail.component').then((m) => m.AdminRideDetailComponent),
+          },
+        ],
       },
     ],
   },

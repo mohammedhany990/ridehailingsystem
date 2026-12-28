@@ -1,0 +1,298 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AdminActionOutcome, AdminPayment, AdminRideDetail, AdminService, AdminUserRow } from '../../core/admin.service';
+import { I18nService } from '../../core/i18n.service';
+import { ToastService } from '../../core/toast.service';
+import { TPipe } from '../../shared/t.pipe';
+import { CurPipe } from '../../shared/cur.pipe';
+import { LDatePipe } from '../../shared/ldate.pipe';
+import { ADMIN_STYLES } from './admin.styles';
+
+type ActionKind = 'complete' | 'cancel' | 'release';
+
+@Component({
+  selector: 'app-admin-ride-detail',
+  standalone: true,
+  imports: [DecimalPipe, RouterLink, TPipe, CurPipe, LDatePipe],
+  template: `
+    <a class="back" routerLink="/admin/rides" data-testid="ride-back">‹ {{ 'admin.tabRides' | t }}</a>
+    @if (loading()) {
+      <p class="empty">{{ 'common.loading' | t }}…</p>
+    } @else if (!detail()) {
+      <p class="empty">{{ 'admin.rideNotFound' | t }}</p>
+    } @else {
+      @if (detail(); as d) {
+        <header class="ride-head">
+          <div>
+            <span class="pill" [class]="'pill ' + d.ride.status" data-testid="ride-status">{{ 'status.' + d.ride.status | t }}</span>
+            <h1 class="mono" data-testid="ride-id">{{ d.ride.id }}</h1>
+            <p class="sub">{{ d.ride.requestedAt | ldate: 'dateTime' }} · {{ d.ride.vehicleType }}</p>
+          </div>
+        </header>
+
+        <div class="actions">
+          @if (d.ride.status === 'IN_PROGRESS') {
+            <button type="button" class="btn primary" (click)="ask('complete')" data-testid="action-complete">{{ 'admin.forceComplete' | t }}</button>
+          }
+          @if (d.ride.status !== 'COMPLETED' && d.ride.status !== 'CANCELLED') {
+            <button type="button" class="btn danger" (click)="ask('cancel')" data-testid="action-cancel">{{ 'admin.forceCancel' | t }}</button>
+          }
+          @if (d.ride.driverId) {
+            <button type="button" class="btn" (click)="ask('release')" data-testid="action-release">{{ 'admin.releaseDriver' | t }}</button>
+          }
+        </div>
+
+        @if (openRideId()) {
+          <div class="notice" data-testid="release-notice">
+            {{ 'admin.releaseOpenRide' | t }}
+            <a [routerLink]="['/admin/rides', openRideId()]" class="mono">{{ shortId(openRideId()) }}</a>
+          </div>
+        }
+
+        <div class="grid-2">
+          <section class="panel">
+            <h2>{{ 'admin.people' | t }}</h2>
+            <dl class="kv">
+              <dt>{{ 'admin.rider' | t }}</dt>
+              <dd data-testid="ride-rider">{{ name(d.ride.riderId) }}<br><span class="mono">{{ d.ride.riderId }}</span></dd>
+              <dt>{{ 'admin.driver' | t }}</dt>
+              <dd data-testid="ride-driver">
+                @if (d.ride.driverId) { {{ name(d.ride.driverId) }}<br><span class="mono">{{ d.ride.driverId }}</span> }
+                @else { {{ 'admin.noDriver' | t }} }
+              </dd>
+            </dl>
+          </section>
+
+          <section class="panel">
+            <h2>{{ 'admin.route' | t }}</h2>
+            <dl class="kv">
+              <dt>{{ 'admin.pickup' | t }}</dt>
+              <dd class="mono">{{ d.ride.pickupLat | number: '1.4-4' }}, {{ d.ride.pickupLng | number: '1.4-4' }}</dd>
+              <dt>{{ 'admin.dropoff' | t }}</dt>
+              <dd class="mono">{{ d.ride.dropoffLat | number: '1.4-4' }}, {{ d.ride.dropoffLng | number: '1.4-4' }}</dd>
+              <dt>{{ 'admin.distance' | t }}</dt>
+              <dd>{{ d.ride.distanceKm !== null ? (d.ride.distanceKm | number: '1.0-2') : '—' }}</dd>
+            </dl>
+          </section>
+
+          <section class="panel">
+            <h2>{{ 'admin.fareBreakdown' | t }}</h2>
+            <dl class="kv">
+              <dt>{{ 'admin.estimated' | t }}</dt>
+              <dd>{{ money(d.ride.estimatedFare, d.ride.currency) }}</dd>
+              <dt>{{ 'admin.negotiated' | t }}</dt>
+              <dd>{{ money(d.negotiatedAmount, d.ride.currency) }}</dd>
+              <dt>{{ 'admin.final' | t }}</dt>
+              <dd data-testid="ride-fare">{{ money(d.ride.fareTotal, d.ride.currency) }}</dd>
+              @if (d.promoCode) {
+                <dt>{{ 'admin.promo' | t }}</dt>
+                <dd class="mono">{{ d.promoCode }}</dd>
+              }
+            </dl>
+          </section>
+
+          <section class="panel">
+            <h2>{{ 'admin.payment' | t }}</h2>
+            @if (payment(); as p) {
+              <dl class="kv">
+                <dt>{{ 'admin.paymentState' | t }}</dt>
+                <dd><span class="pill" [class]="'pill ' + p.status" data-testid="ride-payment">{{ p.status }}</span></dd>
+                <dt>{{ 'admin.amount' | t }}</dt>
+                <dd>{{ p.amount | number: '1.2-2' }} {{ p.currency | cur }}</dd>
+                <dt>{{ 'admin.paidAt' | t }}</dt>
+                <dd>{{ p.createdAt | ldate: 'dateTime' }}</dd>
+              </dl>
+            } @else {
+              <p class="sub" data-testid="ride-payment-none">{{ 'admin.noPayment' | t }}</p>
+            }
+            @if (d.ride.cancellationReason) {
+              <h2 style="margin-top: 14px;">{{ 'admin.cancellation' | t }}</h2>
+              <p class="sub">{{ d.ride.cancelledBy }} · {{ d.ride.cancellationReason }}</p>
+            }
+          </section>
+        </div>
+
+        <section class="panel">
+          <h2>{{ 'admin.timeline' | t }}</h2>
+          <ul class="timeline" data-testid="ride-timeline">
+            @for (step of d.timeline; track $index) {
+              <li>
+                <div class="step">{{ stepLabel(step.status) }}</div>
+                <div class="meta">{{ step.at | ldate: 'dateTime' }} · {{ step.actor }}</div>
+                @if (step.note) { <div class="note">{{ step.note }}</div> }
+              </li>
+            }
+          </ul>
+        </section>
+
+        <section class="panel">
+          <h2>{{ 'admin.adminActions' | t }}</h2>
+          @if (d.adminActions.length === 0) {
+            <p class="sub">{{ 'admin.auditEmpty' | t }}</p>
+          } @else {
+            @for (entry of d.adminActions; track entry.id) {
+              <div class="audit-item">
+                <div class="top">
+                  <strong>{{ actionLabel(entry.action) }}</strong>
+                  <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                </div>
+                <div class="reason">{{ entry.reason }}</div>
+                <div class="meta">{{ entry.actorEmail }}</div>
+              </div>
+            }
+          }
+        </section>
+      }
+    }
+
+    @if (pending(); as kind) {
+      <div class="sheet-backdrop" (click)="closeSheet()">
+        <div class="sheet" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" data-testid="action-sheet">
+          <h3>{{ sheetTitle(kind) }}</h3>
+          <p class="hint">{{ 'admin.reasonHint' | t }}</p>
+          <label class="field">
+            <span>{{ 'admin.reason' | t }}</span>
+            <textarea [value]="reason()" (input)="reason.set(value($event))" data-testid="action-reason"></textarea>
+          </label>
+          <div class="actions">
+            <button type="button" class="btn" (click)="closeSheet()" data-testid="action-dismiss">{{ 'common.cancel' | t }}</button>
+            <button type="button" class="btn primary" [disabled]="!reason().trim() || submitting()" (click)="submit()" data-testid="action-confirm">{{ 'admin.confirm' | t }}</button>
+          </div>
+        </div>
+      </div>
+    }
+  `,
+  styles: [ADMIN_STYLES + `
+    .back { display: inline-block; margin-bottom: 10px; color: var(--text-dim); text-decoration: none; font-size: 13px; font-weight: 600; }
+    .ride-head h1 { font-size: 16px; margin: 8px 0 0; overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 16px; }
+    .notice {
+      background: var(--warn); color: #1b1200; border-radius: var(--radius-sm);
+      padding: 10px 12px; font-size: 13px; font-weight: 600; margin-bottom: 14px;
+    }
+    .notice a { color: #1b1200; }
+    .line { display: flex; align-items: center; gap: 8px; }
+  `],
+})
+export class AdminRideDetailComponent implements OnInit {
+  private admin = inject(AdminService);
+  private route = inject(ActivatedRoute);
+  private i18n = inject(I18nService);
+  private toast = inject(ToastService);
+
+  readonly detail = signal<AdminRideDetail | null>(null);
+  readonly payment = signal<AdminPayment | null>(null);
+  readonly loading = signal(true);
+  readonly pending = signal<ActionKind | null>(null);
+  readonly reason = signal('');
+  readonly submitting = signal(false);
+  readonly openRideId = signal<string | null>(null);
+  private readonly names = signal<Record<string, string>>({});
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    const rideId = this.route.snapshot.paramMap.get('id');
+    if (!rideId) return;
+    this.loading.set(true);
+    this.admin.ride(rideId).subscribe({
+      next: (detail) => {
+        this.detail.set(detail);
+        this.loading.set(false);
+        this.resolveNames(detail);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.show({ body: this.i18n.api(err, 'admin.loadFailed'), tone: 'error' });
+      },
+    });
+    this.admin.paymentForRide(rideId).subscribe({
+      next: (payment) => this.payment.set(payment),
+      error: () => this.payment.set(null),
+    });
+  }
+
+  ask(kind: ActionKind): void {
+    this.reason.set('');
+    this.pending.set(kind);
+  }
+
+  closeSheet(): void {
+    this.pending.set(null);
+  }
+
+  submit(): void {
+    const kind = this.pending();
+    const detail = this.detail();
+    if (!kind || !detail || !this.reason().trim()) return;
+    const reason = this.reason().trim();
+    this.submitting.set(true);
+    const request = kind === 'complete'
+      ? this.admin.forceComplete(detail.ride.id, reason)
+      : kind === 'cancel'
+        ? this.admin.forceCancel(detail.ride.id, reason)
+        : this.admin.releaseDriver(detail.ride.driverId as string, reason);
+    request.subscribe({
+      next: (outcome: AdminActionOutcome) => {
+        this.submitting.set(false);
+        this.pending.set(null);
+        this.openRideId.set(outcome.openRideId ?? null);
+        this.toast.show({ body: this.i18n.t('admin.actionDone'), tone: 'notice', testId: 'admin-action-done' });
+        this.load();
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.toast.show({ body: this.i18n.api(err, 'admin.actionFailed'), tone: 'error' });
+      },
+    });
+  }
+
+  sheetTitle(kind: ActionKind): string {
+    return this.i18n.t(kind === 'complete' ? 'admin.forceComplete' : kind === 'cancel' ? 'admin.forceCancel' : 'admin.releaseDriver');
+  }
+
+  stepLabel(status: string): string {
+    const key = `status.${status}`;
+    const label = this.i18n.t(key);
+    return label === key ? this.actionLabel(status) : label;
+  }
+
+  actionLabel(action: string): string {
+    const key = `admin.action.${action}`;
+    const label = this.i18n.t(key);
+    return label === key ? action.replaceAll('_', ' ') : label;
+  }
+
+  name(id: string): string {
+    return this.names()[id] ?? this.shortId(id);
+  }
+
+  shortId(id: string | null): string {
+    return id ? id.slice(0, 8) : '';
+  }
+
+  money(amount: number | null, currency: string | null): string {
+    if (amount === null || amount === undefined) return '—';
+    const code = currency === 'EGP' ? this.i18n.t('unit.egp') : (currency ?? '');
+    return `${amount.toFixed(2)} ${code}`;
+  }
+
+  value(event: Event): string {
+    return (event.target as HTMLTextAreaElement).value;
+  }
+
+  private resolveNames(detail: AdminRideDetail): void {
+    const ids = [detail.ride.riderId, detail.ride.driverId].filter((id): id is string => !!id);
+    this.admin.usersByIds(ids).subscribe({
+      next: (users: AdminUserRow[]) => {
+        const next: Record<string, string> = {};
+        for (const user of users) next[user.id] = user.name;
+        this.names.set(next);
+      },
+      error: () => {},
+    });
+  }
+}

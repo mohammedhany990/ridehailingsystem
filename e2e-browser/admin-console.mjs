@@ -1,0 +1,139 @@
+import { chromium } from 'playwright';
+import { mkdirSync } from 'fs';
+
+const BASE = process.env.BASE ?? 'http://localhost:8090';
+const SHOTS = process.env.SHOTS ?? '/tmp/admin-shots';
+mkdirSync(SHOTS, { recursive: true });
+
+const problems = [];
+let passed = 0;
+const ok = (cond, label) => {
+  if (cond) { passed++; console.log('PASS', label); }
+  else { problems.push(label); console.log('FAIL', label); }
+  return cond;
+};
+const shot = async (page, name) => { await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+
+async function login(page, email, password) {
+  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+  await page.fill('#email', email);
+  await page.fill('#password', password);
+  await page.click('button.submit');
+  await page.waitForSelector('.bottom-nav', { timeout: 20000 });
+}
+
+const desktop = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+const page = await desktop.newPage();
+page.on('pageerror', (e) => ok(false, `page error: ${e.message}`));
+page.on('console', (m) => { if (m.type() === 'error' && !/tile|ERR_|Failed to load resource|stomp|ws|sockjs/i.test(m.text())) console.log('CONSOLE', m.text().slice(0, 200)); });
+
+await login(page, 'ops@ryde.local', 'RydeAdmin!2026');
+await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+ok(await page.locator('text=Operations').first().isVisible(), 'admin console header renders');
+await shot(page, '01-overview-desktop');
+
+await page.click('[data-testid=admin-tab-rides]');
+await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
+const rows = await page.locator('[data-testid=rides-list] a.row').count();
+ok(rows >= 6, `ride list shows the seeded rides (${rows})`);
+await shot(page, '02-rides-desktop');
+
+await page.click('[data-testid=filter-IN_PROGRESS]');
+await page.waitForTimeout(700);
+const statuses = await page.locator('[data-testid=rides-list] .pill').allInnerTexts();
+ok(statuses.length > 0 && statuses.every((s) => /IN_PROGRESS|جارية/.test(s)), 'status filter narrows the list');
+await shot(page, '03-rides-filtered');
+
+await page.click('[data-testid=filter-all]');
+await page.waitForTimeout(500);
+
+const stuckRow = page.locator('[data-testid=rides-list] a.row', { hasText: 'IN_PROGRESS' }).first();
+await stuckRow.click();
+await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
+ok(await page.locator('[data-testid=ride-timeline] li').count() >= 3, 'ride detail shows the status timeline');
+ok(await page.locator('[data-testid=ride-rider]').innerText().then((t) => t.includes('Mariam')), 'rider name resolves');
+ok(await page.locator('[data-testid=ride-fare]').innerText().then((t) => t.length > 0), 'fare panel renders');
+await shot(page, '04-detail-desktop');
+
+await page.click('[data-testid=action-complete]');
+await page.waitForSelector('[data-testid=action-sheet]', { timeout: 10000 });
+ok(await page.locator('[data-testid=action-confirm]').isDisabled(), 'confirm is disabled until a reason is typed');
+await page.fill('[data-testid=action-reason]', 'Passenger left, driver stayed on the trip');
+await page.click('[data-testid=action-confirm]');
+await page.waitForSelector('[data-testid=admin-action-done]', { timeout: 15000 });
+await page.waitForTimeout(1200);
+ok(await page.locator('[data-testid=ride-status]').innerText().then((t) => /COMPLETED|مكتملة/.test(t)), 'force-complete closed the ride');
+ok(await page.locator('text=Passenger left, driver stayed on the trip').first().isVisible(), 'the operator reason is in the audit trail on the ride');
+await shot(page, '05-after-force-complete');
+
+await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
+await page.locator('[data-testid=rides-list] a.row', { hasText: 'ACCEPTED' }).first().click();
+await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
+await page.click('[data-testid=action-cancel]');
+await page.fill('[data-testid=action-reason]', 'Rider called support to cancel');
+await page.click('[data-testid=action-confirm]');
+await page.waitForSelector('[data-testid=admin-action-done]', { timeout: 15000 });
+await page.waitForTimeout(1000);
+ok(await page.locator('[data-testid=ride-status]').innerText().then((t) => /CANCELLED|ملغاة/.test(t)), 'force-cancel closed the ride');
+await shot(page, '06-after-force-cancel');
+
+await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
+await page.locator('[data-testid=rides-list] a.row', { hasText: 'IN_PROGRESS' }).first().click();
+await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
+await page.click('[data-testid=action-release]');
+await page.fill('[data-testid=action-reason]', 'Driver stuck on ride after the app froze');
+await page.click('[data-testid=action-confirm]');
+await page.waitForSelector('[data-testid=release-notice]', { timeout: 15000 });
+ok(await page.locator('[data-testid=release-notice] a').count() === 1, 'release reports the ride that still holds the driver');
+await shot(page, '07-after-release');
+
+await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
+await page.fill('[data-testid=filter-search]', 'ride-2-0f3a');
+await page.click('[data-testid=filter-apply]');
+await page.waitForTimeout(900);
+ok(await page.locator('[data-testid=rides-list] a.row').count() === 1, 'search by ride id returns exactly that ride');
+await page.click('[data-testid=filter-reset]');
+await page.waitForTimeout(700);
+
+await page.click('[data-testid=lang-toggle]');
+await page.waitForTimeout(900);
+ok(await page.evaluate(() => document.documentElement.getAttribute('dir')) === 'rtl', 'Arabic switches the console to RTL');
+await shot(page, '08-rides-arabic');
+await page.click('[data-testid=theme-toggle]');
+await page.waitForTimeout(600);
+await shot(page, '09-rides-arabic-light');
+await page.click('[data-testid=lang-toggle]');
+await page.waitForTimeout(500);
+
+const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+const mp = await phone.newPage();
+await login(mp, 'ops@ryde.local', 'RydeAdmin!2026');
+await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await mp.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
+await shot(mp, '10-rides-phone');
+await mp.locator('[data-testid=rides-list] a.row').first().click();
+await mp.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
+await shot(mp, '11-detail-phone');
+if (await mp.locator('[data-testid=action-cancel]').count()) {
+  await mp.click('[data-testid=action-cancel]');
+  await mp.waitForSelector('[data-testid=action-sheet]', { timeout: 10000 });
+  await shot(mp, '12-action-sheet-phone');
+}
+
+const rider = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const rp = await rider.newPage();
+await login(rp, 'mariam@t.test', 'RydeAdmin!2026');
+await rp.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+await rp.waitForTimeout(1200);
+ok(!/\/admin/.test(rp.url()), `a rider is kept out of /admin (landed on ${rp.url()})`);
+ok(await rp.locator('[data-testid=admin-tab-rides]').count() === 0, 'a rider never sees the admin tabs');
+await shot(rp, '13-rider-blocked');
+
+await browser.close();
+console.log(`\n${passed} passed, ${problems.length} failed`);
+if (problems.length) { console.log(problems.join('\n')); process.exit(1); }

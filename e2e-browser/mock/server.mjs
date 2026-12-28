@@ -158,6 +158,102 @@ const api = http.createServer(async (req, res) => {
     if (p === '/__alts') { state.alts = u.searchParams.get('on') === '1'; state.routeCalls = []; return send({ ok: true }); }
     if (p === '/__routecalls') return send(state.routeCalls);
     if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
+    if (p.startsWith('/api/rides/admin') || p.startsWith('/api/auth/admin') || p.startsWith('/api/payments/admin')) {
+      if (!me || me.role !== 'ADMIN') return send({ success: false, message: 'Forbidden' }, 403);
+      const page = Number(u.searchParams.get('page') ?? 0);
+      const size = Number(u.searchParams.get('size') ?? 20);
+      if (p === '/api/rides/admin/stats') {
+        const all = [...rides.values()];
+        const byStatus = {};
+        for (const s of ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']) byStatus[s] = all.filter((r) => r.status === s).length;
+        return send(ok({ totalRides: all.length, ridesToday: all.length, activeRides: byStatus.REQUESTED + byStatus.ACCEPTED + byStatus.IN_PROGRESS, ridesByStatus: byStatus }));
+      }
+      if (p === '/api/auth/admin/stats') {
+        const all = [...users.values()];
+        return send(ok({ totalUsers: all.length, riders: all.filter((x) => x.role === 'RIDER').length, drivers: all.filter((x) => x.role === 'DRIVER').length, admins: all.filter((x) => x.role === 'ADMIN').length, activeUsers: all.length }));
+      }
+      if (p === '/api/payments/admin/stats') {
+        const all = [...payments.values()];
+        const paid = all.filter((x) => x.status === 'SUCCEEDED');
+        return send(ok({ totalPayments: all.length, succeededPayments: paid.length, failedPayments: all.filter((x) => x.status === 'FAILED').length, totalRevenue: paid.reduce((t, x) => t + x.amount, 0), revenueToday: paid.reduce((t, x) => t + x.amount, 0), currency: 'EGP' }));
+      }
+      if (p === '/api/auth/admin/users/lookup') {
+        const ids = (u.searchParams.get('ids') ?? '').split(',').filter(Boolean);
+        return send(ok(ids.map((x) => users.get(x)).filter(Boolean).map(userRow)));
+      }
+      if (p === '/api/auth/admin/users') {
+        const q = (u.searchParams.get('q') ?? '').toLowerCase();
+        const role = u.searchParams.get('role');
+        let list = [...users.values()].filter((x) => !role || x.role === role).filter((x) => !q || (x.name + ' ' + x.email + ' ' + (x.phone ?? '')).toLowerCase().includes(q));
+        list = list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return send(ok({ items: list.slice(page * size, page * size + size).map(userRow), total: list.length, page, size }));
+      }
+      let mm;
+      if ((mm = p.match(/^\/api\/auth\/admin\/users\/([^/]+)$/))) {
+        const found = users.get(mm[1]);
+        return found ? send(ok(userRow(found))) : send({ success: false, message: 'User not found' }, 404);
+      }
+      if (p === '/api/rides/admin/rides') {
+        const status = u.searchParams.get('status');
+        const from = u.searchParams.get('from');
+        const to = u.searchParams.get('to');
+        const driverId = u.searchParams.get('driverId');
+        const riderId = u.searchParams.get('riderId');
+        const q = (u.searchParams.get('q') ?? '').toLowerCase();
+        let list = [...rides.values()];
+        if (status) list = list.filter((r) => status.split(',').includes(r.status));
+        if (driverId) list = list.filter((r) => r.driverId === driverId);
+        if (riderId) list = list.filter((r) => r.riderId === riderId);
+        if (from) list = list.filter((r) => new Date(r.requestedAt) >= new Date(from));
+        if (to) list = list.filter((r) => new Date(r.requestedAt) <= new Date(to + 'T23:59:59Z'));
+        if (q) list = list.filter((r) => r.id.toLowerCase().includes(q));
+        list = list.sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+        return send(ok({ items: list.slice(page * size, page * size + size).map(rideRow), total: list.length, page, size }));
+      }
+      if ((mm = p.match(/^\/api\/rides\/admin\/rides\/([^/]+)$/))) {
+        const ride = rides.get(mm[1]);
+        if (!ride) return send({ success: false, message: 'Ride not found' }, 404);
+        return send(ok(rideDetail(ride)));
+      }
+      if ((mm = p.match(/^\/api\/rides\/admin\/rides\/([^/]+)\/(force-complete|force-cancel)$/))) {
+        const ride = rides.get(mm[1]);
+        if (!ride) return send({ success: false, message: 'Ride not found' }, 404);
+        const reason = String(b.reason ?? '').trim();
+        if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+        if (mm[2] === 'force-complete') {
+          if (ride.status !== 'IN_PROGRESS') return send({ success: false, message: 'Only a ride in progress can be force-completed' }, 409);
+          ride.status = 'COMPLETED';
+          ride.completedAt = new Date().toISOString();
+          ride.fare = ride.fare ?? { baseFare: ride.estimatedFare ?? 35, distanceKm: ride.distanceKm ?? 0, surgeMultiplier: 1, totalAmount: Math.max(ride.estimatedFare ?? 35, 35), currency: 'EGP' };
+          if (!payments.has(ride.id)) payments.set(ride.id, { id: 'pay-' + ride.id, rideId: ride.id, riderId: ride.riderId, driverId: ride.driverId, amount: ride.fare.totalAmount, currency: 'EGP', status: 'PENDING', createdAt: new Date().toISOString() });
+        } else {
+          if (ride.status === 'COMPLETED' || ride.status === 'CANCELLED') return send({ success: false, message: 'This ride is already ' + ride.status }, 409);
+          ride.status = 'CANCELLED';
+          ride.cancellation = { cancelledBy: 'ADMIN', reason, cancelledAt: new Date().toISOString(), cancellationFee: null };
+        }
+        const entry = auditEntry(mm[2] === 'force-complete' ? 'RIDE_FORCE_COMPLETE' : 'RIDE_FORCE_CANCEL', 'RIDE', ride.id, reason, me);
+        return send(ok({ ride: rideRow(ride), audit: entry, openRideId: null }));
+      }
+      if ((mm = p.match(/^\/api\/rides\/admin\/drivers\/([^/]+)\/release$/))) {
+        const reason = String(b.reason ?? '').trim();
+        if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+        const open = [...rides.values()].find((r) => r.driverId === mm[1] && r.status === 'IN_PROGRESS');
+        const entry = auditEntry('DRIVER_RELEASED', 'DRIVER', mm[1], reason, me);
+        return send(ok({ ride: null, audit: entry, openRideId: open ? open.id : null }));
+      }
+      if (p === '/api/rides/admin/audit') {
+        const action = u.searchParams.get('action');
+        const targetId = u.searchParams.get('targetId');
+        let list = [...adminAudit].filter((x) => !action || x.action === action).filter((x) => !targetId || x.targetId === targetId);
+        list = list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return send(ok({ items: list.slice(page * size, page * size + size), total: list.length, page, size }));
+      }
+      if ((mm = p.match(/^\/api\/payments\/admin\/ride\/([^/]+)$/))) {
+        const pay = payments.get(mm[1]);
+        return send(ok(pay ? { id: pay.id, rideId: pay.rideId, riderId: pay.riderId, driverId: pay.driverId, amount: pay.amount, currency: pay.currency, status: pay.status, createdAt: pay.createdAt } : null));
+      }
+      return send({ success: false, message: 'mock: unhandled admin ' + req.method + ' ' + p }, 404);
+    }
     send({ success: false, message: 'mock: unhandled ' + req.method + ' ' + p }, 404);
   } catch (e) { send({ success: false, message: String(e) }, 500); }
 });
@@ -170,3 +266,80 @@ const web = http.createServer((req, res) => {
 });
 api.listen(8888); web.listen(8090);
 console.log('mock on 8090/8888');
+
+const adminAudit = [];
+let adminRideSeq = 0;
+
+function userRow(u) {
+  return { id: u.id, name: u.name, email: u.email, phone: u.phone ?? null, role: u.role, enabled: u.verified !== false, rating: u.rating ?? null, createdAt: u.createdAt };
+}
+
+function rideRow(r) {
+  return {
+    id: r.id, status: r.status, vehicleType: r.vehicleType, riderId: r.riderId, driverId: r.driverId ?? null,
+    pickupLat: r.pickupLat, pickupLng: r.pickupLng, dropoffLat: r.dropoffLat, dropoffLng: r.dropoffLng,
+    requestedAt: r.requestedAt, acceptedAt: r.acceptedAt ?? null, startedAt: r.startedAt ?? null, completedAt: r.completedAt ?? null,
+    distanceKm: r.distanceKm ?? null, estimatedFare: r.estimatedFare ?? null,
+    fareTotal: r.fare ? r.fare.totalAmount : null, currency: r.fare ? r.fare.currency : 'EGP',
+    cancellationReason: r.cancellation ? r.cancellation.reason : null,
+    cancelledBy: r.cancellation ? r.cancellation.cancelledBy : null,
+    cancellationFee: r.cancellation ? r.cancellation.cancellationFee : null,
+  };
+}
+
+function auditEntry(action, targetType, targetId, reason, actor) {
+  const entry = {
+    id: 'au-' + (adminAudit.length + 1) + '-' + Math.random().toString(16).slice(2, 7),
+    actorId: actor ? actor.id : 'admin', actorEmail: actor ? actor.email : 'ops@ryde.local', actorRole: 'ADMIN',
+    action, targetType, targetId, reason, details: null, createdAt: new Date().toISOString(),
+  };
+  adminAudit.unshift(entry);
+  return entry;
+}
+
+function rideDetail(ride) {
+  const steps = [];
+  if (ride.requestedAt) steps.push({ status: 'REQUESTED', at: ride.requestedAt, actor: 'RIDER', note: null });
+  if (ride.acceptedAt) steps.push({ status: 'ACCEPTED', at: ride.acceptedAt, actor: 'DRIVER', note: null });
+  if (ride.startedAt) steps.push({ status: 'IN_PROGRESS', at: ride.startedAt, actor: 'DRIVER', note: null });
+  if (ride.completedAt) steps.push({ status: 'COMPLETED', at: ride.completedAt, actor: 'DRIVER', note: null });
+  if (ride.cancellation) steps.push({ status: 'CANCELLED', at: ride.cancellation.cancelledAt, actor: ride.cancellation.cancelledBy, note: ride.cancellation.reason });
+  const actions = adminAudit.filter((a) => a.targetType === 'RIDE' && a.targetId === ride.id);
+  for (const a of actions) steps.push({ status: a.action, at: a.createdAt, actor: 'ADMIN', note: a.reason });
+  steps.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return { ride: rideRow(ride), proposedFare: ride.proposedFare ?? null, negotiatedAmount: ride.negotiatedAmount ?? null, routeIndex: ride.routeIndex ?? null, promoCode: ride.promoCode ?? null, timeline: steps, adminActions: actions };
+}
+
+function ensureAdminData() {
+  if (users.size > 0) return;
+  const mk = (name, email, phone, role, rating) => {
+    const u = { id: id(), name, email, phone, role, password: 'RydeAdmin!2026', verified: true, rating, avatarUrl: null, createdAt: new Date(Date.now() - 86400000 * 30).toISOString() };
+    users.set(u.id, u);
+    return u;
+  };
+  mk('Nour Hassan', 'ops@ryde.local', '+201000000001', 'ADMIN', null);
+  const r1 = mk('Mariam Adel', 'mariam@t.test', '+201000000002', 'RIDER', 4.9);
+  const r2 = mk('Youssef Kamal', 'youssef@t.test', '+201000000003', 'RIDER', 4.7);
+  const d1 = mk('Ahmed Samir', 'ahmed@t.test', '+201000000004', 'DRIVER', 4.8);
+  const d2 = mk('Mostafa Gamal', 'mostafa@t.test', '+201000000005', 'DRIVER', 4.6);
+  const d3 = mk('Hassan Ali', 'hassan@t.test', '+201000000006', 'DRIVER', 4.4);
+  const now = Date.now();
+  const at = (minutes) => new Date(now - minutes * 60000).toISOString();
+  const add = (o) => {
+    const ride = { id: 'ride-' + (++adminRideSeq) + '-0f3a', vehicleType: 'STANDARD', routeIndex: 0, declinedBy: [], pickupLat: 30.3125, pickupLng: 31.3176, dropoffLat: 30.3456, dropoffLng: 31.4012, distanceKm: 6.4, estimatedFare: 78, proposedFare: null, negotiatedAmount: null, promoCode: null, fare: null, cancellation: null, ...o };
+    rides.set(ride.id, ride);
+    return ride;
+  };
+  const stuck = add({ riderId: r1.id, driverId: d1.id, status: 'IN_PROGRESS', requestedAt: at(52), acceptedAt: at(47), startedAt: at(31) });
+  const paid = add({ riderId: r2.id, driverId: d2.id, status: 'COMPLETED', requestedAt: at(180), acceptedAt: at(176), startedAt: at(170), completedAt: at(150), fare: { baseFare: 62, distanceKm: 6.4, surgeMultiplier: 1, totalAmount: 62, currency: 'EGP' } });
+  payments.set(paid.id, { id: 'pay-' + paid.id, rideId: paid.id, riderId: r2.id, driverId: d2.id, amount: 62, currency: 'EGP', status: 'SUCCEEDED', createdAt: at(149) });
+  const unpaid = add({ riderId: r1.id, driverId: d3.id, status: 'COMPLETED', requestedAt: at(1440), acceptedAt: at(1436), startedAt: at(1430), completedAt: at(1400), fare: { baseFare: 55, distanceKm: 5.1, surgeMultiplier: 1, totalAmount: 55, currency: 'EGP' } });
+  payments.set(unpaid.id, { id: 'pay-' + unpaid.id, rideId: unpaid.id, riderId: r1.id, driverId: d3.id, amount: 55, currency: 'EGP', status: 'PENDING', createdAt: at(1399) });
+  add({ riderId: r2.id, status: 'REQUESTED', requestedAt: at(4) });
+  add({ riderId: r1.id, driverId: d2.id, status: 'ACCEPTED', requestedAt: at(12), acceptedAt: at(9) });
+  add({ riderId: r2.id, driverId: d1.id, status: 'CANCELLED', requestedAt: at(300), acceptedAt: at(296), cancellation: { cancelledBy: 'RIDER', reason: 'Driver was too far away', cancelledAt: at(294), cancellationFee: 10 } });
+  add({ riderId: r2.id, driverId: d3.id, status: 'IN_PROGRESS', requestedAt: at(95), acceptedAt: at(90), startedAt: at(70) });
+  add({ riderId: r1.id, driverId: d1.id, status: 'COMPLETED', requestedAt: at(2880), acceptedAt: at(2875), startedAt: at(2870), completedAt: at(2840), fare: { baseFare: 41, distanceKm: 3.8, surgeMultiplier: 1, totalAmount: 41, currency: 'EGP' } });
+  return stuck;
+}
+ensureAdminData();
