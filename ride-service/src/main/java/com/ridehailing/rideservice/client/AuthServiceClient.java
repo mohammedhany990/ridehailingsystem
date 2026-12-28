@@ -2,6 +2,7 @@ package com.ridehailing.rideservice.client;
 
 import com.ridehailing.rideservice.client.dto.InternalUserDto;
 import com.ridehailing.rideservice.client.dto.UserApiResponse;
+import com.ridehailing.rideservice.client.dto.UserCardDto;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,5 +17,11 @@ public interface AuthServiceClient {
     UserApiResponse<InternalUserDto> getUser(
             @RequestHeader("X-Internal-Token") String internalToken,
             @PathVariable("id") UUID id
+    );
+
+    @GetMapping("/api/internal/users/{userId}/card")
+    UserApiResponse<UserCardDto> userCard(
+            @RequestHeader("X-Internal-Token") String internalToken,
+            @PathVariable("userId") UUID userId
     );
 }

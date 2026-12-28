@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
 import { Observable } from 'rxjs';
-import { ChargeResponse, FareEstimate, FareOffer, Payment, PaymentConfig, Receipt, Ride, RouteInfo, Trail } from './models';
+import { ChargeResponse, DriverCard, FareEstimate, FareOffer, Payment, PaymentConfig, Receipt, Ride, RouteInfo, Trail } from './models';
 
 export interface RideRequestBody {
   pickupLat: number;
@@ -50,6 +50,10 @@ export class RideService {
 
   get(rideId: string): Observable<Ride> {
     return this.api.get(`/api/rides/${rideId}`);
+  }
+
+  driverCard(rideId: string): Observable<DriverCard> {
+    return this.api.get(`/api/rides/${rideId}/driver`);
   }
 
   riderHistory(): Observable<Ride[]> {

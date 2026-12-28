@@ -97,8 +97,15 @@ public class RideController {
     }
 
 
-    @GetMapping("/rider/history")
-    public ResponseEntity<ApiResponse<List<RideResponse>>> getRiderHistory(
+    @GetMapping("/{rideId}/driver")
+    public ResponseEntity<ApiResponse<RideDriverCardResponse>> getDriverCard(
+            @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.ok(rideService.getDriverCard(rideId, jwtUtils.getUserId(jwt)));
+    }
+
+    @GetMapping("/rider/history")    public ResponseEntity<ApiResponse<List<RideResponse>>> getRiderHistory(
             @AuthenticationPrincipal Jwt jwt
     ) {
         UUID riderId = jwtUtils.getUserId(jwt);

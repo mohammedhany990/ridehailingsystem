@@ -1,5 +1,6 @@
 package com.ridehailing.rideservice.service;
 
+import com.ridehailing.rideservice.client.AuthServiceClient;
 import com.ridehailing.rideservice.client.MapClient;
 import com.ridehailing.rideservice.client.UserServiceClient;
 import com.ridehailing.rideservice.client.dto.RouteRequest;
@@ -20,6 +21,7 @@ public class RideRemoteService {
 
     private final MapClient mapClient;
     private final UserServiceClient userServiceClient;
+    private final AuthServiceClient authServiceClient;
 
     @org.springframework.beans.factory.annotation.Value("${app.internal-token:}")
     private String internalToken;
@@ -57,6 +59,30 @@ public class RideRemoteService {
     }
 
 
+
+    @Retry(name = "user")
+    @CircuitBreaker(name = "user", fallbackMethod = "driverCardFallback")
+    public com.ridehailing.rideservice.client.dto.DriverCardDto driverCard(UUID driverId) {
+        var response = userServiceClient.driverCard(internalToken, driverId);
+        return response == null ? null : response.getData();
+    }
+
+    public com.ridehailing.rideservice.client.dto.DriverCardDto driverCardFallback(UUID driverId, Exception ex) {
+        log.warn("User Service unavailable while reading driver card {}: {}", driverId, ex.getMessage());
+        return null;
+    }
+
+    @Retry(name = "user")
+    @CircuitBreaker(name = "user", fallbackMethod = "userCardFallback")
+    public com.ridehailing.rideservice.client.dto.UserCardDto userCard(UUID userId) {
+        var response = authServiceClient.userCard(internalToken, userId);
+        return response == null ? null : response.getData();
+    }
+
+    public com.ridehailing.rideservice.client.dto.UserCardDto userCardFallback(UUID userId, Exception ex) {
+        log.warn("Auth Service unavailable while reading user card {}: {}", userId, ex.getMessage());
+        return null;
+    }
 
     @Retry(name = "user")
     @CircuitBreaker(name = "user", fallbackMethod = "vehicleTypesFallback")

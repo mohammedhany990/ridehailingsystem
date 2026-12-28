@@ -330,6 +330,23 @@ public class DriverProfileService {
 
     }
 
+    public ApiResponse<DriverCardResponse> driverCard(UUID userId) {
+
+        DriverProfile profile = driverProfileRepository.findByUserIdWithVehicle(userId)
+                .orElseThrow(() -> new DriverProfileNotFoundException("Driver profile not found: " + userId));
+
+        return ApiResponse.success(
+                UserCode.DRIVER_PROFILE_FOUND,
+                "Driver card",
+                DriverCardResponse.builder()
+                        .userId(profile.getUserId())
+                        .rating(profile.getRating())
+                        .totalRatings(profile.getTotalRatings())
+                        .totalRides(profile.getTotalRides())
+                        .vehicle(mapVehicle(profile.getVehicle()))
+                        .build());
+    }
+
     public ApiResponse<String> applyRating(UUID userId, InternalRatingUpdateRequest request) {
 
         DriverProfile profile = driverProfileRepository.findByUserId(userId)

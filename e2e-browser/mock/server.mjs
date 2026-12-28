@@ -14,9 +14,10 @@ const id = () => 'id-' + seq++;
 const jwt = (u) => 'x.' + Buffer.from(JSON.stringify({ sub: u.id, userId: u.id, role: u.role, exp: 9999999999 })).toString('base64url') + '.y';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const ok = (data) => ({ success: true, message: 'ok', data });
+const AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f7cff"/><stop offset="1" stop-color="#22d3a7"/></linearGradient></defs><rect width="96" height="96" fill="url(#bg)"/><circle cx="48" cy="38" r="18" fill="#f0c39a"/><path d="M30 34a18 18 0 0 1 36 0c0 4-2 6-4 6 1-8-6-12-14-12s-15 4-14 12c-2 0-4-2-4-6Z" fill="#2b2b2b"/><path d="M14 96c0-16 15-26 34-26s34 10 34 26Z" fill="#1f2937"/><circle cx="41" cy="38" r="2.4" fill="#2b2b2b"/><circle cx="55" cy="38" r="2.4" fill="#2b2b2b"/><path d="M42 47c2 2 10 2 12 0" stroke="#2b2b2b" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
 const delayMs = Number(process.env.SEARCH_DELAY ?? 0);
 const pickSig = (b) => `${Number(b.pickupLat).toFixed(4)},${Number(b.dropoffLat).toFixed(4)}`;
-export const state = { searchFail: false, alts: false, routeCalls: [] };
+export const state = { searchFail: false, alts: false, routeCalls: [], noAvatar: false };
 
 function authUser(req) {
   const t = (req.headers.authorization ?? '').replace('Bearer ', '');
@@ -58,6 +59,11 @@ const api = http.createServer(async (req, res) => {
       return send(ok({ accessToken: jwt(x), refreshToken: jwt(x) }));
     }
     if (p === '/api/auth/profile/me') return send(ok(me));
+    const avatarMatch = p.match(/^\/api\/auth\/profile\/avatar\/([^/]+)$/);
+    if (avatarMatch) {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
+      return res.end(AVATAR_SVG);
+    }
     if (p === '/api/maps/search') {
       if (state.searchFail) return send({ message: 'down' }, 503);
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
@@ -96,7 +102,7 @@ const api = http.createServer(async (req, res) => {
       const km = b.distanceKm ?? 5; const mult = { MOTO: 0.7, STANDARD: 1, COMFORT: 1.3, XL: 1.6, PREMIUM: 2 }[b.vehicleType] ?? 1;
       return send(ok({ estimatedMinFare: Math.round(20 + km * 6 * mult), estimatedMaxFare: Math.round(30 + km * 8 * mult), surgeMultiplier: 1, currency: 'EGP', vehicleType: b.vehicleType, distanceKm: km, durationMinutes: 10, promoCode: null, discountAmount: null }));
     }
-    if (p === '/api/drivers' && req.method === 'POST') { drivers.set(me.id, { id: me.id, status: 'OFFLINE', vehicle: b.vehicle ?? null }); return send(ok(drivers.get(me.id)), 201); }
+    if (p === '/api/drivers' && req.method === 'POST') { drivers.set(me.id, { id: me.id, status: 'OFFLINE', vehicle: b.vehicle ?? null, avatar: true }); return send(ok(drivers.get(me.id)), 201); }
     if (p === '/api/vehicles' && req.method === 'POST') { drivers.get(me.id).vehicle = b; return send(ok(b)); }
     if (p === '/api/vehicles/me' && req.method === 'PUT') { Object.assign(drivers.get(me.id).vehicle, b); return send(ok(drivers.get(me.id).vehicle)); }
     if (p === '/api/drivers/me') return drivers.has(me.id) ? send(ok(drivers.get(me.id))) : send({ success: false, message: 'none' }, 404);
@@ -147,6 +153,30 @@ const api = http.createServer(async (req, res) => {
       if (m[2] === 'cancel') { r.status = 'CANCELLED'; r.cancellation = { reason: b.reason ?? '', cancelledBy: 'RIDER', cancelledAt: new Date().toISOString(), cancellationFee: 0 }; }
       return send(ok(r));
     }
+    if ((m = p.match(/^\/api\/rides\/([^/]+)\/driver$/))) {
+      const r = rides.get(m[1]);
+      if (!r) return send({ success: false, message: 'Ride not found' }, 404);
+      if (!r.driverId) return send({ success: false, message: 'No driver has accepted this ride yet' }, 409);
+      const u = users.get(r.driverId) ?? {};
+      const d = drivers.get(r.driverId) ?? {};
+      const v = d.vehicle ?? {};
+      const contactable = r.status === 'ACCEPTED' || r.status === 'IN_PROGRESS';
+      return send(ok({
+        driverId: r.driverId,
+        name: u.name ?? null,
+        phone: contactable ? (u.phone ?? null) : null,
+        hasAvatar: !!d.avatar && !state.noAvatar,
+        rating: d.rating ?? 4.9,
+        totalRatings: d.totalRatings ?? 132,
+        totalRides: d.totalRides ?? 132,
+        vehicleType: v.vehicleType ?? r.vehicleType,
+        plateNumber: v.plateNumber ?? null,
+        make: v.make ?? null,
+        model: v.model ?? null,
+        color: v.color ?? null,
+        year: v.year ?? null,
+      }));
+    }
     if ((m = p.match(/^\/api\/rides\/([^/]+)\/(offers|trail)$/))) return send(ok(m[2] === 'offers' ? [] : { rideId: m[1], status: 'COMPLETED', pointCount: 0, points: [] }));
     if ((m = p.match(/^\/api\/rides\/([^/]+)\/breadcrumbs$/))) return send(ok(null));
     if ((m = p.match(/^\/api\/rides\/([^/]+)$/))) return send(ok(rides.get(m[1])));
@@ -180,6 +210,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/__alts') { state.alts = u.searchParams.get('on') === '1'; state.routeCalls = []; return send({ ok: true }); }
     if (p === '/__routecalls') return send(state.routeCalls);
     if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
+    if (p === '/__noavatar') { state.noAvatar = u.searchParams.get('on') === '1'; return send({ ok: true }); }
     send({ success: false, message: 'mock: unhandled ' + req.method + ' ' + p }, 404);
   } catch (e) { send({ success: false, message: String(e) }, 500); }
 });

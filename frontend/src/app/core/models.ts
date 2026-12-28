@@ -53,6 +53,22 @@ export interface Ride {
   cancellation: { reason: string; cancelledBy: string; cancelledAt: string; cancellationFee: number | null } | null;
 }
 
+export interface DriverCard {
+  driverId: string;
+  name: string | null;
+  phone: string | null;
+  hasAvatar: boolean;
+  rating: number | null;
+  totalRatings: number | null;
+  totalRides: number | null;
+  vehicleType: string | null;
+  plateNumber: string | null;
+  make: string | null;
+  model: string | null;
+  color: string | null;
+  year: number | null;
+}
+
 export interface Fare {
   baseFare: number;
   distanceKm: number;

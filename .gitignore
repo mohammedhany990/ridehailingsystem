@@ -50,3 +50,10 @@ frontend/dist/
 frontend/.angular/
 e2e-browser/node_modules
 e2e-browser/shots
+
+# ===== Browser harness output =====
+frontend/node_modules/
+e2e-browser/node_modules/
+frontend/dist/
+e2e-browser/shots/
+e2e-browser/shots-rider-sheet/

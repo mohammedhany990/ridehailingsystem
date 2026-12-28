@@ -11,12 +11,13 @@ import { ProfileService } from '../../core/profile.service';
 import { RideService } from '../../core/ride.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
-import { FareEstimate, FareOffer, PlaceResult, Ride } from '../../core/models';
+import { FareEstimate, FareOffer, PlaceResult, Ride, DriverCard } from '../../core/models';
 import { StripeSheetComponent } from '../pay/stripe-sheet.component';
 import { ApiService } from '../../core/api.service';
 import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
+import { PlaceService } from '../../core/place.service';
 
 type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -276,16 +277,103 @@ const TIERS: TierOption[] = [
     }
 
     @if (stage() === 'active') {
-      <div class="sheet small">
-        <h2>{{ (ride()?.status === 'IN_PROGRESS' ? 'home.onTrip' : 'home.driverOnWay') | t }}</h2>
-        @if (etaMin() !== null) {
-          <p class="eta">{{ etaMin() | number: '1.0-0' }} {{ 'home.eta' | t }}</p>
+      <div class="sheet trip-sheet" role="dialog" data-testid="trip-sheet" [attr.aria-label]="statusKey() | t">
+        <div class="grabber"></div>
+
+        <div class="trip-head">
+          <span class="live-dot" [class.on]="ride()?.status === 'ACCEPTED'" aria-hidden="true"></span>
+          <strong class="trip-status" data-testid="trip-status">{{ statusKey() | t }}</strong>
+          @if (etaMin() !== null) {
+            <span class="trip-eta" data-testid="trip-eta">{{ etaMin() | number: '1.0-0' }} {{ (ride()?.status === 'IN_PROGRESS' ? 'home.minRemaining' : 'home.eta') | t }}</span>
+          }
+        </div>
+
+        @if (driverCard(); as d) {
+          <div class="driver-card" data-testid="driver-card">
+            <span class="driver-photo" data-testid="driver-photo">
+              @if (d.hasAvatar) {
+                <img [attr.src]="driverPhoto()" [attr.alt]="d.name || ('home.driver' | t)" />
+              } @else {
+                <span class="driver-initial">{{ driverInitial() }}</span>
+              }
+            </span>
+            <div class="driver-main">
+              <div class="driver-line">
+                <strong data-testid="driver-name">{{ d.name || ('home.driver' | t) }}</strong>
+                @if (d.rating !== null) {
+                  <span class="driver-rating" data-testid="driver-rating">★ {{ d.rating | number: '1.1-1' }}</span>
+                }
+                @if ((d.totalRides ?? 0) > 0) {
+                  <span class="driver-trips" data-testid="driver-trips">{{ d.totalRides }} {{ 'home.trips' | t }}</span>
+                }
+                @if (d.plateNumber) {
+                  <span class="plate" data-testid="driver-plate">{{ d.plateNumber }}</span>
+                }
+              </div>
+              @if (carLine()) {
+                <span class="driver-car" data-testid="driver-car">{{ carLine() }}</span>
+              }
+            </div>
+          </div>
+
+          @if (contactable()) {
+            <div class="driver-actions">
+              <a class="action-btn" [attr.href]="callHref()" data-testid="call-driver">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/></svg>
+                <span>{{ 'home.callDriver' | t }}</span>
+              </a>
+              <button type="button" class="action-btn" data-testid="message-driver" [attr.aria-expanded]="quickMessagesOpen()" (click)="toggleQuickMessages()">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 4 11.5a8.4 8.4 0 0 1 8.5-8.4 8.4 8.4 0 0 1 8.5 8.4Z"/></svg>
+                <span>{{ 'home.messageDriver' | t }}</span>
+              </button>
+            </div>
+            @if (quickMessagesOpen()) {
+              <div class="quick-msgs" data-testid="quick-messages">
+                @for (m of quickMessages(); track m.key) {
+                  <a class="quick-msg" [attr.href]="smsHref(m.text)" [attr.data-testid]="'quick-' + m.key">{{ m.key | t }}</a>
+                }
+                <div class="quick-links">
+                  <a [attr.href]="smsHref('')" data-testid="open-sms">{{ 'home.openSms' | t }}</a>
+                  <a [attr.href]="whatsappHref()" target="_blank" rel="noopener" data-testid="open-whatsapp">{{ 'home.openWhatsapp' | t }}</a>
+                </div>
+              </div>
+            }
+          }
+        } @else if (driverCardLoading()) {
+          <p class="driver-loading" data-testid="driver-loading">{{ 'home.driverLoading' | t }}</p>
         }
+
+        <div class="trip-route" data-testid="trip-route">
+          <div class="leg">
+            <span class="leg-dot pickup" aria-hidden="true"></span>
+            <div class="leg-text">
+              <span class="leg-label">{{ 'home.tripPickup' | t }}</span>
+              <strong data-testid="trip-pickup">{{ pickupText() }}</strong>
+            </div>
+          </div>
+          <div class="leg">
+            <span class="leg-dot dropoff" aria-hidden="true"></span>
+            <div class="leg-text">
+              <span class="leg-label">{{ 'home.tripDropoff' | t }}</span>
+              <strong data-testid="trip-dropoff">{{ dropoffText() }}</strong>
+            </div>
+          </div>
+          <div class="trip-meta">
+            @if (tripKm() !== null) {
+              <span data-testid="trip-km">{{ tripKm() | number: '1.1-1' }} {{ 'unit.km' | t }}</span>
+            }
+            @if (tripFare() !== null) {
+              <span class="dot">·</span>
+              <span data-testid="trip-fare">{{ tripFare() | number: '1.0-0' }} {{ 'unit.egp' | t }}</span>
+            }
+          </div>
+        </div>
+
         @if (ride()?.status === 'ACCEPTED') {
-          <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+          <button type="button" class="quiet-cancel" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        }
         @if (cancelError()) {
           <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
-        }
         }
       </div>
     }
@@ -391,6 +479,45 @@ const TIERS: TierOption[] = [
     }
     .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .sheet.small { text-align: center; padding-top: 22px; }
+    .trip-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; }
+    .trip-status { font-size: 17px; letter-spacing: -0.01em; }
+    .trip-eta { margin-inline-start: auto; font-size: 13px; font-weight: 700; color: var(--brand-strong); background: var(--brand-soft); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+    .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); flex: none; }
+    .live-dot.on { animation: pulseDot 1.6s var(--ease-out) infinite; }
+    @keyframes pulseDot {
+      0% { box-shadow: 0 0 0 0 rgba(79, 124, 255, 0.45); }
+      70% { box-shadow: 0 0 0 9px rgba(79, 124, 255, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(79, 124, 255, 0); }
+    }
+    .driver-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--line); margin-bottom: 10px; }
+    .driver-photo { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 20px; }
+    .driver-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .driver-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+    .driver-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .driver-line strong { font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .driver-rating { font-size: 13px; font-weight: 700; color: #f5b301; white-space: nowrap; }
+    .driver-trips { font-size: 12.5px; color: var(--text-dim); white-space: nowrap; }
+    .driver-car { font-size: 13px; color: var(--text-dim); line-height: 1.3; }
+    .plate { flex: none; margin-inline-start: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; padding: 6px 9px; border-radius: 8px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+    .driver-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+    .action-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg); color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer; }
+    .action-btn:hover { border-color: var(--brand); color: var(--brand-strong); }
+    .quick-msgs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--bg); border: 1px dashed var(--line); }
+    .quick-msg { text-align: start; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); font-size: 13.5px; text-decoration: none; }
+    .quick-links { display: flex; gap: 16px; justify-content: center; padding-top: 2px; }
+    .quick-links a { color: var(--brand-strong); font-size: 13px; font-weight: 700; text-decoration: none; }
+    .driver-loading { margin: 0 0 10px; color: var(--text-dim); font-size: 13px; }
+    .trip-route { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--line); }
+    .leg { display: flex; align-items: flex-start; gap: 10px; }
+    .leg-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; }
+    .leg-dot.pickup { background: #22d3a7; }
+    .leg-dot.dropoff { background: var(--brand); }
+    .leg-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .leg-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+    .leg-text strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trip-meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; color: var(--text-dim); font-size: 12.5px; }
+    .quiet-cancel { margin-top: 10px; align-self: center; background: none; border: none; color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
+    .quiet-cancel:hover { color: var(--danger); }
     .grabber { width: 42px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto 12px; }
     .route-chips { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; }
     .route-chip { flex: 1; min-width: 110px; display: flex; flex-direction: column; gap: 2px; align-items: center; padding: 8px 10px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; }
@@ -513,6 +640,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private rideService = inject(RideService);
   private i18n = inject(I18nService);
   private profileService = inject(ProfileService);
+  private place = inject(PlaceService);
 
   readonly isDriver = () => this.profileService.profile()?.role === 'DRIVER';
   private api = inject(ApiService);
@@ -546,6 +674,42 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly receipt = signal('');
   readonly proposedFare = signal<number | null>(null);
   readonly offers = signal<FareOffer[]>([]);
+  readonly driverCard = signal<DriverCard | null>(null);
+  readonly driverCardLoading = signal(false);
+  readonly quickMessagesOpen = signal(false);
+  readonly driverNear = signal(false);
+  readonly pickupText = signal('');
+  readonly dropoffText = signal('');
+  private driverCardRideId = '';
+  private labelsRideId = '';
+
+  readonly contactable = computed(() => !!this.driverCard()?.phone);
+  readonly statusKey = computed(() => {
+    if (this.ride()?.status === 'IN_PROGRESS') return 'home.headingToDestination';
+    return this.driverNear() ? 'home.driverArriving' : 'home.driverOnWay';
+  });
+  readonly driverInitial = computed(() => (this.driverCard()?.name ?? '?').trim().charAt(0).toUpperCase());
+  readonly driverPhoto = computed(() => {
+    const id = this.driverCard()?.driverId;
+    return id ? this.profileService.avatarUrl(id) : '';
+  });
+  readonly carLine = computed(() => {
+    const d = this.driverCard();
+    if (!d) return '';
+    const parts = [d.color, d.make, d.model].filter((x) => !!x && String(x).trim() !== '');
+    if (d.year) parts.push(String(d.year));
+    return parts.join(' · ');
+  });
+  readonly tripKm = computed(() => {
+    const ride = this.ride();
+    if (!ride) return null;
+    return ride.distanceKm ?? (this.routeKm() > 0 ? this.routeKm() : null);
+  });
+  readonly tripFare = computed(() => {
+    const ride = this.ride();
+    if (!ride) return null;
+    return ride.negotiatedAmount ?? ride.proposedFare ?? ride.estimatedFare ?? ride.fare?.totalAmount ?? null;
+  });
 
   readonly pendingOffers = computed(() => this.offers().filter((o) => o.status === 'PENDING'));
   readonly suggestedFare = computed(() => {
@@ -599,6 +763,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         this.ride.set(ride);
         this.stage.set(ride.status === 'REQUESTED' ? 'requested' : 'active');
         this.startPolling(ride.id);
+        if (ride.status !== 'REQUESTED') {
+          this.ensureDriverCard(ride.id);
+          this.ensurePlaceLabels(ride);
+        }
         if (ride.status !== 'REQUESTED' && ride.driverId) this.trackDriver(ride.driverId);
         this.map.fitAll(0.4);
         this.rideService.route(ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, ride.routeIndex).subscribe({
@@ -999,6 +1167,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
           if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
           if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
             this.stage.set('active');
+            this.ensureDriverCard(ride.id);
+            this.ensurePlaceLabels(ride);
             if (ride.driverId) this.trackDriver(ride.driverId);
           } else if (ride.status === 'COMPLETED') {
             this.stage.set('done');
@@ -1023,16 +1193,80 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (loc) => {
           this.map.setDriver(loc.lat, loc.lng);
-          const target = this.ride()?.status === 'IN_PROGRESS' ? this.dropoff : this.pickup;
+          const ride = this.ride();
+          const target = ride?.status === 'IN_PROGRESS' ? this.dropoff : this.pickup;
+          if (ride?.status === 'ACCEPTED' && this.pickup) {
+            this.driverNear.set(straightKm(loc, this.pickup) < 0.15);
+          }
           if (target) {
             this.rideService.route(loc.lat, loc.lng, target.lat, target.lng).subscribe({
-              next: (res) => this.etaMin.set(res.route.durationMinutes),
+              next: (res) => {
+                this.etaMin.set(res.route.durationMinutes);
+                if (ride?.status === 'ACCEPTED') this.map.drawApproach(res.route.geometry ?? null);
+              },
               error: () => {},
             });
           }
         },
         error: () => {},
       });
+  }
+
+  private ensureDriverCard(rideId: string): void {
+    if (this.driverCardRideId === rideId) return;
+    this.driverCardRideId = rideId;
+    this.driverCardLoading.set(true);
+    this.rideService.driverCard(rideId).subscribe({
+      next: (card) => {
+        this.driverCard.set(card);
+        this.driverCardLoading.set(false);
+      },
+      error: () => {
+        this.driverCard.set(null);
+        this.driverCardLoading.set(false);
+      },
+    });
+  }
+
+  private ensurePlaceLabels(ride: Ride): void {
+    if (this.labelsRideId === ride.id) return;
+    this.labelsRideId = ride.id;
+    const pickup = this.pickupLabel();
+    if (pickup) this.pickupText.set(pickup);
+    else void this.place.reverse(ride.pickupLat, ride.pickupLng).then((label) => this.pickupText.set(label ?? this.coordsOf(ride.pickupLat, ride.pickupLng)));
+    void this.place.reverse(ride.dropoffLat, ride.dropoffLng).then((label) => this.dropoffText.set(label ?? this.coordsOf(ride.dropoffLat, ride.dropoffLng)));
+  }
+
+  private coordsOf(lat: number, lng: number): string {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+
+  toggleQuickMessages(): void {
+    this.quickMessagesOpen.update((open) => !open);
+  }
+
+  quickMessages(): { key: string; text: string }[] {
+    return ['home.qmAtPickup', 'home.qmWait', 'home.qmWhere'].map((key) => ({ key, text: this.i18n.t(key) }));
+  }
+
+  private driverDigits(): string {
+    return (this.driverCard()?.phone ?? '').replace(/[^\d+]/g, '');
+  }
+
+  callHref(): string {
+    const phone = this.driverDigits();
+    return phone ? `tel:${phone}` : '';
+  }
+
+  smsHref(text: string): string {
+    const phone = this.driverDigits();
+    if (!phone) return '';
+    return text ? `sms:${phone}?body=${encodeURIComponent(text)}` : `sms:${phone}`;
+  }
+
+  whatsappHref(): string {
+    const phone = this.driverDigits().replace(/^\+/, '');
+    return phone ? `https://wa.me/${phone}` : '';
   }
 
   cancelRide(): void {
@@ -1137,11 +1371,20 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.pickup = null;
     this.map?.clearPickup();
     this.map?.clearDropoff();
+    this.map?.clearDriver();
+    this.map?.drawApproach(null);
     this.stars.set(0);
     this.rated.set(false);
     this.dropoff = null;
     this.routeCoords = null;
     this.stage.set('pickup');
+    this.driverCard.set(null);
+    this.driverCardRideId = '';
+    this.labelsRideId = '';
+    this.pickupText.set('');
+    this.dropoffText.set('');
+    this.driverNear.set(false);
+    this.quickMessagesOpen.set(false);
     if (this.geo.saved()) setTimeout(() => this.setter?.useSaved(), 0);
     this.offers.set([]);
     this.proposedFare.set(null);
