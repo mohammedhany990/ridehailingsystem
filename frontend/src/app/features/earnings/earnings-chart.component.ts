@@ -42,7 +42,7 @@ import { TPipe } from '../../shared/t.pipe';
             [attr.aria-label]="ariaFor(day)"
             (click)="pick(day)"
           >
-            <span class="col-value">{{ day.grossEarnings | number: '1.0-0' }}</span>
+            <span class="col-value">{{ value(day) | number: '1.0-0' }}</span>
             <span class="track">
               <span class="bar" [style.height.%]="height(day)"></span>
             </span>
@@ -130,16 +130,20 @@ export class EarningsChartComponent {
 
   readonly singleDay = computed(() => this.days().filter((day) => Number(day.trips) > 0).length === 1);
 
-  readonly max = computed(() => this.niceMax(this.days().reduce((best, d) => Math.max(best, Number(d.grossEarnings) || 0), 0)));
+  readonly max = computed(() => this.niceMax(this.days().reduce((best, d) => Math.max(best, this.value(d)), 0)));
 
   readonly ticks = computed(() => {
     const max = this.max();
     return [max, max / 2, 0].map((value) => ({ value: Math.round(value) }));
   });
 
+  value(day: EarningsDay): number {
+    return Number(day.netEarnings) || 0;
+  }
+
   height(day: EarningsDay): number {
     const max = this.max();
-    const value = Number(day.grossEarnings) || 0;
+    const value = this.value(day);
     if (max <= 0) return 0;
     return Math.max(2, Math.round((value / max) * 100));
   }
@@ -156,7 +160,7 @@ export class EarningsChartComponent {
   ariaFor(day: EarningsDay): string {
     const label = this.labelFor(day);
     if (!Number(day.trips)) return `${label} · ${this.i18n.t('ern.chart.emptyDay')}`;
-    return `${label} · ${this.i18n.tc('ern.count.trip', day.trips)}`;
+    return `${label} · ${this.i18n.tc('ern.count.trip', day.trips)} · ${this.value(day)}`;
   }
 
   pick(day: EarningsDay): void {

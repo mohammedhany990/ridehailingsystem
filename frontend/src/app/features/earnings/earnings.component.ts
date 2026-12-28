@@ -475,10 +475,8 @@ export class EarningsComponent implements OnInit {
   });
 
   readonly averagePerTrip = computed<number | null>(() => {
-    const given = this.totals().averagePerTrip;
-    if (typeof given === 'number') return given;
     const totals = this.totals();
-    return totals.trips > 0 ? Number(totals.grossEarnings) / totals.trips : null;
+    return totals.trips > 0 ? Number(totals.netEarnings) / totals.trips : null;
   });
 
   readonly averagePerHour = computed<number | null>(() => {

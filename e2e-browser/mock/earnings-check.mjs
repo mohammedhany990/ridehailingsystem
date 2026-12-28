@@ -8,6 +8,7 @@ const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser',
 const SHOTS = process.env.SHOTS ?? '/tmp/shots-earnings';
 const SCENARIO = process.env.SCENARIO ?? 'many';
 const FEE = process.env.FEE === '1';
+const TIPS = process.env.TIPS !== '0';
 const API_PORT = Number(process.env.API_PORT ?? 8888);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8090);
 const DRIVER_ID = '11111111-2222-3333-4444-555555555555';
@@ -56,7 +57,7 @@ function buildTrips() {
       const distanceKm = round2(2.4 + rnd() * 14);
       const durationMin = Math.round(6 + distanceKm * 2.3);
       const fare = round2(18 + distanceKm * 5.6 + (rnd() > 0.82 ? 8 : 0));
-      const tip = FEE && rnd() > 0.78 ? round2(2 + rnd() * 8) : 0;
+      const tip = FEE && TIPS && rnd() > 0.78 ? round2(2 + rnd() * 8) : 0;
       const serviceFee = FEE ? round2(fare * 0.15) : 0;
       const hour = 7 + Math.floor(rnd() * 15);
       const minute = Math.floor(rnd() * 60);
@@ -105,6 +106,8 @@ function bucket(list) {
 function summary(from, to) {
   const inRange = TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to);
   const base = bucket(inRange);
+  const netByDay = new Map();
+  for (const trip of inRange) netByDay.set(trip.dayKey, round2((netByDay.get(trip.dayKey) ?? 0) + trip.net));
   const months = new Map();
   for (const trip of TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to)) {
     const monthKey = trip.dayKey.slice(0, 7);
@@ -123,7 +126,7 @@ function summary(from, to) {
         .sort((a, b) => (a[0] < b[0] ? 1 : -1))
         .map(([dayKey, dayTrips]) => {
           const agg = bucket(dayTrips);
-          return { key: dayKey, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings };
+          return { key: dayKey, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: round2(netByDay.get(dayKey) ?? agg.netEarnings) };
         });
       const agg = bucket(list);
       return { key, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings, days: dayList };
@@ -141,6 +144,7 @@ function summary(from, to) {
       onlineMinutes,
       cancelledTrips: SCENARIO === 'empty' ? 0 : 2,
       averagePerTrip: inRange.length ? round2(base.grossEarnings / inRange.length) : null,
+      _netPerTrip: inRange.length ? round2(base.netEarnings / inRange.length) : null,
       averagePerHour: onlineMinutes > 0 ? round2(base.netEarnings / (onlineMinutes / 60)) : null,
       currency: 'EGP',
     },
