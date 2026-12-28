@@ -57,6 +57,23 @@ app:
   payments:
     currency: ${PAYMENTS_CURRENCY:EGP}
     default-amount: ${PAYMENTS_DEFAULT_AMOUNT:0}
+  internal:
+    token: ${INTERNAL_SERVICE_TOKEN:}
+    ride-base-url: ${RIDE_SERVICE_BASE_URL:http://localhost:8083}
+    user-base-url: ${USER_SERVICE_BASE_URL:http://localhost:8082}
+    map-base-url: ${MAP_SERVICE_BASE_URL:http://localhost:8089}
+  earnings:
+    time-zone: ${EARNINGS_TIME_ZONE:Africa/Cairo}
+    # Commission on each fare, frozen onto the payment when the trip is paid. 0 = the platform
+    # takes nothing, which is the case today.
+    service-fee-rate: ${EARNINGS_SERVICE_FEE_RATE:0}
+    max-range-days: ${EARNINGS_MAX_RANGE_DAYS:366}
+    geocoding:
+      enabled: ${EARNINGS_GEOCODING_ENABLED:true}
+    payout:
+      weekday: ${EARNINGS_PAYOUT_WEEKDAY:MONDAY}
+      hour: ${EARNINGS_PAYOUT_HOUR:10}
+      time-zone: ${EARNINGS_PAYOUT_TIME_ZONE:Africa/Cairo}
 
 logging:
   level:

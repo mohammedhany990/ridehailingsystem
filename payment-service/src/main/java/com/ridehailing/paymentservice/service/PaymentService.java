@@ -38,6 +38,10 @@ public class PaymentService {
     @Value("${stripe.publishable-key:}")
     private String publishableKey;
 
+    /** Commission rate applied to each fare. Zero by default: the platform takes no cut today. */
+    @Value("${app.earnings.service-fee-rate:0}")
+    private java.math.BigDecimal serviceFeeRate;
+
     public java.util.Optional<com.ridehailing.paymentservice.entity.DriverEarningsDaily> earningsToday(UUID driverId) {
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         java.time.Instant from = today.atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
@@ -74,17 +78,35 @@ public class PaymentService {
     }
 
     private Payment createPending(RideEvent event) {
+        java.math.BigDecimal amount = event.fareAmount() != null && event.fareAmount().signum() > 0
+                ? event.fareAmount() : defaultAmount;
         Payment payment = Payment.builder()
                 .id(UUID.randomUUID())
                 .rideId(event.rideId())
                 .riderId(event.riderId())
                 .driverId(event.driverId())
-                .amount(event.fareAmount() != null && event.fareAmount().signum() > 0 ? event.fareAmount() : defaultAmount)
+                .amount(amount)
                 .currency(event.currency() != null && !event.currency().isBlank() ? event.currency() : defaultCurrency)
                 .status(PaymentStatus.PENDING)
+                .paymentMethod("CARD")
+                .tipAmount(java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP))
+                .serviceFeeAmount(serviceFeeFor(amount))
                 .createdAt(Instant.now())
                 .build();
         return repository.save(payment);
+    }
+
+    /**
+     * Commission on a fare, frozen onto the payment when it is created so a later rate change
+     * never rewrites history. The rider is still charged the fare: the fee comes out of the
+     * driver's side of it.
+     */
+    private java.math.BigDecimal serviceFeeFor(java.math.BigDecimal amount) {
+        java.math.BigDecimal rate = serviceFeeRate == null ? java.math.BigDecimal.ZERO : serviceFeeRate;
+        if (amount == null || rate.signum() <= 0) {
+            return java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        return amount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     @Transactional
