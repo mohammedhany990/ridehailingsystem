@@ -101,6 +101,10 @@ export class DriverService {
     return this.api.put(`/api/rides/${rideId}/complete`, {});
   }
 
+  endEarly(rideId: string, reason: string): Observable<Ride> {
+    return this.api.put(`/api/rides/${rideId}/end-early`, { reason });
+  }
+
   postBreadcrumb(rideId: string, lat: number, lng: number): Observable<unknown> {
     return this.api.post(`/api/rides/${rideId}/breadcrumbs`, { lat, lng });
   }

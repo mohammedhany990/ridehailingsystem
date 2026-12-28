@@ -39,6 +39,8 @@ export interface Ride {
   acceptedAt: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  endedEarly?: boolean;
+  endReason?: string | null;
   fare: Fare | null;
   proposedFare: number | null;
   negotiatedAmount: number | null;

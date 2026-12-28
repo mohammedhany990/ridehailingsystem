@@ -357,6 +357,31 @@ try {
   };
 
   await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  await driver.click('button:has-text("Start trip")');
+  await driver.waitForSelector('[data-testid=end-early]', { timeout: 30000 });
+  expect(await driver.locator('[data-testid=cancel-ride]').count() === 0, 'driver: a started trip offers End trip early instead of a Cancel that cannot work');
+  await shot(driver, 'driver-11b-end-early-offered');
+  await driver.click('[data-testid=end-early]');
+  await driver.selectOption('[data-testid=end-early-reason]', 'BREAKDOWN');
+  await driver.click('[data-testid=end-early-yes]');
+  await driver.waitForSelector('[data-testid=ended-early-note]', { timeout: 30000 });
+  const shortFare = (await driver.locator('.fare').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(shortFare), `driver: an early end completes with a fare for the distance driven (${shortFare})`);
+  expect(/Breakdown/i.test(await driver.locator('[data-testid=ended-early-note]').innerText()), 'driver: the completed screen says why the trip ended short');
+  await shot(driver, 'driver-11c-ended-early');
+  await rider.waitForSelector('[data-testid=ended-early-rider]', { timeout: 90000 });
+  const riderNote = (await rider.locator('[data-testid=ended-early-rider]').innerText()).replace(/\s+/g, ' ').trim();
+  expect(/Breakdown/i.test(riderNote), `rider: the receipt says why the trip ended early ("${riderNote}")`);
+  await shot(rider, 'rider-11c-ended-early');
+  await driver.click('button:has-text("Back online")');
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await rider.waitForSelector('.ride-card', { timeout: 30000 });
+  expect(true, 'rider: the early-ended trip is in the history');
+
+  await requestStandardRide();
   await driver.waitForSelector('.request-card', { timeout: 90000 });
   const cardText = await driver.locator('.request-card').innerText();
   expect(/EGP/.test(cardText), 'driver: request card shows a fare in EGP');

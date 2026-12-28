@@ -3,11 +3,13 @@ package com.ridehailing.rideservice.service;
 import com.ridehailing.rideservice.client.dto.RouteInfo;
 import com.ridehailing.rideservice.client.dto.RouteResponse;
 import com.ridehailing.rideservice.dto.CancelRideRequest;
+import com.ridehailing.rideservice.dto.EndEarlyRequest;
 import com.ridehailing.rideservice.entity.Fare;
 import com.ridehailing.rideservice.entity.OutboxStatus;
 import com.ridehailing.rideservice.entity.Ride;
 import com.ridehailing.rideservice.entity.RideEventOutbox;
 import com.ridehailing.rideservice.entity.RideStatus;
+import com.ridehailing.rideservice.entity.TripBreadcrumb;
 import com.ridehailing.rideservice.exception.RideCancellationNotAllowedException;
 import com.ridehailing.rideservice.exception.ServiceUnavailableException;
 import com.ridehailing.rideservice.kafka.RideEventPublisher;
@@ -15,6 +17,7 @@ import com.ridehailing.rideservice.mapper.RideMapper;
 import com.ridehailing.rideservice.repository.DispatchOfferRepository;
 import com.ridehailing.rideservice.repository.RideEventOutboxRepository;
 import com.ridehailing.rideservice.repository.RideRepository;
+import com.ridehailing.rideservice.repository.TripBreadcrumbRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,6 +51,7 @@ class RideLifecycleTest {
     @Mock RideMapper rideMapper;
     @Mock RideEventPublisher rideEventPublisher;
     @Mock RideEventOutboxRepository rideEventOutboxRepository;
+    @Mock TripBreadcrumbRepository tripBreadcrumbRepository;
 
     @InjectMocks
     RideService rideService;
@@ -191,5 +196,91 @@ class RideLifecycleTest {
 
         verify(rideRemoteService).finishDriverRide(ride.getDriverId());
         verify(rideEventOutboxRepository).save(any(RideEventOutbox.class));
+    }
+
+    private TripBreadcrumb point(Ride ride, double lat, double lng) {
+        return TripBreadcrumb.builder().ride(ride).lat(lat).lng(lng).build();
+    }
+
+    @Test
+    void endingTheTripEarlyChargesForTheDistanceActuallyTravelled() {
+        Ride ride = inProgressRide();
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+        when(tripBreadcrumbRepository.findByRideIdOrderByRecordedAtAsc(ride.getId()))
+                .thenReturn(List.of(point(ride, 30.0, 31.0), point(ride, 30.01, 31.0), point(ride, 30.02, 31.0)));
+        Fare priced = Fare.builder()
+                .ride(ride)
+                .baseFare(new BigDecimal("10.00"))
+                .distanceKm(new BigDecimal("2.200"))
+                .surgeMultiplier(BigDecimal.ONE)
+                .totalAmount(new BigDecimal("35.00"))
+                .currency("EGP")
+                .calculatedAt(Instant.now())
+                .build();
+        when(fareCalculationService.calculate(eq(ride), anyDouble(), anyDouble())).thenReturn(priced);
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        rideService.endEarly(ride.getId(), ride.getDriverId(),
+                EndEarlyRequest.builder().reason("breakdown").build());
+
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.COMPLETED);
+        assertThat(ride.isEndedEarly()).isTrue();
+        assertThat(ride.getEndReason()).isEqualTo("BREAKDOWN");
+        assertThat(ride.getFare().getTotalAmount()).isEqualByComparingTo("35.00");
+
+        org.mockito.ArgumentCaptor<Double> distance = org.mockito.ArgumentCaptor.forClass(Double.class);
+        verify(fareCalculationService).calculate(eq(ride), distance.capture(), anyDouble());
+        assertThat(distance.getValue()).isCloseTo(2.22, org.assertj.core.data.Offset.offset(0.05));
+
+        org.mockito.ArgumentCaptor<RideEventOutbox> queued = org.mockito.ArgumentCaptor.forClass(RideEventOutbox.class);
+        verify(rideEventOutboxRepository).save(queued.capture());
+        assertThat(queued.getValue().getEventType()).isEqualTo("RIDE_COMPLETED");
+        assertThat(queued.getValue().getFareAmount()).isEqualByComparingTo("35.00");
+        assertThat(queued.getValue().getStatus()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
+    void endingEarlyFallsBackToTheMinimumFareWithoutBreadcrumbs() {
+        org.springframework.test.util.ReflectionTestUtils.setField(rideService, "minimumFare", new BigDecimal("35.00"));
+        Ride ride = inProgressRide();
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+        when(tripBreadcrumbRepository.findByRideIdOrderByRecordedAtAsc(ride.getId())).thenReturn(List.of());
+        Fare priced = Fare.builder()
+                .ride(ride)
+                .baseFare(new BigDecimal("10.00"))
+                .distanceKm(BigDecimal.ZERO)
+                .surgeMultiplier(BigDecimal.ONE)
+                .totalAmount(new BigDecimal("10.00"))
+                .currency("EGP")
+                .calculatedAt(Instant.now())
+                .build();
+        when(fareCalculationService.calculate(eq(ride), anyDouble(), anyDouble())).thenReturn(priced);
+        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        rideService.endEarly(ride.getId(), ride.getDriverId(), EndEarlyRequest.builder().reason("nonsense").build());
+
+        assertThat(ride.getEndReason()).isEqualTo("OTHER");
+        assertThat(ride.getFare().getTotalAmount()).isEqualByComparingTo("35.00");
+    }
+
+    @Test
+    void onlyTheAssignedDriverCanEndATripEarly() {
+        Ride ride = inProgressRide();
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+
+        assertThatThrownBy(() -> rideService.endEarly(ride.getId(), ride.getRiderId(), new EndEarlyRequest()))
+                .isInstanceOf(com.ridehailing.rideservice.exception.ForbiddenRideAccessException.class);
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void aTripThatHasNotStartedCannotBeEndedEarly() {
+        Ride ride = inProgressRide();
+        ride.setStatus(RideStatus.ACCEPTED);
+        when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
+
+        assertThatThrownBy(() -> rideService.endEarly(ride.getId(), ride.getDriverId(), new EndEarlyRequest()))
+                .isInstanceOf(com.ridehailing.rideservice.exception.InvalidRideStateException.class);
+        verify(rideRepository, never()).save(any(Ride.class));
     }
 }

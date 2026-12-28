@@ -93,6 +93,11 @@ public class RideEventOutbox {
         this.lastError = null;
     }
 
+    public void markDead(String error) {
+        this.status = OutboxStatus.DEAD;
+        this.lastError = error == null || error.length() <= 500 ? error : error.substring(0, 500);
+    }
+
     public void markAttemptFailed(String error) {
         this.attempts = this.attempts + 1;
         this.lastError = error == null || error.length() <= 500 ? error : error.substring(0, 500);

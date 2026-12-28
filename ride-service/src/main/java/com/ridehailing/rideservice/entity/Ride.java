@@ -89,6 +89,13 @@ public class Ride {
     private Instant startedAt;
     private Instant completedAt;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean endedEarly = false;
+
+    @Column(length = 64)
+    private String endReason;
+
     @OneToOne(mappedBy = "ride", cascade = CascadeType.ALL, orphanRemoval = true)
     private Fare fare;
 
@@ -112,6 +119,16 @@ public class Ride {
     public void complete() {
         assertStatus(RideStatus.IN_PROGRESS);
         this.status = RideStatus.COMPLETED;
+        this.activeRiderKey = null;
+        this.activeDriverKey = null;
+        this.completedAt = Instant.now();
+    }
+
+    public void endEarly(String reason) {
+        assertStatus(RideStatus.IN_PROGRESS);
+        this.status = RideStatus.COMPLETED;
+        this.endedEarly = true;
+        this.endReason = reason;
         this.activeRiderKey = null;
         this.activeDriverKey = null;
         this.completedAt = Instant.now();

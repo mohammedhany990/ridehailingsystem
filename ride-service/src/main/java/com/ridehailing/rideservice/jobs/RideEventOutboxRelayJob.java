@@ -26,6 +26,9 @@ public class RideEventOutboxRelayJob {
     @Value("${app.jobs.outbox-batch-size:20}")
     private int batchSize;
 
+    @Value("${app.jobs.outbox-max-attempts:10}")
+    private int maxAttempts;
+
     @Scheduled(fixedDelayString = "${app.jobs.outbox-relay-ms:2000}", initialDelay = 5000)
     @SchedulerLock(name = "rideEventOutboxRelay", lockAtLeastFor = "PT1S", lockAtMostFor = "PT1M")
     public void relayPendingEvents() {
@@ -38,8 +41,14 @@ public class RideEventOutboxRelayJob {
                 row.markSent(Instant.now());
             } catch (RuntimeException e) {
                 row.markAttemptFailed(e.toString());
-                log.warn("Could not publish {} for ride {} yet (attempt {}): {}",
-                        row.getEventType(), row.getRideId(), row.getAttempts(), e.toString());
+                if (row.getAttempts() >= maxAttempts) {
+                    row.markDead(e.toString());
+                    log.error("Giving up on {} for ride {} after {} attempts, parked as DEAD for an operator: {}",
+                            row.getEventType(), row.getRideId(), row.getAttempts(), e.toString());
+                } else {
+                    log.warn("Could not publish {} for ride {} yet (attempt {}/{}): {}",
+                            row.getEventType(), row.getRideId(), row.getAttempts(), maxAttempts, e.toString());
+                }
             }
             outboxRepository.save(row);
         }

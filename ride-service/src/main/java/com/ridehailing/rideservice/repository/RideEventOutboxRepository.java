@@ -13,4 +13,6 @@ public interface RideEventOutboxRepository extends JpaRepository<RideEventOutbox
     List<RideEventOutbox> findByStatusOrderByCreatedAtAsc(OutboxStatus status, Pageable page);
 
     long countByStatus(OutboxStatus status);
+
+    List<RideEventOutbox> findAllByStatusOrderByCreatedAtAsc(OutboxStatus status);
 }

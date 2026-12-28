@@ -38,6 +38,7 @@ public class RideService {
     private final RideMapper rideMapper;
     private final RideEventPublisher rideEventPublisher;
     private final RideEventOutboxRepository rideEventOutboxRepository;
+    private final TripBreadcrumbRepository tripBreadcrumbRepository;
 
     @Value("${ride.cancellation-fee:10.00}")
     private BigDecimal cancellationFee;
@@ -258,6 +259,71 @@ public class RideService {
     }
 
     private record RouteSummary(double distanceKm, double durationMinutes) {
+    }
+
+    public ApiResponse<RideResponse> endEarly(UUID rideId, UUID callerId, EndEarlyRequest request) {
+
+        Ride ride = findRide(rideId);
+        requireAssignedDriver(ride, callerId);
+
+        ride.endEarly(endReasonOf(request));
+
+        double distanceKm = travelledDistanceKm(ride);
+        double durationMinutes = recordedDurationMinutes(ride);
+
+        Fare fare = fareCalculationService.calculate(ride, distanceKm, durationMinutes);
+        if (fare.getTotalAmount().compareTo(minimumFare) < 0) {
+            fare.setTotalAmount(minimumFare);
+        }
+        ride.setFare(fare);
+
+        Ride saved = rideRepository.save(ride);
+
+        rideEventOutboxRepository.save(RideEventOutbox.pending(RideEvent.completed(
+                saved.getId(), saved.getRiderId(), saved.getDriverId(), fare.getTotalAmount(), fare.getCurrency())));
+
+        try {
+            rideRemoteService.finishDriverRide(ride.getDriverId());
+        } catch (RuntimeException e) {
+            log.warn("Ride {} was ended early but driver {} could not be released: {}",
+                    saved.getId(), saved.getDriverId(), e.toString());
+        }
+
+        log.info("Ride {} ended early by the driver after {} km and {} minutes, reason {}",
+                saved.getId(), distanceKm, durationMinutes, saved.getEndReason());
+
+        return ApiResponse.success(RideCode.RIDE_COMPLETED, "Trip ended early", rideMapper.toResponse(saved));
+    }
+
+    private static final List<String> END_EARLY_REASONS =
+            List.of("BREAKDOWN", "ROAD_CLOSED", "RIDER_REQUESTED", "OTHER");
+
+    private static String endReasonOf(EndEarlyRequest request) {
+        String reason = request == null || request.getReason() == null ? "" : request.getReason().trim().toUpperCase();
+        return END_EARLY_REASONS.contains(reason) ? reason : "OTHER";
+    }
+
+    private double travelledDistanceKm(Ride ride) {
+        List<TripBreadcrumb> points = tripBreadcrumbRepository.findByRideIdOrderByRecordedAtAsc(ride.getId());
+        if (points.size() < 2) {
+            return 0.0;
+        }
+        double km = 0.0;
+        for (int i = 1; i < points.size(); i++) {
+            km += haversineKm(points.get(i - 1).getLat(), points.get(i - 1).getLng(),
+                    points.get(i).getLat(), points.get(i).getLng());
+        }
+        return km;
+    }
+
+    private static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        double earthRadiusKm = 6371.0088;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
 

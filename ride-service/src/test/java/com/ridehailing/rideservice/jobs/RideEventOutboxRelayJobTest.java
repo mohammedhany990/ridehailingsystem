@@ -42,6 +42,7 @@ class RideEventOutboxRelayJobTest {
     @Test
     void publishesAPendingEventAndMarksItSent() {
         ReflectionTestUtils.setField(job, "batchSize", 20);
+        ReflectionTestUtils.setField(job, "maxAttempts", 10);
         RideEventOutbox row = pendingRow();
         when(outboxRepository.findByStatusOrderByCreatedAtAsc(eq(OutboxStatus.PENDING), any()))
                 .thenReturn(List.of(row));
@@ -58,6 +59,7 @@ class RideEventOutboxRelayJobTest {
     @Test
     void keepsTheEventPendingWhenTheBrokerRefusesIt() {
         ReflectionTestUtils.setField(job, "batchSize", 20);
+        ReflectionTestUtils.setField(job, "maxAttempts", 10);
         RideEventOutbox row = pendingRow();
         when(outboxRepository.findByStatusOrderByCreatedAtAsc(eq(OutboxStatus.PENDING), any()))
                 .thenReturn(List.of(row));
@@ -73,8 +75,50 @@ class RideEventOutboxRelayJobTest {
     }
 
     @Test
+    void parksTheEventAsDeadOnceTheAttemptCeilingIsReached() {
+        ReflectionTestUtils.setField(job, "batchSize", 20);
+        ReflectionTestUtils.setField(job, "maxAttempts", 3);
+        RideEventOutbox row = pendingRow();
+        when(outboxRepository.findByStatusOrderByCreatedAtAsc(eq(OutboxStatus.PENDING), any()))
+                .thenReturn(List.of(row));
+        doThrow(new IllegalStateException("poison event"))
+                .when(rideEventPublisher).publishNow(any(RideEvent.class));
+
+        job.relayPendingEvents();
+        job.relayPendingEvents();
+        assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(row.getAttempts()).isEqualTo(2);
+
+        job.relayPendingEvents();
+        assertThat(row.getStatus()).isEqualTo(OutboxStatus.DEAD);
+        assertThat(row.getAttempts()).isEqualTo(3);
+        assertThat(row.getLastError()).contains("poison event");
+        verify(outboxRepository, times(3)).save(row);
+    }
+
+    @Test
+    void aDeadEventIsNotRetriedAgain() {
+        ReflectionTestUtils.setField(job, "batchSize", 20);
+        ReflectionTestUtils.setField(job, "maxAttempts", 1);
+        RideEventOutbox row = pendingRow();
+        when(outboxRepository.findByStatusOrderByCreatedAtAsc(eq(OutboxStatus.PENDING), any()))
+                .thenReturn(List.of(row))
+                .thenReturn(List.of());
+        doThrow(new IllegalStateException("poison event"))
+                .when(rideEventPublisher).publishNow(any(RideEvent.class));
+
+        job.relayPendingEvents();
+        job.relayPendingEvents();
+
+        assertThat(row.getStatus()).isEqualTo(OutboxStatus.DEAD);
+        assertThat(row.getAttempts()).isEqualTo(1);
+        verify(rideEventPublisher, times(1)).publishNow(any(RideEvent.class));
+    }
+
+    @Test
     void retriesUntilTheBrokerAcceptsIt() {
         ReflectionTestUtils.setField(job, "batchSize", 20);
+        ReflectionTestUtils.setField(job, "maxAttempts", 10);
         RideEventOutbox row = pendingRow();
         when(outboxRepository.findByStatusOrderByCreatedAtAsc(eq(OutboxStatus.PENDING), any()))
                 .thenReturn(List.of(row));
@@ -93,6 +137,7 @@ class RideEventOutboxRelayJobTest {
     @Test
     void sendsTheEventPayloadThatCreatesThePayment() {
         ReflectionTestUtils.setField(job, "batchSize", 20);
+        ReflectionTestUtils.setField(job, "maxAttempts", 10);
         RideEventOutbox row = pendingRow();
         when(outboxRepository.findByStatusOrderByCreatedAtAsc(eq(OutboxStatus.PENDING), any()))
                 .thenReturn(List.of(row));

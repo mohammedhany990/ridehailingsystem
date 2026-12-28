@@ -146,12 +146,28 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         } @else {
           <button class="cta" type="button" (click)="completeTrip()">{{ 'drv.completeTrip' | t }}</button>
         }
-        @if (!confirmCancel()) {
-          <button class="decline-btn" type="button" data-testid="cancel-ride" (click)="confirmCancel.set(true)">{{ 'drv.cancelRide' | t }}</button>
+        @if (stage() === 'accepted') {
+          @if (!confirmCancel()) {
+            <button class="decline-btn" type="button" data-testid="cancel-ride" (click)="confirmCancel.set(true)">{{ 'drv.cancelRide' | t }}</button>
+          } @else {
+            <p class="dim" data-testid="cancel-confirm-text">{{ 'drv.cancelConfirm' | t }}</p>
+            <button class="decline-btn" type="button" data-testid="cancel-ride-yes" (click)="cancelRide()">{{ 'drv.cancelYes' | t }}</button>
+            <button class="cancel-link" type="button" data-testid="cancel-ride-no" (click)="confirmCancel.set(false)">{{ 'drv.cancelNo' | t }}</button>
+          }
         } @else {
-          <p class="dim" data-testid="cancel-confirm-text">{{ 'drv.cancelConfirm' | t }}</p>
-          <button class="decline-btn" type="button" data-testid="cancel-ride-yes" (click)="cancelRide()">{{ 'drv.cancelYes' | t }}</button>
-          <button class="cancel-link" type="button" data-testid="cancel-ride-no" (click)="confirmCancel.set(false)">{{ 'drv.cancelNo' | t }}</button>
+          @if (!confirmEndEarly()) {
+            <button class="decline-btn" type="button" data-testid="end-early" (click)="confirmEndEarly.set(true)">{{ 'drv.endEarly' | t }}</button>
+          } @else {
+            <p class="dim" data-testid="end-early-confirm">{{ 'drv.endEarlyConfirm' | t }}</p>
+            <select class="end-reason" data-testid="end-early-reason" (change)="endReason.set($any($event.target).value)">
+              <option value="BREAKDOWN">{{ 'drv.endBreakdown' | t }}</option>
+              <option value="ROAD_CLOSED">{{ 'drv.endRoadClosed' | t }}</option>
+              <option value="RIDER_REQUESTED">{{ 'drv.endRiderAsked' | t }}</option>
+              <option value="OTHER">{{ 'drv.endOther' | t }}</option>
+            </select>
+            <button class="decline-btn" type="button" data-testid="end-early-yes" (click)="endTripEarly()">{{ 'drv.endEarlyYes' | t }}</button>
+            <button class="cancel-link" type="button" data-testid="end-early-no" (click)="confirmEndEarly.set(false)">{{ 'drv.cancelNo' | t }}</button>
+          }
         }
       </div>
     }
@@ -161,6 +177,9 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         <h2>{{ 'drv.tripCompleted' | t }}</h2>
         @if (activeRide()?.fare; as fare) {
           <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</p>
+        }
+        @if (activeRide()?.endedEarly) {
+          <p class="dim" data-testid="ended-early-note">{{ 'drv.endedEarlyNote' | t }}: {{ endReasonText() | t }}</p>
         }
         @if (rated()) {
           <p class="fare" data-testid="rated">{{ 'rate.thanks' | t }}</p>
@@ -274,6 +293,8 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly stage = signal<DriverStage>('offline');
   readonly activeRide = signal<Ride | null>(null);
   readonly confirmCancel = signal(false);
+  readonly confirmEndEarly = signal(false);
+  readonly endReason = signal('OTHER');
   readonly todayEarnings = signal(0);
 
   readonly vehicleTypes: VehicleType[] = ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM'];
@@ -754,6 +775,30 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.showRide({ ...updated, status: 'IN_PROGRESS' });
       },
       error: (e) => this.fail(e),
+    });
+  }
+
+  endReasonText(): string {
+    const reason = this.activeRide()?.endReason ?? this.endReason();
+    return reason === 'BREAKDOWN' ? 'drv.endBreakdown'
+      : reason === 'ROAD_CLOSED' ? 'drv.endRoadClosed'
+      : reason === 'RIDER_REQUESTED' ? 'drv.endRiderAsked'
+      : 'drv.endOther';
+  }
+
+  endTripEarly(): void {
+    const ride = this.activeRide();
+    if (!ride) return;
+    this.driverService.endEarly(ride.id, this.endReason()).subscribe({
+      next: (updated) => {
+        this.confirmEndEarly.set(false);
+        this.activeRide.set(updated);
+        this.stage.set('completed');
+      },
+      error: (e) => {
+        this.confirmEndEarly.set(false);
+        this.fail(e);
+      },
     });
   }
 
