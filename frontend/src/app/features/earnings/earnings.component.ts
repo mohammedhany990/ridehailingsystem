@@ -108,49 +108,43 @@ const NO_TOTALS: EarningsTotals = {
                 <dt>{{ 'ern.totals.gross' | t }}</dt>
                 <dd data-testid="earnings-gross">{{ totals().grossEarnings | number: '1.2-2' }}</dd>
               </div>
-              <div>
-                <dt>{{ 'ern.totals.serviceFee' | t }}</dt>
-                <dd class="neg" data-testid="earnings-fee">{{ totals().serviceFee > 0 ? '−' : '' }}{{ totals().serviceFee | number: '1.2-2' }}</dd>
-              </div>
-              <div>
-                <dt>{{ 'ern.totals.tips' | t }}</dt>
-                <dd data-testid="earnings-tips">{{ totals().tips | number: '1.2-2' }}</dd>
-              </div>
-              <div>
-                <dt>{{ 'ern.totals.bonuses' | t }}</dt>
-                <dd data-testid="earnings-bonuses">{{ totals().bonuses | number: '1.2-2' }}</dd>
-              </div>
-            </dl>
-            <div class="payout" data-testid="earnings-payout">
-              <span class="label">{{ 'ern.totals.owed' | t }}</span>
-              @if (totals().owedToDriver > 0) {
-                <b>{{ totals().owedToDriver | number: '1.2-2' }} {{ currency() | cur }}</b>
-                <span class="note">{{ payoutLine() }}</span>
-              } @else {
-                <b>{{ 'ern.payout.none' | t }}</b>
-                <span class="note">{{ 'ern.payout.note' | t }}</span>
+              @if (totals().serviceFee > 0) {
+                <div>
+                  <dt>{{ 'ern.totals.serviceFee' | t }}</dt>
+                  <dd class="neg" data-testid="earnings-fee">−{{ totals().serviceFee | number: '1.2-2' }}</dd>
+                </div>
               }
-            </div>
+              @if (totals().tips > 0) {
+                <div>
+                  <dt>{{ 'ern.totals.tips' | t }}</dt>
+                  <dd data-testid="earnings-tips">{{ totals().tips | number: '1.2-2' }}</dd>
+                </div>
+              }
+              @if (totals().bonuses > 0) {
+                <div>
+                  <dt>{{ 'ern.totals.bonuses' | t }}</dt>
+                  <dd data-testid="earnings-bonuses">{{ totals().bonuses | number: '1.2-2' }}</dd>
+                </div>
+              }
+            </dl>
           </section>
 
-          <section class="card split" data-testid="earnings-split">
-            <h2>{{ 'ern.totals.breakdown' | t }}</h2>
-            <div class="split-bar" aria-hidden="true">
-              <span class="seg card" [style.width.%]="cardShare()"></span>
-              <span class="seg cash" [style.width.%]="100 - cardShare()"></span>
-            </div>
-            <div class="split-row">
-              <span class="dot card"></span>
-              <span class="k">{{ 'ern.totals.card' | t }}</span>
-              <b data-testid="earnings-card">{{ totals().cardCollected | number: '1.2-2' }}</b>
-            </div>
-            <p class="hint">{{ 'ern.totals.cardHint' | t }}</p>
-            <div class="split-row">
-              <span class="dot cash"></span>
-              <span class="k">{{ 'ern.totals.cash' | t }}</span>
-              <b data-testid="earnings-cash">{{ totals().cashCollected | number: '1.2-2' }}</b>
-            </div>
-            <p class="hint">{{ 'ern.totals.cashHint' | t }}</p>
+          <section class="card payout-card" data-testid="earnings-payout">
+            <h2>{{ 'ern.payout.title' | t }}</h2>
+            @if (totals().owedToDriver > 0) {
+              <strong class="owed">{{ totals().owedToDriver | number: '1.2-2' }} <small>{{ currency() | cur }}</small></strong>
+              <p class="note">{{ payoutLine() }}</p>
+            } @else {
+              <strong class="owed">{{ 'ern.payout.none' | t }}</strong>
+            }
+            <p class="hint">{{ 'ern.payout.note' | t }}</p>
+            @if (totals().cashCollected > 0) {
+              <div class="cash-row" data-testid="earnings-cash">
+                <span class="label">{{ 'ern.totals.cash' | t }}</span>
+                <b>{{ totals().cashCollected | number: '1.2-2' }} {{ currency() | cur }}</b>
+                <span class="hint">{{ 'ern.totals.cashHint' | t }}</span>
+              </div>
+            }
           </section>
 
           <section class="chart-card">
@@ -321,23 +315,15 @@ const NO_TOTALS: EarningsTotals = {
     .breakdown dt { font-size: 11.5px; color: var(--text-faint); }
     .breakdown dd { margin: 0; font-size: 14px; font-weight: 700; }
     .neg { color: var(--danger); }
-    .payout {
-      display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
-      margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line);
-    }
-    .payout b { font-size: 16px; }
-    .payout .note { font-size: 11.5px; color: var(--text-faint); flex: 1 1 100%; line-height: 1.5; }
-    .split h2, .months h2, .trips h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: -0.01em; }
-    .split-bar { display: flex; height: 9px; border-radius: 999px; overflow: hidden; background: var(--bg-elev); margin-bottom: 12px; }
-    .seg { display: block; height: 100%; }
-    .seg.card { background: var(--brand); }
-    .seg.cash { background: var(--accent); }
-    .split-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-    .split-row b { margin-inline-start: auto; font-size: 14px; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-    .dot.card { background: var(--brand); }
-    .dot.cash { background: var(--accent); }
-    .k { color: var(--text-dim); }
+    .payout-card { display: flex; flex-direction: column; gap: 4px; }
+    .payout-card h2 { margin: 0 0 6px; font-size: 15px; letter-spacing: -0.01em; }
+    .owed { font-size: 26px; letter-spacing: -0.02em; }
+    .owed small { font-size: 12px; font-weight: 600; color: var(--text-dim); letter-spacing: 0; }
+    .payout-card .note { margin: 2px 0 0; font-size: 12px; color: var(--text-dim); }
+    .cash-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .cash-row b { font-size: 15px; }
+    .cash-row .hint { flex: 1 1 100%; margin: 0; }
+    .months h2, .trips h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: -0.01em; }
     .hint { margin: 4px 0 10px; font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
     .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .stat { display: flex; flex-direction: column; gap: 5px; padding: 13px 14px; border-radius: var(--radius-md); }
@@ -469,13 +455,6 @@ export class EarningsComponent implements OnInit {
       return keys.map((key) => byKey.get(key) ?? { key, trips: 0, grossEarnings: 0, netEarnings: 0 });
     }
     return keys.map((key) => byKey.get(key)).filter((day): day is EarningsDay => !!day);
-  });
-
-  readonly cardShare = computed(() => {
-    const totals = this.totals();
-    const sum = Number(totals.cardCollected) + Number(totals.cashCollected);
-    if (sum <= 0) return 0;
-    return Math.round((Number(totals.cardCollected) / sum) * 100);
   });
 
   readonly averagePerTrip = computed<number | null>(() => {

@@ -7,7 +7,7 @@ import { mkdirSync } from 'fs';
 const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser', import.meta.url).pathname;
 const SHOTS = process.env.SHOTS ?? '/tmp/shots-earnings';
 const SCENARIO = process.env.SCENARIO ?? 'many';
-const FEE = process.env.FEE === '1';
+const FUTURE_CONTRACT = process.env.FUTURE_CONTRACT === '1';
 const TIPS = process.env.TIPS !== '0';
 const API_PORT = Number(process.env.API_PORT ?? 8888);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8090);
@@ -54,12 +54,12 @@ function buildTrips() {
     const perDay = SCENARIO === 'one' ? (back === 0 ? 1 : 0) : weekday === 5 ? 1 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 4);
     for (let i = 0; i < perDay; i++) {
       const route = ROUTES[Math.floor(rnd() * ROUTES.length)];
-      const missing = FEE && rnd() > 0.86;
+      const missing = FUTURE_CONTRACT && rnd() > 0.86;
       const distanceKm = missing ? null : round2(2.4 + rnd() * 14);
       const durationMin = missing ? null : Math.round(6 + (distanceKm ?? 5) * 2.3);
       const fare = round2(18 + (distanceKm ?? 6) * 5.6 + (rnd() > 0.82 ? 8 : 0));
-      const tip = FEE && TIPS && rnd() > 0.78 ? round2(2 + rnd() * 8) : 0;
-      const serviceFee = FEE ? round2(fare * 0.15) : 0;
+      const tip = FUTURE_CONTRACT && TIPS && rnd() > 0.78 ? round2(2 + rnd() * 8) : 0;
+      const serviceFee = FUTURE_CONTRACT ? round2(fare * 0.15) : 0;
       const hour = 7 + Math.floor(rnd() * 15);
       const minute = Math.floor(rnd() * 60);
       const startedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0);
@@ -77,7 +77,7 @@ function buildTrips() {
         tip,
         serviceFee,
         net: round2(fare - serviceFee + tip),
-        paymentMethod: FEE && rnd() > 0.42 ? 'CASH' : 'CARD',
+        paymentMethod: FUTURE_CONTRACT && rnd() > 0.42 ? 'CASH' : 'CARD',
       });
     }
   }
@@ -299,6 +299,10 @@ for (const view of views) {
     expect(/[\d]/.test(hero), `${view.tag}: net earnings renders a number (${hero.replace(/\s+/g, ' ')})`);
     const bodyText = await text(page, '.page');
     expect(!/\bnull\b|NaN|undefined/.test(bodyText), `${view.tag}: no null, NaN or undefined rendered`);
+    if (!FUTURE_CONTRACT) {
+      expect(!/\bCash\b|كاش/.test(bodyText), `${view.tag}: no cash figure or cash chip, because the API has no cash payments`);
+      expect(!/\bService fee\b|عمولة التطبيق/.test(bodyText), `${view.tag}: no service fee row while the platform takes no commission`);
+    }
     const tripsText = await text(page, '[data-testid=earnings-trips]');
     if (SCENARIO === 'one') {
       expect(/1 (trip|رحلة)/.test(tripsText) && !/1 trips/.test(tripsText), `${view.tag}: singular trip count reads correctly (${tripsText})`);
