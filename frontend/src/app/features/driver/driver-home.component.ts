@@ -941,8 +941,8 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resolveAddresses(ride: Ride): void {
-    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.addressLanguage, this.pickupText, this.pickupFallback, false);
-    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.addressLanguage, this.dropoffText, this.dropoffFallback, true);
+    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback, false);
+    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback, true);
   }
 
   private resolveAddress(
@@ -955,12 +955,16 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
       return;
     }
-    text.set('');
-    fallback.set(null);
+    if (stored) {
+      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
+      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
+    } else {
+      text.set('');
+      fallback.set(null);
+    }
     void this.addresses.label(lat, lng, lang).then((found) => {
       if (!found) {
-        text.set(stored ? formatAddress(stored, storedLang === 'ar' ? 'ar' : lang) : this.coords(lat, lng));
-        fallback.set(stored && storedLang && storedLang !== lang ? (storedLang as Lang) : null);
+        if (!stored) text.set(this.coords(lat, lng));
         return;
       }
       text.set(formatAddress(found.text, found.language));

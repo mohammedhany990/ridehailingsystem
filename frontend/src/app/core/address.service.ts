@@ -16,6 +16,10 @@ interface PhotonFeature {
 
 const CACHE_MAX = 200;
 
+export function languageOf(text: string | null | undefined): Lang | null {
+  return text ? scriptOf(text) : null;
+}
+
 export function formatAddress(text: string, lang: Lang): string {
   if (!text) return text;
   return lang === 'ar' && /[؀-ۿ]/.test(text) ? text.replace(/\s*,\s*/g, '، ') : text;

@@ -72,8 +72,8 @@ public class RideService {
                 .pickupAddress(request.getPickupAddress())
                 .dropoffAddress(request.getDropoffAddress())
                 .tripDurationMinutes(request.getTripDurationMinutes())
-                .addressLanguage(request.getAddressLanguage() == null || request.getAddressLanguage().isBlank()
-                        ? null : request.getAddressLanguage().toLowerCase(java.util.Locale.ROOT))
+                .pickupAddressLanguage(languageOf(request.getPickupAddressLanguage()))
+                .dropoffAddressLanguage(languageOf(request.getDropoffAddressLanguage()))
                 .status(RideStatus.REQUESTED)
                 .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare() == null ? null : request.getProposedFare().max(minimumFare))
@@ -97,6 +97,10 @@ public class RideService {
         dispatchService.createOffers(saved, driverIds);
 
         return ApiResponse.success(RideCode.RIDE_REQUESTED, "Ride requested", rideMapper.toResponse(saved));
+    }
+
+    private static String languageOf(String language) {
+        return language == null || language.isBlank() ? null : language.toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String vehicleTypeOf(RideRequest request) {

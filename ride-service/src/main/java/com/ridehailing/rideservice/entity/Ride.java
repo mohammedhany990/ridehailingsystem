@@ -75,7 +75,10 @@ public class Ride {
     private Integer tripDurationMinutes;
 
     @Column(length = 8)
-    private String addressLanguage;
+    private String pickupAddressLanguage;
+
+    @Column(length = 8)
+    private String dropoffAddressLanguage;
 
     @Column(nullable = false)
     @Builder.Default
