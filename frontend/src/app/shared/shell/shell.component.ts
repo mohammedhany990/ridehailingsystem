@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TPipe } from '../t.pipe';
 import { ThemeService } from '../../core/theme.service';
@@ -148,7 +148,7 @@ import { ProfileService } from '../../core/profile.service';
     .bottom-nav a:active { transform: scale(0.92); }
   `,
 })
-export class ShellComponent implements OnInit {
+export class ShellComponent implements OnInit, OnDestroy {
   readonly theme = inject(ThemeService);
   readonly i18n = inject(I18nService);
   readonly notifications = inject(NotificationService);
@@ -160,6 +160,10 @@ export class ShellComponent implements OnInit {
     this.notifications.load().subscribe({ error: () => {} });
     this.notifications.connect();
     this.profile.load().subscribe({ error: () => {} });
+  }
+
+  ngOnDestroy(): void {
+    this.notifications.disconnect();
   }
 
   notifTitle(n: AppNotification): string {
