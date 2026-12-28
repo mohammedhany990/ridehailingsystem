@@ -108,7 +108,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/drivers/me') return drivers.has(me.id) ? send(ok(drivers.get(me.id))) : send({ success: false, message: 'none' }, 404);
     if (p === '/api/drivers/me/online') { const d = drivers.get(me.id); if (!d.vehicle) return send({ success: false, message: 'Add your vehicle before going online' }, 409); d.status = 'ONLINE'; return send(ok(null)); }
     if (p === '/api/drivers/me/offline') { drivers.get(me.id).status = 'OFFLINE'; return send(ok(null)); }
-    if (p.startsWith('/api/location')) return send(ok({ lat: 30.31, lng: 31.31 }));
+    if (p.startsWith('/api/location')) return send(ok({ lat: 30.0508, lng: 31.2404 }));
     if (p === '/api/payments/earnings/me/daily') { const l = [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED'); return send(ok(l.length ? [{ driverId: me.id, earningDate: new Date().toISOString().slice(0, 10), totalAmount: l.reduce((t, x) => t + x.amount, 0), rideCount: l.length, currency: 'EGP' }] : [])); }
     if (p === '/api/payments/driver/me') return send(ok({ content: [...payments.values()].filter((x) => x.driverId === me.id && x.status === 'SUCCEEDED') }));
     if (p === '/api/notifications/me') return send(ok({ content: notifs.get(me.id) ?? [], totalElements: (notifs.get(me.id) ?? []).length, number: 0, size: 20 }));

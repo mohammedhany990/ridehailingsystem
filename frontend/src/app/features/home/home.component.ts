@@ -514,7 +514,7 @@ const TIERS: TierOption[] = [
     .leg-dot.dropoff { background: var(--brand); }
     .leg-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
     .leg-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
-    .leg-text strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .leg-text strong { font-size: 14px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .trip-meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; color: var(--text-dim); font-size: 12.5px; }
     .quiet-cancel { margin-top: 10px; align-self: center; background: none; border: none; color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
     .quiet-cancel:hover { color: var(--danger); }
