@@ -58,27 +58,37 @@ type ActionKind = 'complete' | 'cancel' | 'release';
             <h2>{{ 'admin.people' | t }}</h2>
             <dl class="kv">
               <dt>{{ 'admin.rider' | t }}</dt>
-              <dd data-testid="ride-rider">{{ name(d.ride.riderId) }}<br><span class="mono">{{ d.ride.riderId }}</span></dd>
+              <dd data-testid="ride-rider">
+                {{ name(d.ride.riderId) }}
+                @if (contact(d.ride.riderId); as phone) { <span class="contact" dir="ltr">{{ phone }}</span> }
+              </dd>
               <dt>{{ 'admin.driver' | t }}</dt>
               <dd data-testid="ride-driver">
-                @if (d.ride.driverId) { {{ name(d.ride.driverId) }}<br><span class="mono">{{ d.ride.driverId }}</span> }
-                @else { {{ 'admin.noDriver' | t }} }
+                @if (d.ride.driverId) {
+                  {{ name(d.ride.driverId) }}
+                  @if (contact(d.ride.driverId); as phone) { <span class="contact" dir="ltr">{{ phone }}</span> }
+                } @else { {{ 'admin.noDriver' | t }} }
               </dd>
             </dl>
           </section>
 
           <section class="panel">
-            <h2>{{ 'admin.route' | t }}</h2>
+            <h2>
+              {{ 'admin.route' | t }}
+              @if (!pickupKnown() || !dropoffKnown()) {
+                <button type="button" class="link-btn" (click)="resolvePlaces()" data-testid="route-retry">{{ 'admin.retryPlace' | t }}</button>
+              }
+            </h2>
             <dl class="kv">
               <dt>{{ 'admin.pickup' | t }}</dt>
               <dd>
-                <span data-testid="ride-pickup-label">{{ pickupLabel() }}</span>
-                <span class="coords mono">{{ d.ride.pickupLat | number: '1.4-4' }}, {{ d.ride.pickupLng | number: '1.4-4' }}</span>
+                <span data-testid="ride-pickup-label" [class.unknown]="!pickupKnown()">{{ pickupKnown() ? pickupLabel() : ('admin.unknownPlace' | t) }}</span>
+                <span class="coords mono" dir="ltr" data-testid="ride-pickup-coords">{{ coords(d.ride.pickupLat, d.ride.pickupLng) }}</span>
               </dd>
               <dt>{{ 'admin.dropoff' | t }}</dt>
               <dd>
-                <span data-testid="ride-dropoff-label">{{ dropoffLabel() }}</span>
-                <span class="coords mono">{{ d.ride.dropoffLat | number: '1.4-4' }}, {{ d.ride.dropoffLng | number: '1.4-4' }}</span>
+                <span data-testid="ride-dropoff-label" [class.unknown]="!dropoffKnown()">{{ dropoffKnown() ? dropoffLabel() : ('admin.unknownPlace' | t) }}</span>
+                <span class="coords mono" dir="ltr" data-testid="ride-dropoff-coords">{{ coords(d.ride.dropoffLat, d.ride.dropoffLng) }}</span>
               </dd>
               <dt>{{ 'admin.distance' | t }}</dt>
               <dd>{{ d.ride.distanceKm !== null ? (d.ride.distanceKm | number: '1.0-2') : '—' }}</dd>
@@ -128,7 +138,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
             @for (step of d.timeline; track $index) {
               <li>
                 <div class="step">{{ stepLabel(step.status) }}</div>
-                <div class="meta">{{ step.at | ldate: 'dateTime' }} · {{ step.actor }}</div>
+                <div class="meta">{{ step.at | ldate: 'dateTime' }} · {{ actorLabel(step.actor) }}</div>
                 @if (step.note) { <div class="note">{{ step.note }}</div> }
               </li>
             }
@@ -182,7 +192,10 @@ type ActionKind = 'complete' | 'cancel' | 'release';
     }
     .notice a { color: #1b1200; }
     .line { display: flex; align-items: center; gap: 8px; }
-    .coords { display: block; color: var(--text-faint); font-size: 11px; margin-top: 2px; }
+    .coords { display: block; color: var(--text-faint); font-size: 11px; margin-top: 2px; unicode-bidi: isolate; }
+    .contact { display: block; color: var(--text-dim); font-size: 12px; margin-top: 2px; unicode-bidi: isolate; }
+    .unknown { color: var(--warn); font-style: italic; }
+    .link-btn { background: none; border: none; color: var(--brand-strong); font-size: 12px; font-weight: 600; padding: 0; margin-inline-start: 8px; }
   `],
 })
 export class AdminRideDetailComponent implements OnInit {
@@ -201,7 +214,9 @@ export class AdminRideDetailComponent implements OnInit {
   readonly openRideId = signal<string | null>(null);
   readonly pickupLabel = signal('');
   readonly dropoffLabel = signal('');
-  private readonly names = signal<Record<string, string>>({});
+  readonly pickupKnown = signal(false);
+  readonly dropoffKnown = signal(false);
+  private readonly people = signal<Record<string, AdminUserRow>>({});
 
   ngOnInit(): void {
     this.load();
@@ -216,7 +231,7 @@ export class AdminRideDetailComponent implements OnInit {
         this.detail.set(detail);
         this.loading.set(false);
         this.resolveNames(detail);
-        this.resolvePlaces(detail);
+        this.resolvePlaces();
       },
       error: (err) => {
         this.loading.set(false);
@@ -287,7 +302,18 @@ export class AdminRideDetailComponent implements OnInit {
   }
 
   name(id: string): string {
-    return this.names()[id] ?? this.shortId(id);
+    return this.people()[id]?.name ?? this.shortId(id);
+  }
+
+  contact(id: string): string {
+    return this.people()[id]?.phone ?? '';
+  }
+
+  actorLabel(actor: string | null): string {
+    if (!actor) return '';
+    const key = `admin.actor.${actor}`;
+    const label = this.i18n.t(key);
+    return label === key ? actor : label;
   }
 
   shortId(id: string | null): string {
@@ -304,17 +330,19 @@ export class AdminRideDetailComponent implements OnInit {
     return (event.target as HTMLTextAreaElement).value;
   }
 
-  private async resolvePlaces(detail: AdminRideDetail): Promise<void> {
+  async resolvePlaces(): Promise<void> {
+    const detail = this.detail();
+    if (!detail) return;
     const { pickupLat, pickupLng, dropoffLat, dropoffLng } = detail.ride;
-    this.pickupLabel.set(this.coords(pickupLat, pickupLng));
-    this.dropoffLabel.set(this.coords(dropoffLat, dropoffLng));
     const pickup = await this.places.reverse(pickupLat, pickupLng);
-    if (pickup) this.pickupLabel.set(pickup);
+    this.pickupLabel.set(pickup ?? '');
+    this.pickupKnown.set(!!pickup);
     const dropoff = await this.places.reverse(dropoffLat, dropoffLng);
-    if (dropoff) this.dropoffLabel.set(dropoff);
+    this.dropoffLabel.set(dropoff ?? '');
+    this.dropoffKnown.set(!!dropoff);
   }
 
-  private coords(lat: number, lng: number): string {
+  coords(lat: number, lng: number): string {
     return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
   }
 
@@ -322,9 +350,9 @@ export class AdminRideDetailComponent implements OnInit {
     const ids = [detail.ride.riderId, detail.ride.driverId].filter((id): id is string => !!id);
     this.admin.usersByIds(ids).subscribe({
       next: (users: AdminUserRow[]) => {
-        const next: Record<string, string> = {};
-        for (const user of users) next[user.id] = user.name;
-        this.names.set(next);
+        const next: Record<string, AdminUserRow> = {};
+        for (const user of users) next[user.id] = user;
+        this.people.set(next);
       },
       error: () => {},
     });
