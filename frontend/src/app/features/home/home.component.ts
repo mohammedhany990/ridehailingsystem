@@ -376,7 +376,7 @@ const TIERS: TierOption[] = [
         </div>
 
         @if (ride()?.status === 'ACCEPTED') {
-          <button type="button" class="quiet-cancel" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+          <button type="button" class="quiet-cancel ghost danger" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
         }
         @if (cancelError()) {
           <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
@@ -523,8 +523,8 @@ const TIERS: TierOption[] = [
     .lang-tag { align-self: flex-start; font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--text-dim); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-top: 2px; }
     .leg-text strong { font-size: 14px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .trip-meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; color: var(--text-dim); font-size: 12.5px; }
-    .quiet-cancel { margin-top: 10px; align-self: center; background: none; border: none; color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
-    .quiet-cancel:hover { color: var(--danger); }
+    .quiet-cancel.ghost.danger { margin-top: 10px; align-self: center; background: none; border: none; color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
+    .quiet-cancel.ghost.danger:hover { color: var(--danger); background: none; }
     .grabber { width: 42px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto 12px; }
     .route-chips { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; }
     .route-chip { flex: 1; min-width: 110px; display: flex; flex-direction: column; gap: 2px; align-items: center; padding: 8px 10px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; }
