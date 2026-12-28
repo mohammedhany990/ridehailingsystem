@@ -73,6 +73,26 @@ export const routes: Routes = [
             path: 'rides/:id',
             loadComponent: () => import('./features/admin/admin-ride-detail.component').then((m) => m.AdminRideDetailComponent),
           },
+          {
+            path: 'drivers',
+            data: { role: 'DRIVER' },
+            loadComponent: () => import('./features/admin/admin-accounts.component').then((m) => m.AdminAccountsComponent),
+          },
+          {
+            path: 'riders',
+            data: { role: 'RIDER' },
+            loadComponent: () => import('./features/admin/admin-accounts.component').then((m) => m.AdminAccountsComponent),
+          },
+          {
+            path: 'drivers/:id',
+            data: { role: 'DRIVER' },
+            loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
+          },
+          {
+            path: 'riders/:id',
+            data: { role: 'RIDER' },
+            loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
+          },
         ],
       },
     ],

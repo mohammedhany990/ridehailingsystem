@@ -172,6 +172,13 @@ const api = http.createServer(async (req, res) => {
     if (p === '/__alts') { state.alts = u.searchParams.get('on') === '1'; state.routeCalls = []; return send({ ok: true }); }
     if (p === '/__routecalls') return send(state.routeCalls);
     if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
+    if (p.startsWith('/api/drivers/admin/')) {
+      if (!me || me.role !== 'ADMIN') return send({ success: false, message: 'Forbidden' }, 403);
+      const driverId = p.split('/').pop();
+      const driver = drivers.get(driverId);
+      const vehicle = driver ? driver.vehicle : { vehicleType: 'STANDARD', plateNumber: 'PL-4482', make: 'Toyota', model: 'Corolla', color: 'White', year: 2019 };
+      return send(ok({ id: 'dp-' + driverId, userId: driverId, licenseNumber: 'DL-77213', driverStatus: driver ? driver.status : 'OFFLINE', rating: 4.7, totalRatings: 64, totalRides: 128, createdAt: new Date(Date.now() - 86400000 * 20).toISOString(), vehicle }));
+    }
     if (p.startsWith('/api/rides/admin') || p.startsWith('/api/auth/admin') || p.startsWith('/api/payments/admin')) {
       if (!me || me.role !== 'ADMIN') return send({ success: false, message: 'Forbidden' }, 403);
       const page = Number(u.searchParams.get('page') ?? 0);
@@ -261,6 +268,26 @@ const api = http.createServer(async (req, res) => {
         let list = [...adminAudit].filter((x) => !action || x.action === action).filter((x) => !targetId || x.targetId === targetId);
         list = list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
         return send(ok({ items: list.slice(page * size, page * size + size), total: list.length, page, size }));
+      }
+      if ((mm = p.match(/^\/api\/auth\/admin\/users\/([^/]+)\/(suspend|reinstate)$/))) {
+        const target = users.get(mm[1]);
+        if (!target) return send({ success: false, message: 'User not found' }, 404);
+        const reason = String(b.reason ?? '').trim();
+        if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+        target.suspended = mm[2] === 'suspend';
+        target.suspensionReason = mm[2] === 'suspend' ? reason : null;
+        auditEntry(mm[2] === 'suspend' ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_REINSTATED',
+          target.role === 'DRIVER' ? 'DRIVER' : 'RIDER', target.id, reason, me);
+        return send(ok(userRow(target)));
+      }
+      if (p === '/api/auth/admin/audit') {
+        const targetId = u.searchParams.get('targetId');
+        const targetType = u.searchParams.get('targetType');
+        const list = [...adminAudit]
+          .filter((x) => !targetId || x.targetId === targetId)
+          .filter((x) => !targetType || x.targetType === targetType)
+          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return send(ok({ items: list, total: list.length, page: 0, size: 50 }));
       }
       if ((mm = p.match(/^\/api\/payments\/admin\/ride\/([^/]+)$/))) {
         const pay = payments.get(mm[1]);

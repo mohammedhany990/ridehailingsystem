@@ -93,6 +93,25 @@ export interface AdminActionOutcome {
   openRideId: string | null;
 }
 
+export interface AdminDriverProfile {
+  id: string;
+  userId: string;
+  licenseNumber: string;
+  driverStatus: string;
+  rating: number | null;
+  totalRatings: number | null;
+  totalRides: number | null;
+  createdAt: string;
+  vehicle: {
+    vehicleType: string;
+    plateNumber: string;
+    make: string;
+    model: string;
+    color: string;
+    year: number | null;
+  } | null;
+}
+
 export interface AdminUserRow {
   id: string;
   name: string;
@@ -101,6 +120,8 @@ export interface AdminUserRow {
   role: string;
   enabled: boolean;
   rating: number | null;
+  suspended: boolean;
+  suspensionReason: string | null;
   createdAt: string;
 }
 
@@ -185,6 +206,22 @@ export class AdminService {
     const wanted = ids.filter((id) => !!id);
     if (wanted.length === 0) return new Observable((subscriber) => { subscriber.next([]); subscriber.complete(); });
     return this.api.get('/api/auth/admin/users/lookup', { ids: wanted.join(',') });
+  }
+
+  suspendUser(userId: string, reason: string): Observable<AdminUserRow> {
+    return this.api.post('/api/auth/admin/users/' + userId + '/suspend', { reason });
+  }
+
+  reinstateUser(userId: string, reason: string): Observable<AdminUserRow> {
+    return this.api.post('/api/auth/admin/users/' + userId + '/reinstate', { reason });
+  }
+
+  accountAudit(targetType: string, targetId: string): Observable<AdminPage<AdminAuditRow>> {
+    return this.api.get('/api/auth/admin/audit', { targetType, targetId, size: 50 });
+  }
+
+  driverProfile(userId: string): Observable<AdminDriverProfile | null> {
+    return this.api.get('/api/drivers/admin/' + userId);
   }
 
   paymentForRide(rideId: string): Observable<AdminPayment | null> {

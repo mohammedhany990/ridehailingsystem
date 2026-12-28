@@ -114,6 +114,38 @@ ok(await page.locator('[data-testid=rides-list] a.row').count() === 1, 'search b
 await page.click('[data-testid=filter-reset]');
 await page.waitForTimeout(700);
 
+await page.click('[data-testid=admin-tab-drivers]');
+await page.waitForSelector('[data-testid=people-list]', { timeout: 15000 });
+const driverRows = await page.locator('[data-testid=people-list] a.row').count();
+ok(driverRows >= 3, `driver list shows the seeded drivers (${driverRows})`);
+await shot(page, '14-drivers-desktop');
+await page.locator('[data-testid=people-list] a.row').first().click();
+await page.waitForSelector('[data-testid=account-name]', { timeout: 15000 });
+ok(await page.locator('[data-testid=driver-profile]').count() === 1, 'driver detail shows the driver profile with vehicle');
+await shot(page, '15-driver-detail');
+await page.click('[data-testid=account-suspend]');
+await page.waitForSelector('[data-testid=account-action-sheet]', { timeout: 10000 });
+ok(await page.locator('[data-testid=account-action-confirm]').isDisabled(), 'suspend needs a reason before it fires');
+await page.fill('[data-testid=account-action-reason]', 'Repeated no-shows, two riders complained');
+await page.click('[data-testid=account-action-confirm]');
+await page.waitForSelector('[data-testid=account-action-done]', { timeout: 15000 });
+await page.waitForTimeout(1200);
+ok(await page.locator('[data-testid=account-suspended]').count() === 1, 'the account shows as suspended after the action');
+ok(await page.locator('text=Repeated no-shows, two riders complained').first().isVisible(), 'the suspension reason is in the account audit trail');
+await shot(page, '16-driver-suspended');
+await page.click('[data-testid=account-reinstate]');
+await page.fill('[data-testid=account-action-reason]', 'Appeal accepted, back on the platform');
+await page.click('[data-testid=account-action-confirm]');
+await page.waitForTimeout(1500);
+ok(await page.locator('[data-testid=account-suspended]').count() === 0, 'reinstating clears the suspension');
+
+await page.click('[data-testid=admin-tab-riders]');
+await page.waitForSelector('[data-testid=people-list]', { timeout: 15000 });
+ok(await page.locator('[data-testid=people-list] a.row').count() >= 2, 'rider list shows the seeded riders');
+await shot(page, '17-riders-desktop');
+
+await page.click('[data-testid=admin-tab-rides]');
+await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.click('[data-testid=lang-toggle]');
 await page.waitForTimeout(900);
 ok(await page.evaluate(() => document.documentElement.getAttribute('dir')) === 'rtl', 'Arabic switches the console to RTL');
