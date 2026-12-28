@@ -3,8 +3,10 @@ package com.ridehailing.userservice.controller;
 import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.contract.UserCode;
 import com.ridehailing.userservice.dto.DriverCardResponse;
+import com.ridehailing.userservice.service.DriverAvailabilityService;
 import com.ridehailing.userservice.service.DriverProfileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,9 +14,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -23,6 +28,18 @@ import java.util.UUID;
 public class InternalDriverController {
 
     private final DriverProfileService driverProfileService;
+    private final DriverAvailabilityService driverAvailabilityService;
+
+    @GetMapping("/{userId}/online-minutes")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> onlineMinutes(
+            @PathVariable UUID userId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(
+                UserCode.DRIVER_ONLINE_MINUTES,
+                "Driver online minutes",
+                Map.of("minutes", driverAvailabilityService.onlineMinutes(userId, from, to))));
+    }
 
     @PutMapping("/{userId}/start-ride")
     public ResponseEntity<ApiResponse<String>> startRideForDriver(@PathVariable UUID userId) {
