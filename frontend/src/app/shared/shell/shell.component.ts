@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TPipe } from '../t.pipe';
+import { ToastHostComponent } from '../toast/toast-host.component';
 import { ThemeService } from '../../core/theme.service';
 import { I18nService } from '../../core/i18n.service';
 import { NotificationService } from '../../core/notification.service';
@@ -12,7 +13,7 @@ import { ProfileService } from '../../core/profile.service';
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, ToastHostComponent],
   template: `
     <div class="shell">
       <header class="topbar">
@@ -52,12 +53,7 @@ import { ProfileService } from '../../core/profile.service';
           }
         </div>
       }
-      @if (notifications.toast(); as toast) {
-        <div class="toast" role="status">
-          <strong>{{ notifTitle(toast) }}</strong>
-          <span>{{ notifBody(toast) }}</span>
-        </div>
-      }
+      <app-toast-host />
       <nav class="bottom-nav" [attr.aria-label]="'aria.mainNav' | t">
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V21H3Z"/></svg>
@@ -122,14 +118,6 @@ import { ProfileService } from '../../core/profile.service';
     .notif-item strong { font-size: 13.5px; }
     .notif-item span { font-size: 12.5px; color: var(--text-dim); }
     .notif-empty { margin: 0; padding: 14px; text-align: center; color: var(--text-dim); font-size: 13px; }
-    .toast {
-      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 76px); inset-inline: 16px; z-index: 600;
-      background: var(--bg-elev); border: 1px solid var(--brand); border-radius: var(--radius-md);
-      padding: 13px 16px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 2px;
-      animation: pop var(--dur-med) var(--ease-out);
-    }
-    .toast strong { font-size: 14px; }
-    .toast span { font-size: 12.5px; color: var(--text-dim); }
     .bottom-nav {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 500;
       display: flex; justify-content: space-around;

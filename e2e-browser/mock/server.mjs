@@ -143,6 +143,12 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/payments/config') return send(ok({ gateway: 'simulated', publishableKey: null }));
     if ((m = p.match(/^\/api\/payments\/ride\/([^/]+)\/receipt$/))) { const x = payments.get(m[1]); return send(ok({ receiptNumber: 'R-1', paymentId: x.id, rideId: m[1], amount: x.amount, currency: 'EGP', status: x.status, paymentMethod: 'simulated', issuedAt: new Date().toISOString() })); }
     if (p === '/api/ratings') return send(ok(null));
+    if (p === '/__notify') {
+      const uid = me?.id ?? b.userId;
+      if (!notifs.has(uid)) notifs.set(uid, []);
+      notifs.get(uid).unshift({ id: id(), type: b.type ?? 'RIDE_ACCEPTED_DRIVER', title: b.title ?? '', body: b.body ?? 'Push check', read: false, createdAt: new Date().toISOString() });
+      return send({ ok: true });
+    }
     if (p === '/__pay') {
       const x = [...payments.values()].pop(); x.status = 'SUCCEEDED';
       const add = (uid, body) => { if (!notifs.has(uid)) notifs.set(uid, []); notifs.get(uid).unshift({ id: id(), type: 'PAYMENT_SUCCEEDED', title: 'Payment successful', body, read: false, createdAt: new Date().toISOString() }); };

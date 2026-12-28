@@ -1,6 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
+import { I18nService } from './i18n.service';
+import { notificationText } from './notification-text';
+import { ToastService } from './toast.service';
 import { AppNotification } from './models';
 import { Observable, Subject, map, tap } from 'rxjs';
 import { Client } from '@stomp/stompjs';
@@ -11,10 +14,11 @@ import { environment } from '../../environments/environment';
 export class NotificationService {
   private api = inject(ApiService);
   private auth = inject(AuthService);
+  private i18n = inject(I18nService);
+  private toasts = inject(ToastService);
 
   readonly unreadCount = signal(0);
   readonly notifications = signal<AppNotification[]>([]);
-  readonly toast = signal<AppNotification | null>(null);
   readonly panelOpen = signal(false);
   private queue: AppNotification[] = [];
 
@@ -22,7 +26,7 @@ export class NotificationService {
   readonly incoming$: Observable<AppNotification> = this.incomingSubject.asObservable();
 
   private stomp?: Client;
-  private toastTimer?: ReturnType<typeof setTimeout>;
+  private showingToast = false;
   private syncTimer?: ReturnType<typeof setInterval>;
   private seen = new Set<string>();
 
@@ -112,6 +116,9 @@ export class NotificationService {
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = undefined;
     this.seen.clear();
+    this.queue = [];
+    this.showingToast = false;
+    this.toasts.dismissAll();
   }
 
   togglePanel(): void {
@@ -124,7 +131,7 @@ export class NotificationService {
   }
 
   private showToast(notification: AppNotification): void {
-    if (this.toast()) {
+    if (this.showingToast) {
       this.queue.push(notification);
       return;
     }
@@ -132,13 +139,19 @@ export class NotificationService {
   }
 
   private display(notification: AppNotification): void {
-    this.toast.set(notification);
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    const ms = notification.type === 'PAYMENT_SUCCEEDED' ? 8000 : 4500;
-    this.toastTimer = setTimeout(() => {
-      const next = this.queue.shift();
-      if (next) this.display(next);
-      else this.toast.set(null);
-    }, ms);
+    const text = notificationText(notification, this.i18n.lang());
+    this.showingToast = true;
+    this.toasts.show({
+      title: text.title,
+      body: text.body,
+      tone: 'info',
+      testId: 'toast',
+      durationMs: notification.type === 'PAYMENT_SUCCEEDED' ? 8000 : 4500,
+      onDismiss: () => {
+        this.showingToast = false;
+        const next = this.queue.shift();
+        if (next) this.display(next);
+      },
+    });
   }
 }

@@ -7,6 +7,7 @@ import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.ser
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
+import { ToastService } from '../../core/toast.service';
 import { GeoFix, GeoPoint, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
@@ -23,13 +24,6 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
     <app-map #map (tapped)="onMapTap($event)" (driverMoved)="onDriverMoved($event)" />
-
-    @if (notice()) {
-      <div class="err-banner notice" role="status" data-testid="driver-notice">{{ notice() }}</div>
-    }
-    @if (errorMsg() && stage() !== 'offline' && stage() !== 'online') {
-      <div class="err-banner" role="alert">{{ errorMsg() }}</div>
-    }
 
     @if (stage() === 'setup') {
       <div class="sheet setup-sheet" data-testid="driver-setup">
@@ -187,12 +181,6 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
       .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
     .star.on { color: #f5b301; opacity: 1; }
     .sheet-error { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--danger); background: var(--danger-soft); color: var(--text); border-radius: var(--radius-md); font-size: 13px; text-align: start; }
-    .err-banner.notice { top: auto; bottom: 96px; border-color: var(--brand); text-align: center; font-weight: 600; }
-    .err-banner {
-      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 240px); left: 16px; right: 16px; z-index: 450;
-      background: var(--bg-elev); border: 1px solid var(--danger); border-radius: var(--radius-md);
-      padding: 11px 14px; font-size: 13px; box-shadow: var(--shadow-md); max-width: 520px; margin: 0 auto;
-    }
     :host { display: block; position: absolute; inset: 0; }
     .sheet {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 400;
@@ -279,12 +267,12 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private driverService = inject(DriverService);
   private auth = inject(AuthService);
   private notifications = inject(NotificationService);
+  private toasts = inject(ToastService);
   private fb = inject(FormBuilder);
   private i18n = inject(I18nService);
 
   readonly stage = signal<DriverStage>('offline');
   readonly activeRide = signal<Ride | null>(null);
-  readonly notice = signal('');
   readonly confirmCancel = signal(false);
   readonly todayEarnings = signal(0);
 
@@ -614,8 +602,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
             this.stars.set(0);
             this.clearRoutes();
             this.stage.set('online');
-            this.notice.set(this.i18n.t('drv.riderCancelled'));
-            setTimeout(() => this.notice.set(''), 12000);
+            this.toasts.show({ body: this.i18n.t('drv.riderCancelled'), tone: 'notice', testId: 'driver-notice', durationMs: 12000 });
           }
           return;
         }
@@ -682,7 +669,11 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private fail(e: { error?: { message?: string } }, prefixKey?: string): void {
     const detail = this.i18n.api(e);
-    this.errorMsg.set(prefixKey ? `${this.i18n.t(prefixKey)} ${detail}` : detail);
+    const text = prefixKey ? `${this.i18n.t(prefixKey)} ${detail}` : detail;
+    this.errorMsg.set(text);
+    if (this.stage() !== 'offline' && this.stage() !== 'online') {
+      this.toasts.show({ body: text, tone: 'error', testId: 'driver-error-toast', durationMs: 12000 });
+    }
     setTimeout(() => this.errorMsg.set(''), 12000);
   }
 
@@ -710,8 +701,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.stars.set(0);
         this.clearRoutes();
         this.stage.set('online');
-        this.notice.set(this.i18n.t('drv.youCancelled'));
-        setTimeout(() => this.notice.set(''), 12000);
+        this.toasts.show({ body: this.i18n.t('drv.youCancelled'), tone: 'notice', testId: 'driver-notice', durationMs: 12000 });
       },
       error: (e) => {
         this.confirmCancel.set(false);
