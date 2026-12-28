@@ -104,10 +104,12 @@ const NO_TOTALS: EarningsTotals = {
               {{ totals().netEarnings | number: '1.2-2' }} <small>{{ currency() | cur }}</small>
             </strong>
             <dl class="breakdown">
-              <div>
-                <dt>{{ 'ern.totals.gross' | t }}</dt>
-                <dd data-testid="earnings-gross">{{ totals().grossEarnings | number: '1.2-2' }}</dd>
-              </div>
+              @if (hasBreakdown()) {
+                <div>
+                  <dt>{{ 'ern.totals.gross' | t }}</dt>
+                  <dd data-testid="earnings-gross">{{ totals().grossEarnings | number: '1.2-2' }}</dd>
+                </div>
+              }
               @if (totals().serviceFee > 0) {
                 <div>
                   <dt>{{ 'ern.totals.serviceFee' | t }}</dt>
@@ -427,6 +429,13 @@ export class EarningsComponent implements OnInit {
   readonly totals = computed<EarningsTotals>(() => this.summary()?.totals ?? NO_TOTALS);
   readonly months = computed<EarningsMonth[]>(() => this.summary()?.months ?? []);
   readonly currency = computed(() => this.summary()?.currency ?? this.totals().currency ?? '');
+  readonly hasBreakdown = computed(() => {
+    const totals = this.totals();
+    const gross = Number(totals.grossEarnings);
+    const net = Number(totals.netEarnings);
+    return Math.abs(gross - net) >= 0.01 || Number(totals.serviceFee) > 0 || Number(totals.tips) > 0 || Number(totals.bonuses) > 0;
+  });
+
   readonly noHistory = computed(() => this.months().length === 0 && this.totals().trips === 0);
   readonly rangeError = computed(() => this.period() === 'custom' && this.customFrom() > this.customTo());
 
