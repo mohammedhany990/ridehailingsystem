@@ -312,7 +312,7 @@ const adminAudit = [];
 let adminRideSeq = 0;
 
 function userRow(u) {
-  return { id: u.id, name: u.name, email: u.email, phone: u.phone ?? null, role: u.role, enabled: u.verified !== false, rating: u.rating ?? null, createdAt: u.createdAt };
+  return { id: u.id, name: u.name, email: u.email, phone: u.phone ?? null, role: u.role, enabled: u.verified !== false, rating: u.rating ?? null, suspended: !!u.suspended, suspensionReason: u.suspensionReason ?? null, createdAt: u.createdAt };
 }
 
 function rideRow(r) {

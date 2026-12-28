@@ -26,7 +26,7 @@ type Action = 'suspend' | 'reinstate';
           <h1 data-testid="account-name">{{ p.name }}</h1>
           <p class="sub">{{ p.email }} · <span dir="ltr">{{ p.phone }}</span></p>
           <div style="margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap;">
-            <span class="pill">{{ p.role }}</span>
+            <span class="pill">{{ roleLabel(p.role) }}</span>
             @if (p.suspended) { <span class="pill CANCELLED" data-testid="account-suspended">{{ 'admin.suspended' | t }}</span> }
           </div>
         </header>
@@ -48,7 +48,7 @@ type Action = 'suspend' | 'reinstate';
             <h2>{{ 'admin.account' | t }}</h2>
             <dl class="kv">
               <dt>{{ 'admin.role' | t }}</dt>
-              <dd>{{ p.role }}</dd>
+              <dd>{{ roleLabel(p.role) }}</dd>
               <dt>{{ 'admin.rating' | t }}</dt>
               <dd>{{ p.rating !== null ? (p.rating | number: '1.1-1') : '—' }}</dd>
               <dt>{{ 'admin.joined' | t }}</dt>
@@ -197,6 +197,12 @@ export class AdminAccountDetailComponent implements OnInit {
         this.toast.show({ body: this.i18n.api(err, 'admin.actionFailed'), tone: 'error' });
       },
     });
+  }
+
+  roleLabel(role: string): string {
+    const key = 'admin.roleValue.' + role;
+    const label = this.i18n.t(key);
+    return label === key ? role : label;
   }
 
   statusLabel(status: string): string {

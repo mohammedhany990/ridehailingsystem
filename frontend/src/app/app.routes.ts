@@ -84,12 +84,12 @@ export const routes: Routes = [
             loadComponent: () => import('./features/admin/admin-accounts.component').then((m) => m.AdminAccountsComponent),
           },
           {
-            path: 'drivers/:id',
+            path: 'drivers/:userId',
             data: { role: 'DRIVER' },
             loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
           },
           {
-            path: 'riders/:id',
+            path: 'riders/:userId',
             data: { role: 'RIDER' },
             loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
           },
