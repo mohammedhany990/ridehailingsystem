@@ -28,6 +28,14 @@ public class RideResponse {
     private Double               pickupLng;
     private Double               dropoffLat;
     private Double               dropoffLng;
+    private String               pickupAddress;
+    private String               dropoffAddress;
+    private Integer              tripDurationMinutes;
+
+    private Instant offerExpiresAt;
+    private String  riderName;
+    private Double  riderRating;
+    private Long    riderTrips;
     private Instant        requestedAt;
     private Instant        acceptedAt;
     private Instant        startedAt;

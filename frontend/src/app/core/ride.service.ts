@@ -8,6 +8,9 @@ export interface RideRequestBody {
   pickupLng: number;
   dropoffLat: number;
   dropoffLng: number;
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  tripDurationMinutes?: number;
   vehicleType: string;
   searchRadiusKm?: number;
   proposedFare?: number;

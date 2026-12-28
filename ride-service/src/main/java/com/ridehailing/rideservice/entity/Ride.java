@@ -65,6 +65,14 @@ public class Ride {
     @Column(nullable = false)
     private Double dropoffLng;
 
+    @Column(length = 255)
+    private String pickupAddress;
+
+    @Column(length = 255)
+    private String dropoffAddress;
+
+    private Integer tripDurationMinutes;
+
     @Column(nullable = false)
     @Builder.Default
     private Instant requestedAt = Instant.now();

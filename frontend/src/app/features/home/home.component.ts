@@ -577,6 +577,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   @ViewChild('destSearch') destSearch?: PlaceSearchComponent;
   readonly pendingDest = signal<PlaceResult | null>(null);
   readonly pickupLabel = signal('');
+  readonly dropoffLabel = signal('');
 
   ngAfterViewInit(): void {
     const saved = this.geo.saved();
@@ -655,6 +656,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   onDestinationPicked(place: PlaceResult): void {
     this.pendingDest.set(place);
+    this.dropoffLabel.set(place.displayName || place.name);
     this.map.setDropoff(place.lat, place.lng);
     this.map.centerOn(place.lat, place.lng);
   }
@@ -681,6 +683,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   changePickup(): void {
     this.pendingDest.set(null);
     this.dropoff = null;
+    this.dropoffLabel.set('');
     this.routeCoords = null;
     this.map.clearDropoff();
     this.map.drawRoute(null);
@@ -691,6 +694,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   onMapTap(point: { lat: number; lng: number }): void {
     this.pendingDest.set(null);
+    if (this.stage() === 'dropoff') this.dropoffLabel.set('');
     if (this.stage() === 'pickup') {
       this.setter?.hide();
       this.pickupLabel.set('');
@@ -710,6 +714,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     if (this.stage() !== 'estimate' && this.stage() !== 'vehicle') return;
     this.requestError.set('');
     this.dropoff = null;
+    this.dropoffLabel.set('');
     this.routeCoords = null;
     this.map.clearDropoff();
     this.map.drawRoute(null);
@@ -728,6 +733,9 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       this.stage.set('dropoff');
     } else if (this.stage() === 'dropoff') {
       this.dropoff = point;
+      if (!this.dropoffLabel()) {
+        void this.geo.remember(point).then((label) => { if (label) this.dropoffLabel.set(label); });
+      }
       this.map.setDropoff(point.lat, point.lng);
       this.loadRouteAndEstimates();
     }
@@ -927,12 +935,33 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   requestRide(): void {
     if (!this.pickup || !this.dropoff || this.requesting() || this.routeKm() < MIN_TRIP_KM) return;
+    if (!this.pickupLabel() || !this.dropoffLabel()) {
+      this.requesting.set(true);
+      const pickup = this.pickup;
+      const dropoff = this.dropoff;
+      const lookups: Promise<unknown>[] = [];
+      if (!this.pickupLabel()) lookups.push(this.geo.remember(pickup).then((label) => { if (label) this.pickupLabel.set(label); }));
+      if (!this.dropoffLabel()) lookups.push(this.geo.remember(dropoff).then((label) => { if (label) this.dropoffLabel.set(label); }));
+      Promise.all(lookups).then(
+        () => { this.requesting.set(false); this.sendRequest(); },
+        () => { this.requesting.set(false); this.sendRequest(); },
+      );
+      return;
+    }
+    this.sendRequest();
+  }
+
+  private sendRequest(): void {
+    if (!this.pickup || !this.dropoff) return;
     this.requesting.set(true);
     this.requestError.set('');
     this.rideService
       .request({
         pickupLat: this.pickup.lat, pickupLng: this.pickup.lng,
         dropoffLat: this.dropoff.lat, dropoffLng: this.dropoff.lng,
+        pickupAddress: this.pickupLabel().trim() || this.pickupCoords(),
+        dropoffAddress: this.dropoffLabel().trim() || `${this.dropoff.lat.toFixed(4)}, ${this.dropoff.lng.toFixed(4)}`,
+        tripDurationMinutes: this.routeMin() > 0 ? Math.round(this.routeMin()) : undefined,
         vehicleType: this.selectedTier(),
         searchRadiusKm: 10,
         proposedFare: this.proposedFare() ?? undefined,

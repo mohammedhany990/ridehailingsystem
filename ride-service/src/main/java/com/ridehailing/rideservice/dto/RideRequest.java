@@ -34,6 +34,16 @@ public class RideRequest {
     @DecimalMax(value = "180.0",  message = "Invalid dropoff longitude")
     private Double dropoffLng;
 
+    @jakarta.validation.constraints.Size(max = 255, message = "Pickup address is too long")
+    private String pickupAddress;
+
+    @jakarta.validation.constraints.Size(max = 255, message = "Dropoff address is too long")
+    private String dropoffAddress;
+
+    @jakarta.validation.constraints.Min(value = 1, message = "Invalid trip duration")
+    @jakarta.validation.constraints.Max(value = 1440, message = "Invalid trip duration")
+    private Integer tripDurationMinutes;
+
     @jakarta.validation.constraints.Pattern(
             regexp = "(?i)MOTO|STANDARD|COMFORT|XL|PREMIUM",
             message = "Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM")

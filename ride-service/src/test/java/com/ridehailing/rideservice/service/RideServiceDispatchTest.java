@@ -38,6 +38,7 @@ class RideServiceDispatchTest {
     @Mock DispatchService dispatchService;
     @Mock FareCalculationService fareCalculationService;
     @Mock RideEventPublisher rideEventPublisher;
+    @Mock RideOfferDetailsService rideOfferDetailsService;
     @Mock com.ridehailing.rideservice.mapper.RideMapper rideMapper;
 
     @InjectMocks

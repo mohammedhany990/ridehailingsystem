@@ -36,6 +36,7 @@ public class RideService {
     private final DispatchService dispatchService;
     private final FareCalculationService fareCalculationService;
     private final RideMapper rideMapper;
+    private final RideOfferDetailsService rideOfferDetailsService;
     private final RideEventPublisher rideEventPublisher;
 
     @Value("${ride.cancellation-fee:10.00}")
@@ -66,6 +67,9 @@ public class RideService {
                 .pickupLng(request.getPickupLng())
                 .dropoffLat(request.getDropoffLat())
                 .dropoffLng(request.getDropoffLng())
+                .pickupAddress(request.getPickupAddress())
+                .dropoffAddress(request.getDropoffAddress())
+                .tripDurationMinutes(request.getTripDurationMinutes())
                 .status(RideStatus.REQUESTED)
                 .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare() == null ? null : request.getProposedFare().max(minimumFare))
@@ -320,7 +324,7 @@ public class RideService {
 
         List<RideResponse> rides = dispatchOfferRepository.findPendingRidesForDriver(driverId)
                 .stream()
-                .map(rideMapper::toResponse)
+                .map(ride -> rideOfferDetailsService.withOfferDetails(ride, rideMapper.toResponse(ride)))
                 .toList();
 
         return ApiResponse.success(RideCode.PENDING_OFFERS, "Pending ride offers", rides);

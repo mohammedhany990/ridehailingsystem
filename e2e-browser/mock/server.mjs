@@ -62,7 +62,7 @@ const api = http.createServer(async (req, res) => {
       if (state.searchFail) return send({ message: 'down' }, 503);
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
       const lat = u.searchParams.get('lat'); const lng = u.searchParams.get('lng');
-      if (process.env.DEST_LAT) return send({ results: [{ name: 'Test drop-off', displayName: 'Test drop-off, Kafr Taha', lat: Number(process.env.DEST_LAT), lng: Number(process.env.DEST_LNG) }] });
+      if (process.env.DEST_LAT) return send({ results: [{ name: process.env.DEST_NAME ?? 'Test drop-off', displayName: process.env.DEST_DISPLAY ?? 'Test drop-off, Kafr Taha', lat: Number(process.env.DEST_LAT), lng: Number(process.env.DEST_LNG) }] });
       const root = await photon(`https://photon.komoot.io/api/?limit=6&q=${encodeURIComponent(u.searchParams.get('q'))}${lat ? `&lat=${lat}&lon=${lng}` : ''}`);
       return send({ results: toPlaces(root) });
     }
@@ -109,7 +109,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/rides/request') {
       if (!/^(MOTO|STANDARD|COMFORT|XL|PREMIUM)$/i.test(b.vehicleType ?? 'STANDARD')) return send({ success: false, message: 'Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM' }, 400);
       if (![...drivers.values()].some((d) => d.status === 'ONLINE' && d.vehicle?.vehicleType === b.vehicleType)) return send({ success: false, message: 'No available ' + b.vehicleType + ' drivers found in your area.' }, 503);
-      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, estimatedFare: b.estimatedFare ?? null, distanceKm: b.distanceKm ?? null, declinedBy: [], routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
+      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, pickupAddress: b.pickupAddress ?? null, dropoffAddress: b.dropoffAddress ?? null, tripDurationMinutes: b.tripDurationMinutes ?? null, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, estimatedFare: b.estimatedFare ?? null, distanceKm: b.distanceKm ?? null, declinedBy: [], routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
       rides.set(r.id, r); return send(ok(r), 201);
     }
     if (p === '/api/rides/rider/history') return send(ok([...rides.values()].filter((r) => r.riderId === me.id)));
@@ -117,7 +117,18 @@ const api = http.createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/rides\/driver\/([^/]+)\/(history|pending)$/))) {
       const list = [...rides.values()];
       const myType = drivers.get(m[1])?.vehicle?.vehicleType;
-      return send(ok(m[2] === 'pending' ? list.filter((r) => r.status === 'REQUESTED' && r.vehicleType === myType && !(r.declinedBy ?? []).includes(m[1])) : list.filter((r) => r.driverId === m[1])));
+      if (m[2] === 'pending') {
+        const riderInfo = (riderId) => {
+          const u = users.get(riderId) ?? {};
+          const trips = [...rides.values()].filter((r) => r.riderId === riderId && r.status === 'COMPLETED').length;
+          return { riderName: u.name ?? null, riderRating: u.rating ?? null, riderTrips: trips };
+        };
+        const offers = list
+          .filter((r) => r.status === 'REQUESTED' && r.vehicleType === myType && !(r.declinedBy ?? []).includes(m[1]))
+          .map((r) => ({ ...r, ...riderInfo(r.riderId), offerExpiresAt: new Date(new Date(r.requestedAt).getTime() + 5 * 60000).toISOString() }));
+        return send(ok(offers));
+      }
+      return send(ok(list.filter((r) => r.driverId === m[1])));
     }
     if ((m = p.match(/^\/api\/rides\/([^/]+)\/decline$/))) {
       const r = rides.get(m[1]); if (!r) return send({ success: false, message: 'not found' }, 404);
@@ -140,7 +151,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/payments/me') return send(ok({ content: [...payments.values()].filter((x) => rides.get(x.rideId)?.riderId === me.id) }));
     if ((m = p.match(/^\/api\/payments\/([^/]+)\/charge$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); x.status = 'SUCCEEDED'; return send(ok({ ...x, gateway: 'simulated', clientSecret: null })); }
     if ((m = p.match(/^\/api\/payments\/([^/]+)\/(confirm-simulated|refresh-status)$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); x.status = 'SUCCEEDED'; return send(ok(x)); }
-    if (p === '/api/payments/config') return send(ok({ gateway: 'simulated', publishableKey: null }));
+    if (p === '/api/payments/config') return send(ok({ gateway: process.env.PAY_GATEWAY === 'stripe' ? 'stripe' : 'simulated', publishableKey: null }));
     if ((m = p.match(/^\/api\/payments\/ride\/([^/]+)\/receipt$/))) { const x = payments.get(m[1]); return send(ok({ receiptNumber: 'R-1', paymentId: x.id, rideId: m[1], amount: x.amount, currency: 'EGP', status: x.status, paymentMethod: 'simulated', issuedAt: new Date().toISOString() })); }
     if (p === '/api/ratings') return send(ok(null));
     if (p === '/__notify') {
@@ -154,6 +165,15 @@ const api = http.createServer(async (req, res) => {
       const add = (uid, body) => { if (!notifs.has(uid)) notifs.set(uid, []); notifs.get(uid).unshift({ id: id(), type: 'PAYMENT_SUCCEEDED', title: 'Payment successful', body, read: false, createdAt: new Date().toISOString() }); };
       add(x.driverId, 'The rider paid ' + x.amount + ' EGP for this ride.');
       return send({ ok: true });
+    }
+    if (p === '/__seed-trips') {
+      const n = Number(b.count ?? 0);
+      for (let i = 0; i < n; i++) {
+        const seeded = { id: id(), riderId: me.id, driverId: 'seed-driver', status: 'COMPLETED', vehicleType: 'STANDARD', pickupLat: 30.1, pickupLng: 31.2, dropoffLat: 30.2, dropoffLng: 31.3, requestedAt: new Date(Date.now() - (i + 1) * 86400000).toISOString(), completedAt: new Date(Date.now() - (i + 1) * 86400000).toISOString(), fare: null, proposedFare: null, estimatedFare: 60, distanceKm: 6, declinedBy: [], cancellation: null };
+        rides.set(seeded.id, seeded);
+      }
+      if (b.rating != null) me.rating = Number(b.rating);
+      return send({ ok: true, trips: [...rides.values()].filter((r) => r.riderId === me.id && r.status === 'COMPLETED').length, rating: me.rating });
     }
     if (p === '/__alts') { state.alts = u.searchParams.get('on') === '1'; state.routeCalls = []; return send({ ok: true }); }
     if (p === '/__routecalls') return send(state.routeCalls);
