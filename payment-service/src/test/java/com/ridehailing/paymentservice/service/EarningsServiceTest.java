@@ -232,6 +232,11 @@ class EarningsServiceTest {
         assertEquals("CASH", trips.items().get(0).paymentMethod());
         assertEquals("30.0000,31.0000", trips.items().get(0).fromLabel());
         assertEquals("30.1000,31.1000", trips.items().get(0).toLabel());
+        // The coordinates travel with the label so the client can re-label the route itself.
+        assertEquals(30.0, trips.items().get(0).pickupLat());
+        assertEquals(31.0, trips.items().get(0).pickupLng());
+        assertEquals(30.1, trips.items().get(0).dropoffLat());
+        assertEquals(31.1, trips.items().get(0).dropoffLng());
         assertNotNull(trips.items().get(0).startedAt());
         assertEquals(25L, trips.items().get(0).durationMin());
     }
