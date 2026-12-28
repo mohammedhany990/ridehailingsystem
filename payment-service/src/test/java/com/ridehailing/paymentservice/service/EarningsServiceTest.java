@@ -242,6 +242,42 @@ class EarningsServiceTest {
     }
 
     @Test
+    void asOfIsTheEarningsZoneDateEvenWhenTheServerClockSitsInUtc() {
+        // 22:30 UTC on 28 Dec is already 00:30 on 29 Dec in Cairo. A page that defaulted to the
+        // server's own date would ask for the 28th and show a paid trip as missing.
+        java.time.Clock utcClock = java.time.Clock.fixed(
+                Instant.parse("2026-12-28T22:30:00Z"), java.time.ZoneOffset.UTC);
+        service.useClock(utcClock);
+        LocalDate day = LocalDate.of(2026, 12, 29);
+        when(rideEarningsClient.trips(DRIVER, day, day)).thenReturn(List.of());
+        when(paymentRepository.findSucceededForDriverBetween(eq(DRIVER), any(), any())).thenReturn(List.of());
+        when(driverOnlineClient.onlineMinutes(DRIVER, day, day)).thenReturn(0L);
+
+        EarningsSummaryResponse summary = service.summary(DRIVER, day, day);
+
+        assertEquals("Africa/Cairo", summary.timeZone());
+        assertEquals("2026-12-29", summary.asOf());
+        assertEquals("2026-12-28", utcClock.instant().atZone(java.time.ZoneOffset.UTC).toLocalDate().toString());
+    }
+
+    @Test
+    void theDefaultPeriodEndsTodayInTheEarningsZoneNotOnTheServer() {
+        java.time.Clock utcClock = java.time.Clock.fixed(
+                Instant.parse("2026-12-28T22:30:00Z"), java.time.ZoneOffset.UTC);
+        service.useClock(utcClock);
+        LocalDate cairoToday = LocalDate.of(2026, 12, 29);
+        when(rideEarningsClient.trips(eq(DRIVER), any(), any())).thenReturn(List.of());
+        when(paymentRepository.findSucceededForDriverBetween(eq(DRIVER), any(), any())).thenReturn(List.of());
+        when(driverOnlineClient.onlineMinutes(eq(DRIVER), any(), any())).thenReturn(0L);
+
+        EarningsSummaryResponse summary = service.summary(DRIVER, null, null);
+
+        assertEquals(cairoToday.toString(), summary.asOf());
+        assertEquals(cairoToday.toString(), summary.period().to());
+        assertEquals("2026-12-01", summary.period().from());
+    }
+
+    @Test
     void aRangeWiderThanTheConfiguredLimitIsRejected() {
         ReflectionTestUtils.setField(service, "maxRangeDays", 31);
         try {
