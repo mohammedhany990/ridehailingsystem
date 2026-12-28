@@ -16,6 +16,8 @@ import { EarningsChartComponent } from './earnings-chart.component';
 
 type PeriodKey = 'today' | 'week' | 'month' | 'custom';
 
+const EARNINGS_ZONE = 'Africa/Cairo';
+
 const NO_TOTALS: EarningsTotals = {
   trips: 0,
   grossEarnings: 0,
@@ -675,8 +677,14 @@ export class EarningsComponent implements OnInit {
   }
 
   private today(): Date {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: EARNINGS_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+    return new Date(pick('year'), pick('month') - 1, pick('day'));
   }
 
   private shiftDays(date: Date, days: number): Date {

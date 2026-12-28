@@ -13,8 +13,9 @@ const API_PORT = Number(process.env.API_PORT ?? 8888);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8090);
 const DRIVER_ID = '11111111-2222-3333-4444-555555555555';
 const TODAY = (() => {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const pick = (type) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  return new Date(pick('year'), pick('month') - 1, pick('day'));
 })();
 
 mkdirSync(SHOTS, { recursive: true });
