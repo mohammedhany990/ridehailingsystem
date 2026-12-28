@@ -16,6 +16,11 @@ interface PhotonFeature {
 
 const CACHE_MAX = 200;
 
+export function formatAddress(text: string, lang: Lang): string {
+  if (!text) return text;
+  return lang === 'ar' && /[؀-ۿ]/.test(text) ? text.replace(/\s*,\s*/g, '، ') : text;
+}
+
 function scriptOf(text: string): Lang | null {
   if (/[\u0600-\u06FF]/.test(text)) return 'ar';
   if (/[A-Za-z]/.test(text)) return 'en';
@@ -29,7 +34,7 @@ export function cleanLabel(text: string, lang: Lang): string | null {
     const script = scriptOf(part);
     return script === null || script === lang;
   });
-  return keep.length ? keep.join(', ') : null;
+  return keep.length ? keep.join(lang === 'ar' ? '، ' : ', ') : null;
 }
 
 @Injectable({ providedIn: 'root' })
