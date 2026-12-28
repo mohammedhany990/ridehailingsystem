@@ -307,7 +307,7 @@ const TIERS: TierOption[] = [
                   <span class="driver-trips" data-testid="driver-trips">{{ d.totalRides }} {{ 'home.trips' | t }}</span>
                 }
                 @if (d.plateNumber) {
-                  <span class="plate" data-testid="driver-plate">{{ d.plateNumber }}</span>
+                  <span class="plate" dir="ltr" data-testid="driver-plate">{{ d.plateNumber }}</span>
                 }
               </div>
               @if (carLine()) {
@@ -504,7 +504,7 @@ const TIERS: TierOption[] = [
     .driver-rating { font-size: 13px; font-weight: 700; color: #f5b301; white-space: nowrap; }
     .driver-trips { font-size: 12.5px; color: var(--text-dim); white-space: nowrap; }
     .driver-car { font-size: 13px; color: var(--text-dim); line-height: 1.3; }
-    .plate { flex: none; margin-inline-start: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; padding: 6px 9px; border-radius: 8px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+    .plate { flex: none; margin-inline-start: auto; direction: ltr; unicode-bidi: plaintext; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; padding: 6px 9px; border-radius: 8px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
     .driver-actions { display: flex; gap: 8px; margin-bottom: 10px; }
     .action-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg); color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer; }
     .action-btn:hover { border-color: var(--brand); color: var(--brand-strong); }
