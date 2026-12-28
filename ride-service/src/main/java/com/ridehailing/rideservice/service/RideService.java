@@ -37,6 +37,7 @@ public class RideService {
     private final FareCalculationService fareCalculationService;
     private final RideMapper rideMapper;
     private final RideEventPublisher rideEventPublisher;
+    private final RideEventOutboxRepository rideEventOutboxRepository;
 
     @Value("${ride.cancellation-fee:10.00}")
     private BigDecimal cancellationFee;
@@ -189,22 +190,15 @@ public class RideService {
 
         ride.complete();
 
-        RouteResponse route = rideRemoteService.getRoute(
-                new RouteRequest(
-                        ride.getPickupLat(),
-                        ride.getPickupLng(),
-                        ride.getDropoffLat(),
-                        ride.getDropoffLng(),
-                        ride.getRouteIndex()
-                )
-        );
+        RouteSummary route = routeFor(ride);
+
         Fare fare;
         if (ride.getNegotiatedAmount() != null) {
             BigDecimal agreed = ride.getNegotiatedAmount().max(minimumFare);
             fare = com.ridehailing.rideservice.entity.Fare.builder()
                     .ride(ride)
                     .baseFare(agreed)
-                    .distanceKm(java.math.BigDecimal.valueOf(route.getRoute().getDistanceKm()))
+                    .distanceKm(java.math.BigDecimal.valueOf(route.distanceKm()))
                     .surgeMultiplier(java.math.BigDecimal.ONE)
                     .totalAmount(agreed)
                     .currency("EGP")
@@ -213,8 +207,8 @@ public class RideService {
         } else {
             fare = fareCalculationService.calculate(
                     ride,
-                    route.getRoute().getDistanceKm(),
-                    route.getRoute().getDurationMinutes()
+                    route.distanceKm(),
+                    route.durationMinutes()
             );
         }
 
@@ -222,13 +216,48 @@ public class RideService {
 
         Ride saved = rideRepository.save(ride);
 
-        rideRemoteService.finishDriverRide(
-                ride.getDriverId()
-        );
-        rideEventPublisher.publish(RideEvent.completed(
-                saved.getId(), saved.getRiderId(), saved.getDriverId(), fare.getTotalAmount(), fare.getCurrency()));
+        rideEventOutboxRepository.save(RideEventOutbox.pending(RideEvent.completed(
+                saved.getId(), saved.getRiderId(), saved.getDriverId(), fare.getTotalAmount(), fare.getCurrency())));
+
+        try {
+            rideRemoteService.finishDriverRide(ride.getDriverId());
+        } catch (RuntimeException e) {
+            log.warn("Ride {} is completed but driver {} could not be released: {}",
+                    saved.getId(), saved.getDriverId(), e.toString());
+        }
 
         return ApiResponse.success(RideCode.RIDE_COMPLETED, "Ride completed", rideMapper.toResponse(saved));
+    }
+
+    private RouteSummary routeFor(Ride ride) {
+        try {
+            RouteResponse route = rideRemoteService.getRoute(
+                    new RouteRequest(
+                            ride.getPickupLat(),
+                            ride.getPickupLng(),
+                            ride.getDropoffLat(),
+                            ride.getDropoffLng(),
+                            ride.getRouteIndex()
+                    )
+            );
+            return new RouteSummary(route.getRoute().getDistanceKm(), route.getRoute().getDurationMinutes());
+        } catch (RuntimeException e) {
+            double distanceKm = ride.getDistanceKm() != null ? ride.getDistanceKm() : 0.0;
+            double durationMinutes = recordedDurationMinutes(ride);
+            log.warn("Map service unavailable while completing ride {}; using the recorded {} km and {} minutes: {}",
+                    ride.getId(), distanceKm, durationMinutes, e.toString());
+            return new RouteSummary(distanceKm, durationMinutes);
+        }
+    }
+
+    private static double recordedDurationMinutes(Ride ride) {
+        if (ride.getStartedAt() == null || ride.getCompletedAt() == null) {
+            return 0.0;
+        }
+        return Math.max(1.0, java.time.Duration.between(ride.getStartedAt(), ride.getCompletedAt()).toMinutes());
+    }
+
+    private record RouteSummary(double distanceKm, double durationMinutes) {
     }
 
 
@@ -245,10 +274,7 @@ public class RideService {
             throw new ForbiddenRideAccessException("Not a participant of this ride");
         }
 
-        boolean driverWasOnRide = ride.getStatus() == RideStatus.IN_PROGRESS && ride.getDriverId() != null;
-
         ride.cancel(actualRole, request.getReason());
-
         if (ride.getAcceptedAt() != null && ride.getCancellation() != null) {
             ride.getCancellation().setCancellationFee(cancellationFee);
         }
@@ -257,14 +283,6 @@ public class RideService {
 
         dispatchService.closeAll(saved, com.ridehailing.rideservice.entity.DispatchOfferStatus.EXPIRED,
                 "The rider cancelled this request");
-
-        if (driverWasOnRide) {
-            try {
-                rideRemoteService.releaseDriver(saved.getDriverId());
-            } catch (RuntimeException e) {
-                log.warn("Could not release driver {} after cancelling ride {}: {}", saved.getDriverId(), saved.getId(), e.toString());
-            }
-        }
 
         rideEventPublisher.publish(RideEvent.of(
                 "RIDE_CANCELLED", saved.getId(), saved.getRiderId(), saved.getDriverId(), request.getReason()));

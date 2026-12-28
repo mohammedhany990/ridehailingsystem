@@ -270,7 +270,7 @@ const TIERS: TierOption[] = [
         }
         <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
         @if (cancelError()) {
-          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
+          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
       </div>
     }
@@ -284,7 +284,7 @@ const TIERS: TierOption[] = [
         @if (ride()?.status === 'ACCEPTED') {
           <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
         @if (cancelError()) {
-          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
+          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
         }
       </div>
@@ -1011,7 +1011,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.cancelError.set('');
     this.rideService.cancel(ride.id, 'Changed my mind').subscribe({
       next: () => this.reset(),
-      error: () => this.cancelError.set('home.cancelFailed'),
+      error: (e) => this.cancelError.set(this.i18n.api(e, 'home.cancelFailed')),
     });
   }
 

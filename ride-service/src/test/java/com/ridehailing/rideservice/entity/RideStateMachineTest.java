@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.entity;
 
 import com.ridehailing.rideservice.exception.InvalidRideStateException;
+import com.ridehailing.rideservice.exception.RideCancellationNotAllowedException;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -68,6 +69,29 @@ class RideStateMachineTest {
         assertThat(ride.getCancellation().getReason()).isEqualTo("changed my mind");
         assertThatThrownBy(() -> ride.accept(UUID.randomUUID()))
                 .isInstanceOf(InvalidRideStateException.class);
+    }
+
+    @Test
+    void inProgressRideCannotBeCancelled() {
+        Ride ride = newRide();
+        ride.accept(UUID.randomUUID());
+        ride.start();
+
+        assertThatThrownBy(() -> ride.cancel("RIDER", "too late"))
+                .isInstanceOf(RideCancellationNotAllowedException.class);
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.IN_PROGRESS);
+        assertThat(ride.getCancellation()).isNull();
+    }
+
+    @Test
+    void acceptedRideCanStillBeCancelled() {
+        Ride ride = newRide();
+        ride.accept(UUID.randomUUID());
+
+        ride.cancel("RIDER", "driver is too far");
+
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.CANCELLED);
+        assertThat(ride.getCancellation().getCancelledBy()).isEqualTo("RIDER");
     }
 
     @Test
