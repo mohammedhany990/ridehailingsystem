@@ -40,6 +40,9 @@ public class RideRequest {
     @jakarta.validation.constraints.Size(max = 255, message = "Dropoff address is too long")
     private String dropoffAddress;
 
+    @jakarta.validation.constraints.Pattern(regexp = "(?i)en|ar", message = "Address language must be en or ar")
+    private String addressLanguage;
+
     @jakarta.validation.constraints.Min(value = 1, message = "Invalid trip duration")
     @jakarta.validation.constraints.Max(value = 1440, message = "Invalid trip duration")
     private Integer tripDurationMinutes;

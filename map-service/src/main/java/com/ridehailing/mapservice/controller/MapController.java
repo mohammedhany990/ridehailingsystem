@@ -9,6 +9,7 @@ import com.ridehailing.mapservice.dto.RouteRequest;
 import com.ridehailing.mapservice.dto.RouteResponse;
 import com.ridehailing.mapservice.service.MapService;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -56,11 +57,12 @@ public class MapController {
     @GetMapping("/reverse")
     public ApiResponse<PlaceSearchResponse> reverse(
             @RequestParam @Min(-90) @Max(90) double lat,
-            @RequestParam @Min(-180) @Max(180) double lng
+            @RequestParam @Min(-180) @Max(180) double lng,
+            @RequestParam(required = false) @Pattern(regexp = "(?i)en|ar|de|fr|it", message = "Unsupported language") String lang
     ) {
 
         return ApiResponse.success(MapCode.PLACE_FOUND, "Place found", PlaceSearchResponse.builder()
-                .results(mapService.reversePlace(lat, lng).map(List::of).orElse(List.of()))
+                .results(mapService.reversePlace(lat, lng, lang).map(List::of).orElse(List.of()))
                 .build());
     }
 }

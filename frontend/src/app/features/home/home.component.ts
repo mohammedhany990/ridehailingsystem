@@ -960,6 +960,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         pickupLat: this.pickup.lat, pickupLng: this.pickup.lng,
         dropoffLat: this.dropoff.lat, dropoffLng: this.dropoff.lng,
         pickupAddress: this.pickupLabel().trim() || this.pickupCoords(),
+        addressLanguage: this.i18n.lang(),
         dropoffAddress: this.dropoffLabel().trim() || `${this.dropoff.lat.toFixed(4)}, ${this.dropoff.lng.toFixed(4)}`,
         tripDurationMinutes: this.routeMin() > 0 ? Math.round(this.routeMin()) : undefined,
         vehicleType: this.selectedTier(),

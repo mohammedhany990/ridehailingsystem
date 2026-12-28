@@ -31,6 +31,7 @@ public class RideResponse {
     private String               pickupAddress;
     private String               dropoffAddress;
     private Integer              tripDurationMinutes;
+    private String               addressLanguage;
 
     private Instant offerExpiresAt;
     private String  riderName;

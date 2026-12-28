@@ -70,9 +70,12 @@ class MapServiceSearchTest {
 
     @Test
     void reverseReturnsThePlaceOrEmptyNeverThrows() {
-        when(photon.reverse(30.3, 31.3)).thenReturn(java.util.Optional.of(place("Shibin")));
+        when(photon.reverse(30.3, 31.3, null)).thenReturn(java.util.Optional.of(place("Shibin")));
         assertThat(service.reversePlace(30.3, 31.3)).isPresent();
-        when(photon.reverse(1.0, 1.0)).thenThrow(new RestClientException("down"));
+        when(photon.reverse(30.3, 31.3, "en")).thenReturn(java.util.Optional.of(place("Shibin")));
+        assertThat(service.reversePlace(30.3, 31.3, "en")).isPresent();
+        org.mockito.Mockito.verify(photon).reverse(30.3, 31.3, "en");
+        when(photon.reverse(1.0, 1.0, null)).thenThrow(new RestClientException("down"));
         assertThat(service.reversePlace(1.0, 1.0)).isEmpty();
     }
 }

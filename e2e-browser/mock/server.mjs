@@ -67,7 +67,9 @@ const api = http.createServer(async (req, res) => {
       return send({ results: toPlaces(root) });
     }
     if (p === '/api/maps/reverse') {
-      const root = await photon(`https://photon.komoot.io/reverse?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&limit=1`);
+      const lang = (u.searchParams.get('lang') ?? '').toLowerCase();
+      const langParam = ['en', 'de', 'fr', 'it'].includes(lang) ? `&lang=${lang}` : '';
+      const root = await photon(`https://photon.komoot.io/reverse?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&limit=1${langParam}`);
       return send({ results: toPlaces(root) });
     }
     if (p === '/api/maps/route' && process.env.OSRM_LOCAL) {

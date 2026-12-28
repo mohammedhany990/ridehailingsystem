@@ -5,6 +5,7 @@ import { Subscription, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
+import { AddressService } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -15,7 +16,7 @@ import { PlaceSearchComponent } from '../../shared/place-search/place-search.com
 import { PlaceResult, Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
-import { I18nService } from '../../core/i18n.service';
+import { I18nService, Lang } from '../../core/i18n.service';
 
 type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
 
@@ -155,6 +156,9 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
             <div class="stop-text">
               <small>{{ 'drv.pickup' | t }}</small>
               <strong data-testid="req-pickup-address">{{ pickupAddress() }}</strong>
+              @if (pickupFallback(); as fb) {
+                <em class="lang-tag" data-testid="req-pickup-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
+              }
               @if (pickupKm(); as km) {
                 <span class="stop-meta" data-testid="req-pickup-distance">
                   <bdi>{{ km | number: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
@@ -169,6 +173,9 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
             <div class="stop-text">
               <small>{{ 'drv.dropoff' | t }}</small>
               <strong data-testid="req-dropoff-address">{{ dropoffAddress() }}</strong>
+              @if (dropoffFallback(); as fb) {
+                <em class="lang-tag" data-testid="req-dropoff-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
+              }
               @if (activeRide()?.distanceKm; as km) {
                 <span class="stop-meta" data-testid="req-distance">
                   {{ 'driver.tripDistance' | t }}: <bdi>{{ km | number: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
@@ -371,6 +378,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .stop-text small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); font-weight: 700; }
     .stop-text strong { font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
     .stop-meta { font-size: 12px; color: var(--text-dim); }
+    .lang-tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 7px; align-self: flex-start; margin-top: 2px; }
     .rider-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; text-align: start; }
     .rider-row .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 15px; }
     .rider-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -403,6 +411,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private driverService = inject(DriverService);
   private rideService = inject(RideService);
+  private addresses = inject(AddressService);
   private auth = inject(AuthService);
   private notifications = inject(NotificationService);
   private toasts = inject(ToastService);
@@ -418,6 +427,10 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly secondsLeft = signal(0);
   readonly hasDeadline = signal(false);
   readonly payMethodKey = signal('pay.methodCard');
+  readonly pickupText = signal('');
+  readonly dropoffText = signal('');
+  readonly pickupFallback = signal<Lang | null>(null);
+  readonly dropoffFallback = signal<Lang | null>(null);
 
   readonly vehicleTypes: VehicleType[] = ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM'];
   readonly hasProfile = signal(false);
@@ -779,6 +792,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.startCountdown(ride);
     if (!sameOffer) {
       this.loadPickupApproach(ride);
+      this.resolveAddresses(ride);
     }
   }
 
@@ -874,15 +888,38 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly offerAmount = computed(() => this.activeRide()?.proposedFare ?? this.activeRide()?.estimatedFare ?? null);
 
   pickupAddress(): string {
-    const ride = this.activeRide();
-    if (!ride) return '';
-    return ride.pickupAddress?.trim() || this.coords(ride.pickupLat, ride.pickupLng);
+    return this.pickupText();
   }
 
   dropoffAddress(): string {
-    const ride = this.activeRide();
-    if (!ride) return '';
-    return ride.dropoffAddress?.trim() || this.coords(ride.dropoffLat, ride.dropoffLng);
+    return this.dropoffText();
+  }
+
+  private resolveAddresses(ride: Ride): void {
+    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.addressLanguage, this.pickupText, this.pickupFallback);
+    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.addressLanguage, this.dropoffText, this.dropoffFallback);
+  }
+
+  private resolveAddress(
+    lat: number, lng: number, stored: string | null | undefined, storedLang: string | null | undefined,
+    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void },
+  ): void {
+    const lang = this.i18n.lang();
+    if (stored && storedLang === lang) {
+      text.set(stored);
+      fallback.set(null);
+      return;
+    }
+    text.set('');
+    fallback.set(null);
+    void this.addresses.label(lat, lng, lang).then((found) => {
+      if (!found) {
+        text.set(this.coords(lat, lng));
+        return;
+      }
+      text.set(found.text);
+      fallback.set(found.fallback ? found.language : null);
+    });
   }
 
   private coords(lat: number, lng: number): string {

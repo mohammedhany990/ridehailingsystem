@@ -30,6 +30,7 @@ public class RideMapper {
                 .pickupAddress(ride.getPickupAddress())
                 .dropoffAddress(ride.getDropoffAddress())
                 .tripDurationMinutes(ride.getTripDurationMinutes())
+                .addressLanguage(ride.getAddressLanguage())
                 .requestedAt(ride.getRequestedAt())
                 .acceptedAt(ride.getAcceptedAt())
                 .startedAt(ride.getStartedAt())

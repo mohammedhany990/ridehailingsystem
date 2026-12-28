@@ -30,6 +30,8 @@ public class PhotonClient {
         return search(query, limit, null, null);
     }
 
+    private static final java.util.Set<String> SUPPORTED_LANGUAGES = java.util.Set.of("en", "de", "fr", "it");
+
     public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/api/")
                 .queryParam("q", query)
@@ -50,11 +52,18 @@ public class PhotonClient {
 
     /** Human readable label for a point, or empty when nothing is known there. */
     public Optional<PlaceResult> reverse(double lat, double lng) {
-        String url = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
+        return reverse(lat, lng, null);
+    }
+
+    public Optional<PlaceResult> reverse(double lat, double lng, String lang) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
                 .queryParam("lat", lat)
                 .queryParam("lon", lng)
-                .queryParam("limit", 1)
-                .build().toUriString();
+                .queryParam("limit", 1);
+        if (lang != null && SUPPORTED_LANGUAGES.contains(lang.toLowerCase(java.util.Locale.ROOT))) {
+            builder.queryParam("lang", lang.toLowerCase(java.util.Locale.ROOT));
+        }
+        String url = builder.build().toUriString();
         JsonNode root = restClient.get()
                 .uri(url)
                 .header("User-Agent", userAgent)

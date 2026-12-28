@@ -70,6 +70,8 @@ public class RideService {
                 .pickupAddress(request.getPickupAddress())
                 .dropoffAddress(request.getDropoffAddress())
                 .tripDurationMinutes(request.getTripDurationMinutes())
+                .addressLanguage(request.getAddressLanguage() == null || request.getAddressLanguage().isBlank()
+                        ? null : request.getAddressLanguage().toLowerCase(java.util.Locale.ROOT))
                 .status(RideStatus.REQUESTED)
                 .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare() == null ? null : request.getProposedFare().max(minimumFare))
