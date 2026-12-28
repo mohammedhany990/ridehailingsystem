@@ -27,7 +27,7 @@ import { ADMIN_STYLES } from './admin.styles';
   styles: [ADMIN_STYLES + `
     .page { padding: calc(env(safe-area-inset-top, 0px) + 74px) 16px 110px; max-width: 1040px; margin: 0 auto; animation: fade-up var(--dur-med) var(--ease-out); }
     @media (max-width: 720px) {
-      .tabs { mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
+      .tabs { padding-inline-end: 20px; mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%); }
     }
   `],
 })

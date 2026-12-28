@@ -18,7 +18,7 @@ export class LDatePipe implements PipeTransform {
     if (value === null || value === undefined || value === '') return '';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return '';
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : kind === 'dayMonth' ? 'en-GB' : 'en-US';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : kind === 'dayMonth' ? 'en-GB' : 'en-US';
     return new Intl.DateTimeFormat(locale, OPTIONS[kind]).format(d);
   }
 }
