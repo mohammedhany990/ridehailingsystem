@@ -4,9 +4,11 @@ import com.ridehailing.authservice.dto.AdminUserPage;
 import com.ridehailing.authservice.dto.AdminUserRow;
 import com.ridehailing.authservice.entity.Role;
 import com.ridehailing.authservice.entity.User;
+import com.ridehailing.authservice.dto.AdminActionRequest;
 import com.ridehailing.authservice.exception.InvalidRoleException;
 import com.ridehailing.authservice.exception.UserNotFoundException;
 import com.ridehailing.authservice.repository.UserRepository;
+import com.ridehailing.authservice.service.AdminAuditService;
 import com.ridehailing.contract.AdminCode;
 import com.ridehailing.contract.ApiResponse;
 import jakarta.persistence.criteria.Predicate;
@@ -17,8 +19,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -31,6 +36,7 @@ public class AdminUsersController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final UserRepository userRepository;
+    private final AdminAuditService auditService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<AdminUserPage>> users(
@@ -90,9 +96,60 @@ public class AdminUsersController {
         return ResponseEntity.ok(ApiResponse.success(AdminCode.USER_VIEWED, "User fetched", toRow(user)));
     }
 
+    @PostMapping("/{userId}/suspend")
+    public ResponseEntity<ApiResponse<AdminUserRow>> suspend(
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal User admin,
+            @Valid @RequestBody AdminActionRequest request
+    ) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+        if (user.getRole() == Role.ADMIN) {
+            throw new InvalidRoleException("An operator account cannot be suspended from here");
+        }
+        user.setSuspended(true);
+        user.setSuspensionReason(request.reason().trim());
+        user.setSuspendedAt(Instant.now());
+        user.setSuspendedBy(admin.getId());
+        User saved = userRepository.save(user);
+        auditService.record(admin.getId(), admin.getEmail(), admin.getRole().name(),
+                "ACCOUNT_SUSPENDED", targetType(saved), saved.getId().toString(), request.reason(),
+                "role=" + saved.getRole());
+        return ResponseEntity.ok(ApiResponse.success(AdminCode.ACCOUNT_SUSPENDED, "Account suspended", toRow(saved)));
+    }
+
+    @PostMapping("/{userId}/reinstate")
+    public ResponseEntity<ApiResponse<AdminUserRow>> reinstate(
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal User admin,
+            @Valid @RequestBody AdminActionRequest request
+    ) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+        String previous = user.getSuspensionReason();
+        user.setSuspended(false);
+        user.setSuspensionReason(null);
+        user.setSuspendedAt(null);
+        user.setSuspendedBy(null);
+        User saved = userRepository.save(user);
+        auditService.record(admin.getId(), admin.getEmail(), admin.getRole().name(),
+                "ACCOUNT_REINSTATED", targetType(saved), saved.getId().toString(), request.reason(),
+                previous == null ? null : "previous reason=" + previous);
+        return ResponseEntity.ok(ApiResponse.success(AdminCode.ACCOUNT_REINSTATED, "Account reinstated", toRow(saved)));
+    }
+
     private AdminUserRow toRow(User user) {
         return new AdminUserRow(user.getId(), user.getName(), user.getEmail(), user.getPhone(),
-                user.getRole(), user.isEnabled(), user.getRating(), user.getCreatedAt());
+                user.getRole(), user.isEnabled(), user.getRating(), user.isSuspended(),
+                user.getSuspensionReason(), user.getCreatedAt());
+    }
+
+    private static String targetType(User user) {
+        return switch (user.getRole()) {
+            case DRIVER -> "DRIVER";
+            case RIDER -> "RIDER";
+            default -> "ACCOUNT";
+        };
     }
 
     private static Role parseRole(String role) {

@@ -9,6 +9,7 @@ import com.ridehailing.authservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,6 +31,15 @@ public class InternalUsersController {
                 .map(InternalUserResponse::from)
                 .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
         return ResponseEntity.ok(ApiResponse.success(AuthCode.INTERNAL_USER_FETCHED, "User fetched", response));
+    }
+
+    @PostMapping("/suspended")
+    public ResponseEntity<ApiResponse<java.util.List<UUID>>> suspended(@RequestBody java.util.List<UUID> ids) {
+        java.util.List<UUID> found = userRepository.findAllById(ids).stream()
+                .filter(com.ridehailing.authservice.entity.User::isSuspended)
+                .map(com.ridehailing.authservice.entity.User::getId)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success(AuthCode.INTERNAL_USER_FETCHED, "Suspended accounts", found));
     }
 
     @PutMapping("/{id}/rating")

@@ -62,6 +62,19 @@ public class User implements UserDetails {
     private String language = "en";
 
     @Builder.Default
+    @Column(name = "suspended", nullable = false)
+    private boolean suspended = false;
+
+    @Column(name = "suspension_reason", length = 500)
+    private String suspensionReason;
+
+    @Column(name = "suspended_at")
+    private java.time.Instant suspendedAt;
+
+    @Column(name = "suspended_by")
+    private java.util.UUID suspendedBy;
+
+    @Builder.Default
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword = false;
 

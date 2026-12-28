@@ -13,6 +13,8 @@ public record AdminUserRow(
         Role role,
         boolean enabled,
         Double rating,
+        boolean suspended,
+        String suspensionReason,
         LocalDateTime createdAt
 ) {
 }

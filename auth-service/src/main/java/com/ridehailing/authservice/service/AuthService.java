@@ -67,6 +67,10 @@ public class AuthService {
 
         User user = getUserByEmail(request.getEmail());
 
+        if (user.isSuspended()) {
+            throw new UnauthorizedException("This account is suspended");
+        }
+
         if (user.isMustChangePassword()) {
             return AuthResponse.builder()
                     .userId(user.getId())
@@ -127,6 +131,10 @@ public class AuthService {
 
         if (!jwtTokenService.isTokenValid(refreshToken, user)) {
             throw new InvalidRefreshToken("Invalid refresh token");
+        }
+
+        if (user.isSuspended()) {
+            throw new UnauthorizedException("This account is suspended");
         }
 
         return buildAuthResponse(user);
