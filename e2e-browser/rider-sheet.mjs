@@ -42,6 +42,29 @@ async function signUp(name, email, phone, role) {
 
 const decode = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 
+async function reversePlace(lat, lng, lang) {
+  const res = await fetch(`${API}/api/maps/reverse?lat=${lat}&lng=${lng}&lang=${lang}`);
+  const json = await res.json().catch(() => null);
+  return json?.results?.[0] ?? null;
+}
+
+function metres(a, b) {
+  const r = Math.PI / 180;
+  const x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(x));
+}
+
+async function samePlace(label, lat, lng) {
+  const en = await reversePlace(lat, lng, 'en');
+  const ar = await reversePlace(lat, lng, 'ar');
+  if (!en || !ar) {
+    expect(false, `${label}: the geocoder answered in both languages`);
+    return;
+  }
+  const gap = metres(en, ar);
+  expect(gap < 500, `${label}: English and Arabic name the same place (${Math.round(gap)} m apart)`);
+}
+
 async function main() {
   const riderToken = await signUp('Rider Demo', `rider_${TS}@demo.test`, '+201000000001', 'RIDER');
   const driverToken = await signUp('Ahmed Hassan', `driver_${TS}@demo.test`, '+201000000002', 'DRIVER');
@@ -57,6 +80,9 @@ async function main() {
     vehicleType: 'STANDARD', distanceKm: 8.4, estimatedFare: 55,
   }, riderToken);
   await call('PUT', `/api/rides/${ride.id}/accept`, { driverId }, driverToken);
+
+  await samePlace('pickup', 30.0551, 31.2402);
+  await samePlace('destination', 30.0412, 31.2318);
 
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
@@ -95,6 +121,13 @@ async function main() {
         const trips = (await page.textContent('[data-testid=driver-trips]')) ?? '';
         const call = (await page.getAttribute('[data-testid=call-driver]', 'href')) ?? '';
         const dest = (await page.textContent('[data-testid=trip-dropoff]')) ?? '';
+        const from = (await page.textContent('[data-testid=trip-pickup]')) ?? '';
+        const arabic = /[\u0600-\u06FF]/;
+        if (lang === 'en') {
+          expect(!arabic.test(from) && !arabic.test(dest), `${label}/en/${theme}: both addresses are Latin ("${from.trim()}" / "${dest.trim()}")`);
+        } else {
+          expect(arabic.test(from) && arabic.test(dest), `${label}/ar/${theme}: both addresses are Arabic ("${from.trim()}" / "${dest.trim()}")`);
+        }
         const eta = (await page.textContent('[data-testid=trip-eta]').catch(() => '')) ?? '';
         expect(status.trim().length > 0, `${label}/${lang}/${theme}: status line "${status.trim()}"`);
         expect(name.trim() === 'Ahmed Hassan', `${label}/${lang}/${theme}: driver name "${name.trim()}"`);
