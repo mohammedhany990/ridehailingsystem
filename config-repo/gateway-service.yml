@@ -115,6 +115,17 @@ spring:
                 redis-rate-limiter.replenishRate: 20
                 redis-rate-limiter.burstCapacity: 40
 
+        - id: earnings
+          uri: lb://PAYMENT-SERVICE
+          predicates:
+            - Path=/api/earnings/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@userKeyResolver}"
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+
         - id: notification-service
           uri: lb://NOTIFICATION-SERVICE
           predicates:
