@@ -14,11 +14,13 @@ const OPTIONS: Record<LDateKind, Intl.DateTimeFormatOptions> = {
 export class LDatePipe implements PipeTransform {
   private i18n = inject(I18nService);
 
-  transform(value: string | number | Date | null | undefined, kind: LDateKind): string {
+  transform(value: string | number | Date | null | undefined, kind: LDateKind, latinDigits = false): string {
     if (value === null || value === undefined || value === '') return '';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return '';
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : kind === 'dayMonth' ? 'en-GB' : 'en-US';
+    const locale = this.i18n.lang() === 'ar'
+      ? (latinDigits ? 'ar-EG-u-nu-latn' : 'ar-EG')
+      : kind === 'dayMonth' ? 'en-GB' : 'en-US';
     return new Intl.DateTimeFormat(locale, OPTIONS[kind]).format(d);
   }
 }

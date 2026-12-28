@@ -381,11 +381,11 @@ const TIERS: TierOption[] = [
     .locate-btn:active { transform: scale(0.92); }
     .locate-btn.busy { opacity: 0.6; }
 
-    .rate { margin: 12px 0 4px; }
-    .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+    .rate { margin: 14px 0 6px; flex: none; }
+    .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; flex: none; }
       .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
     .star.on { color: #f5b301; opacity: 1; }
-    .rate-submit { padding: 9px 22px; }
+    .rate-submit { padding: 10px 22px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
     .sheet {
       position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); left: 0; right: 0; z-index: 400;
@@ -493,6 +493,7 @@ const TIERS: TierOption[] = [
       transition: transform var(--dur-fast) var(--ease-spring);
     }
     .chip:active { transform: scale(0.95); }
+    .chip.rate-submit { padding: 10px 22px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; }
     .your-offer { color: var(--text-dim); font-size: 13px; margin: 0 0 8px; }
     .counter-row { margin-top: 6px; }
     .offers { text-align: start; margin-top: 10px; }
