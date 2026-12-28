@@ -93,6 +93,10 @@ export const routes: Routes = [
             data: { role: 'RIDER' },
             loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
           },
+          {
+            path: 'money',
+            loadComponent: () => import('./features/admin/admin-money.component').then((m) => m.AdminMoneyComponent),
+          },
         ],
       },
     ],

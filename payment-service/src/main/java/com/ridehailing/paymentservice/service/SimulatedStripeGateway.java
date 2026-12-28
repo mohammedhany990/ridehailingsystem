@@ -23,6 +23,11 @@ public class SimulatedStripeGateway implements StripeGateway {
     }
 
     @Override
+    public String refund(String paymentIntentId, BigDecimal amount, String idempotencyKey) {
+        return "sim_re_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+    }
+
+    @Override
     public boolean enabled() {
         return false;
     }

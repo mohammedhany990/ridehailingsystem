@@ -122,8 +122,9 @@ import { ProfileService } from '../../core/profile.service';
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 500;
       display: flex; justify-content: space-around;
       padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
-      background: var(--bg-glass); backdrop-filter: blur(18px);
+      background: var(--bg-elev);
       border-top: 1px solid var(--line);
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
     }
     .bottom-nav a {
       display: flex; flex-direction: column; align-items: center; gap: 3px;

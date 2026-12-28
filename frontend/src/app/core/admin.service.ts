@@ -143,6 +143,36 @@ export interface AdminPayment {
   createdAt: string;
 }
 
+export interface MoneySettings {
+  commissionPercent: number;
+}
+
+export interface AdminPayoutRow {
+  driverId: string;
+  rideCount: number;
+  grossAmount: number;
+  commissionAmount: number;
+  netAmount: number;
+  currency: string;
+  paid: boolean;
+  payoutId: string | null;
+  markedByEmail: string | null;
+  markedAt: string | null;
+}
+
+export interface AdminMoneyAuditRow {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  reason: string;
+  details: string | null;
+  createdAt: string;
+}
+
 export interface RideQuery {
   status?: string;
   from?: string;
@@ -222,6 +252,34 @@ export class AdminService {
 
   driverProfile(userId: string): Observable<AdminDriverProfile | null> {
     return this.api.get('/api/drivers/admin/' + userId);
+  }
+
+  moneySettings(): Observable<MoneySettings> {
+    return this.api.get('/api/payments/admin/settings');
+  }
+
+  setCommission(percent: number, reason: string): Observable<MoneySettings> {
+    return this.api.put('/api/payments/admin/settings/commission?percent=' + percent + '&reason=' + encodeURIComponent(reason), {});
+  }
+
+  refundPayment(paymentId: string, reason: string): Observable<AdminPayment> {
+    return this.api.post('/api/payments/admin/payments/' + paymentId + '/refund', { reason });
+  }
+
+  payouts(from: string, to: string): Observable<AdminPayoutRow[]> {
+    return this.api.get('/api/payments/admin/payouts', { from, to });
+  }
+
+  markPaid(driverId: string, from: string, to: string, reason: string): Observable<AdminPayoutRow> {
+    return this.api.post('/api/payments/admin/payouts/' + driverId + '/mark-paid?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&reason=' + encodeURIComponent(reason), {});
+  }
+
+  moneyAudit(limit = 25): Observable<AdminMoneyAuditRow[]> {
+    return this.api.get('/api/payments/admin/audit', { limit });
+  }
+
+  moneyAuditFor(targetId: string): Observable<AdminMoneyAuditRow[]> {
+    return this.api.get('/api/payments/admin/audit', { targetId });
   }
 
   paymentForRide(rideId: string): Observable<AdminPayment | null> {

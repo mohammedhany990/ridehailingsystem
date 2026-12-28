@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AdminActionOutcome, AdminPayment, AdminRideDetail, AdminService, AdminUserRow } from '../../core/admin.service';
+import { AdminActionOutcome, AdminMoneyAuditRow, AdminPayment, AdminRideDetail, AdminService, AdminUserRow } from '../../core/admin.service';
 import { I18nService } from '../../core/i18n.service';
 import { PlaceService } from '../../core/place.service';
 import { ToastService } from '../../core/toast.service';
@@ -122,6 +122,25 @@ type ActionKind = 'complete' | 'cancel' | 'release';
                 <dt>{{ 'admin.paidAt' | t }}</dt>
                 <dd>{{ p.createdAt | ldate: 'dateTime' }}</dd>
               </dl>
+              @if (paymentAudit().length > 0) {
+                <div style="margin-top: 10px;" data-testid="ride-payment-audit">
+                  @for (entry of paymentAudit(); track entry.id) {
+                    <div class="audit-item">
+                      <div class="top">
+                        <strong>{{ actionLabel(entry.action) }}</strong>
+                        <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                      </div>
+                      <div class="reason">{{ entry.reason }}</div>
+                      <div class="meta">{{ entry.actorEmail }}</div>
+                    </div>
+                  }
+                </div>
+              }
+              @if (p.status === 'SUCCEEDED') {
+                <button type="button" class="btn danger" style="margin-top: 12px;" (click)="askRefund()" data-testid="ride-refund">{{ 'admin.refund' | t }}</button>
+              } @else if (p.status === 'REFUNDED') {
+                <p class="sub" style="margin-top: 10px;" data-testid="ride-refunded">{{ 'admin.refundedNote' | t }}</p>
+              }
             } @else {
               <p class="sub" data-testid="ride-payment-none">{{ 'admin.noPayment' | t }}</p>
             }
@@ -163,6 +182,23 @@ type ActionKind = 'complete' | 'cancel' | 'release';
           }
         </section>
       }
+    }
+
+    @if (refunding()) {
+      <div class="sheet-backdrop" (click)="closeRefund()">
+        <div class="sheet" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" data-testid="refund-sheet">
+          <h3>{{ 'admin.refundTitle' | t }}</h3>
+          <p class="hint">{{ 'admin.refundHint' | t }}</p>
+          <label class="field">
+            <span>{{ 'admin.reason' | t }}</span>
+            <textarea [value]="refundReason()" (input)="refundReason.set(value($event))" data-testid="refund-reason"></textarea>
+          </label>
+          <div class="actions">
+            <button type="button" class="btn" (click)="closeRefund()" data-testid="refund-dismiss">{{ 'common.cancel' | t }}</button>
+            <button type="button" class="btn danger" [disabled]="!refundReason().trim() || submitting()" (click)="submitRefund()" data-testid="refund-confirm">{{ 'admin.confirm' | t }}</button>
+          </div>
+        </div>
+      </div>
     }
 
     @if (pending(); as kind) {
@@ -212,6 +248,9 @@ export class AdminRideDetailComponent implements OnInit {
   readonly reason = signal('');
   readonly submitting = signal(false);
   readonly openRideId = signal<string | null>(null);
+  readonly paymentAudit = signal<AdminMoneyAuditRow[]>([]);
+  readonly refunding = signal(false);
+  readonly refundReason = signal('');
   readonly pickupLabel = signal('');
   readonly dropoffLabel = signal('');
   readonly pickupKnown = signal(false);
@@ -239,8 +278,46 @@ export class AdminRideDetailComponent implements OnInit {
       },
     });
     this.admin.paymentForRide(rideId).subscribe({
-      next: (payment) => this.payment.set(payment),
+      next: (payment) => {
+        this.payment.set(payment);
+        if (payment) this.loadPaymentAudit(payment.id);
+      },
       error: () => this.payment.set(null),
+    });
+  }
+
+  loadPaymentAudit(paymentId: string): void {
+    this.admin.moneyAuditFor(paymentId).subscribe({
+      next: (rows) => this.paymentAudit.set(rows),
+      error: () => this.paymentAudit.set([]),
+    });
+  }
+
+  askRefund(): void {
+    this.refundReason.set('');
+    this.refunding.set(true);
+  }
+
+  closeRefund(): void {
+    this.refunding.set(false);
+  }
+
+  submitRefund(): void {
+    const payment = this.payment();
+    if (!payment || !this.refundReason().trim() || this.submitting()) return;
+    this.submitting.set(true);
+    this.admin.refundPayment(payment.id, this.refundReason().trim()).subscribe({
+      next: (updated) => {
+        this.submitting.set(false);
+        this.refunding.set(false);
+        this.payment.set(updated);
+        this.toast.show({ body: this.i18n.t('admin.refunded'), tone: 'notice', testId: 'refund-done' });
+        this.load();
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.toast.show({ body: this.i18n.api(err, 'admin.actionFailed'), tone: 'error' });
+      },
     });
   }
 

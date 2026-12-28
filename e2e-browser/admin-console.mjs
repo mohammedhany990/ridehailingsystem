@@ -13,6 +13,14 @@ const ok = (cond, label) => {
   return cond;
 };
 const shot = async (page, name) => { await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const clearToasts = async (page) => {
+  for (let i = 0; i < 4; i++) {
+    const close = page.locator('.toast-close');
+    if (await close.count() === 0) break;
+    await close.first().click({ force: true }).catch(() => {});
+    await page.waitForTimeout(200);
+  }
+};
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
@@ -144,6 +152,65 @@ await page.waitForSelector('[data-testid=people-list]', { timeout: 15000 });
 ok(await page.locator('[data-testid=people-list] a.row').count() >= 2, 'rider list shows the seeded riders');
 await shot(page, '17-riders-desktop');
 
+await page.click('[data-testid=admin-tab-money]');
+await page.waitForSelector('[data-testid=money-commission]', { timeout: 15000 });
+await page.waitForSelector('[data-testid=money-payouts]', { timeout: 15000 });
+ok(await page.locator('[data-testid=money-commission-current]').innerText().then((t) => /20/.test(t)), 'the commission rate is read from a setting, not hard-coded');
+const payoutRows = await page.locator('[data-testid=money-payouts] .payout').count();
+ok(payoutRows === 4, `payouts list every driver with succeeded payments (${payoutRows - 1} drivers)`);
+const netCell = await page.locator('[data-testid=money-payouts] .payout').nth(1).locator('.net').innerText();
+ok(/EGP/.test(netCell), `the payout row shows the net amount (${netCell})`);
+await clearToasts(page);
+await shot(page, '22-money-desktop');
+await page.click('[data-testid=theme-toggle]');
+await page.waitForTimeout(700);
+await shot(page, '27-money-dark');
+await page.click('[data-testid=theme-toggle]');
+await page.waitForTimeout(500);
+
+await page.fill('[data-testid=money-commission-input]', '25');
+await page.waitForTimeout(300);
+ok(await page.locator('[data-testid=money-commission-save]').isDisabled(), 'a commission change needs a reason');
+await page.fill('[data-testid=money-commission-reason]', 'Board decision for Q1, fuel costs went up');
+await page.click('[data-testid=money-commission-save]');
+await page.waitForTimeout(1500);
+ok(await page.locator('[data-testid=money-commission-current]').innerText().then((t) => /25/.test(t)), 'the new commission rate sticks');
+const commissionCell = await page.locator('[data-testid=money-payouts] .payout').nth(1).locator('.nums > span').nth(2).innerText();
+ok(/32\.50/.test(commissionCell), `payout commission follows the new rate (${commissionCell})`);
+
+await page.locator('[data-testid^=payout-mark-]').first().click();
+await page.waitForSelector('[data-testid=payout-sheet]', { timeout: 10000 });
+ok(await page.locator('[data-testid=payout-confirm]').isDisabled(), 'marking a payout paid needs a reason');
+await page.fill('[data-testid=payout-reason]', 'Bank transfer sent, reference 88213');
+await page.click('[data-testid=payout-confirm]');
+await page.waitForTimeout(1500);
+ok(await page.locator('[data-testid^=payout-paid-]').count() === 1, 'the payout shows as paid');
+const paidBlock = await page.locator('[data-testid=money-payouts]').innerText();
+ok(paidBlock.includes('ops@ryde.local'), 'the payout records who marked it paid');
+ok(/Bank transfer sent, reference 88213/.test(await page.locator('[data-testid=money-activity]').innerText()), 'the payout reason is in the money audit trail');
+await clearToasts(page);
+await shot(page, '23-money-marked');
+await page.locator('.content').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+await page.waitForTimeout(500);
+await shot(page, '23b-money-activity');
+await page.locator('.content').evaluate((el) => el.scrollTo(0, 0));
+
+await page.goto(`${BASE}/admin/rides/ride-2-0f3a`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
+ok(await page.locator('[data-testid=ride-payment]').innerText().then((t) => /SUCCEEDED/.test(t)), 'the ride payment panel shows a succeeded payment');
+await page.click('[data-testid=ride-refund]');
+await page.waitForSelector('[data-testid=refund-sheet]', { timeout: 10000 });
+ok(await page.locator('[data-testid=refund-confirm]').isDisabled(), 'a refund needs a reason');
+await page.fill('[data-testid=refund-reason]', 'Driver took a detour, rider refunded in full');
+await page.click('[data-testid=refund-confirm]');
+await page.waitForSelector('[data-testid=refund-done]', { timeout: 15000 });
+await page.waitForTimeout(1200);
+ok(await page.locator('[data-testid=ride-refunded]').count() === 1, 'the payment panel reports the refund');
+ok(await page.locator('[data-testid=ride-payment]').innerText().then((t) => /REFUNDED/.test(t)), 'the payment status is REFUNDED');
+ok(await page.locator('.content').innerText().then((t) => /Driver took a detour, rider refunded in full/.test(t)), 'the refund reason is in the audit trail on the ride');
+await clearToasts(page);
+await shot(page, '26-refund-desktop');
+
 await page.click('[data-testid=admin-tab-rides]');
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.click('[data-testid=lang-toggle]');
@@ -174,6 +241,14 @@ const arabicAccount = await page.locator('.content').innerText();
 ok(!/Online state|Trips|Licence|Vehicle|Suspend|Reinstate|Rating|Joined/.test(arabicAccount), 'no English labels left on the Arabic account screen');
 ok(/ملف السائق|الحساب/.test(arabicAccount), 'the Arabic account screen shows its Arabic sections');
 await shot(page, '19-driver-detail-arabic');
+await page.goto(`${BASE}/admin/money`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=money-payouts]', { timeout: 15000 });
+const arabicMoney = await page.locator('.content').innerText();
+ok(!/Mark paid|Net to driver|Money activity|Current rate|Save rate|No succeeded payments|Driver payouts/.test(arabicMoney), 'no English labels left on the Arabic money screen');
+ok(/العمولة|مستحقات السائقين/.test(arabicMoney), 'the Arabic money screen shows its Arabic sections');
+ok(/—/.test(await page.locator('[data-testid=money-period]').innerText()), 'the chosen period is written out under the date fields');
+await clearToasts(page);
+await shot(page, '24-money-arabic');
 await page.click('[data-testid=lang-toggle]');
 await page.waitForTimeout(600);
 await page.click('[data-testid=theme-toggle]');
@@ -197,6 +272,29 @@ await shot(mp, '20-drivers-phone');
 await mp.locator('[data-testid=people-list] a.row').first().click();
 await mp.waitForSelector('[data-testid=account-name]', { timeout: 15000 });
 await shot(mp, '21-driver-detail-phone');
+await mp.goto(`${BASE}/admin/money`, { waitUntil: 'networkidle' });
+await mp.waitForSelector('[data-testid=money-commission]', { timeout: 15000 });
+await mp.waitForSelector('[data-testid=money-payouts]', { timeout: 15000 });
+ok(await mp.locator('.bottom-nav').evaluate((el) => getComputedStyle(el).backdropFilter === 'none'), 'the bottom bar is opaque, not translucent');
+await mp.waitForTimeout(600);
+const tabVisible = await mp.locator('[data-testid=admin-tab-money]').evaluate((el) => {
+  const box = el.getBoundingClientRect();
+  const nav = el.parentElement.getBoundingClientRect();
+  return box.left >= nav.left - 1 && box.right <= nav.right + 1;
+});
+ok(tabVisible, 'the active admin tab is scrolled into view on a phone');
+await clearToasts(mp);
+await shot(mp, '25-money-phone');
+await mp.click('[data-testid=lang-toggle]');
+await mp.waitForTimeout(900);
+ok(await mp.locator('[data-testid=admin-tab-money]').evaluate((el) => {
+  const box = el.getBoundingClientRect();
+  const nav = el.parentElement.getBoundingClientRect();
+  return box.left >= nav.left - 1 && box.right <= nav.right + 1;
+}), 'the active tab stays in view after switching to Arabic');
+await shot(mp, '28-money-phone-arabic');
+await mp.click('[data-testid=lang-toggle]');
+await mp.waitForTimeout(500);
 await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
 await mp.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await mp.locator('[data-testid=rides-list] a.row').first().click();

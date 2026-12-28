@@ -293,6 +293,50 @@ const api = http.createServer(async (req, res) => {
         const pay = payments.get(mm[1]);
         return send(ok(pay ? { id: pay.id, rideId: pay.rideId, riderId: pay.riderId, driverId: pay.driverId, amount: pay.amount, currency: pay.currency, status: pay.status, createdAt: pay.createdAt } : null));
       }
+      if (p === '/api/payments/admin/settings') {
+        return send(ok({ commissionPercent: moneySettings.commissionPercent }));
+      }
+      if (p === '/api/payments/admin/settings/commission') {
+        const percent = Number(u.searchParams.get('percent'));
+        const reason = String(u.searchParams.get('reason') ?? '').trim();
+        if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+        if (!(percent >= 0 && percent <= 90)) return send({ success: false, message: 'Commission must be between 0 and 90 percent' }, 400);
+        const previous = moneySettings.commissionPercent;
+        moneySettings.commissionPercent = percent;
+        moneyAuditEntry('COMMISSION_UPDATED', 'SETTING', 'commission_percent', reason, me, 'from=' + previous + '; to=' + percent);
+        return send(ok({ commissionPercent: percent }));
+      }
+      if ((mm = p.match(/^\/api\/payments\/admin\/payments\/([^/]+)\/refund$/))) {
+        const pay = [...payments.values()].find((x) => x.id === mm[1]);
+        if (!pay) return send({ success: false, message: 'Payment not found' }, 404);
+        const reason = String(b.reason ?? '').trim();
+        if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+        if (pay.status !== 'SUCCEEDED') return send({ success: false, message: 'Only a succeeded payment can be refunded. This one is ' + pay.status }, 409);
+        pay.status = 'REFUNDED';
+        moneyAuditEntry('PAYMENT_REFUNDED', 'PAYMENT', pay.id, reason, me, 'amount=' + pay.amount + ' ' + pay.currency);
+        return send(ok({ id: pay.id, rideId: pay.rideId, riderId: pay.riderId, driverId: pay.driverId, amount: pay.amount, currency: pay.currency, status: pay.status, createdAt: pay.createdAt }));
+      }
+      if (p === '/api/payments/admin/payouts') {
+        return send(ok(payoutRows(new Date(u.searchParams.get('from')), new Date(u.searchParams.get('to')))));
+      }
+      if ((mm = p.match(/^\/api\/payments\/admin\/payouts\/([^/]+)\/mark-paid$/))) {
+        const from = new Date(u.searchParams.get('from'));
+        const to = new Date(u.searchParams.get('to'));
+        const reason = String(u.searchParams.get('reason') ?? '').trim();
+        if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+        const row = payoutRows(from, to).find((x) => x.driverId === mm[1]);
+        if (!row) return send({ success: false, message: 'This driver has no paid rides in that period' }, 409);
+        if (row.paid) return send({ success: false, message: 'This payout was already marked paid' }, 409);
+        payoutMarks.set(mm[1] + '|' + from.toISOString() + '|' + to.toISOString(), { driverId: mm[1], markedByEmail: me.email, markedAt: new Date().toISOString() });
+        moneyAuditEntry('PAYOUT_MARKED_PAID', 'DRIVER', mm[1], reason, me, 'net=' + row.netAmount + ' ' + row.currency + '; rides=' + row.rideCount);
+        return send(ok(payoutRows(from, to).find((x) => x.driverId === mm[1])));
+      }
+      if (p === '/api/payments/admin/audit') {
+        const limit = Number(u.searchParams.get('limit') ?? 100);
+        const targetId = u.searchParams.get('targetId');
+        const list = moneyAudit.filter((x) => !targetId || x.targetId === targetId);
+        return send(ok(list.slice(0, limit)));
+      }
       return send({ success: false, message: 'mock: unhandled admin ' + req.method + ' ' + p }, 404);
     }
     send({ success: false, message: 'mock: unhandled ' + req.method + ' ' + p }, 404);
@@ -309,7 +353,46 @@ api.listen(8888); web.listen(8090);
 console.log('mock on 8090/8888');
 
 const adminAudit = [];
+const moneyAudit = [];
+const moneySettings = { commissionPercent: 20 };
+const payoutMarks = new Map();
 let adminRideSeq = 0;
+
+function moneyAuditEntry(action, targetType, targetId, reason, actor, details) {
+  const entry = {
+    id: 'mau-' + (moneyAudit.length + 1) + '-' + Math.random().toString(16).slice(2, 7),
+    actorId: actor ? actor.id : 'admin', actorEmail: actor ? actor.email : 'ops@ryde.local', actorRole: 'ADMIN',
+    action, targetType, targetId, reason, details, createdAt: new Date().toISOString(),
+  };
+  moneyAudit.unshift(entry);
+  return entry;
+}
+
+function payoutRows(from, to) {
+  const percent = moneySettings.commissionPercent;
+  const byDriver = new Map();
+  for (const pay of payments.values()) {
+    if (pay.status !== 'SUCCEEDED' || !pay.driverId) continue;
+    const at = new Date(pay.createdAt);
+    if (at < from || at >= to) continue;
+    if (!byDriver.has(pay.driverId)) byDriver.set(pay.driverId, []);
+    byDriver.get(pay.driverId).push(pay);
+  }
+  const rows = [];
+  for (const [driverId, list] of byDriver) {
+    const gross = list.reduce((total, pay) => total + pay.amount, 0);
+    const commission = Math.round(gross * percent) / 100;
+    const mark = payoutMarks.get(driverId + '|' + from.toISOString() + '|' + to.toISOString());
+    rows.push({
+      driverId, rideCount: list.length, grossAmount: gross, commissionAmount: commission,
+      netAmount: Math.round((gross - commission) * 100) / 100, currency: list[0].currency,
+      paid: !!mark, payoutId: mark ? 'po-' + driverId : null,
+      markedByEmail: mark ? mark.markedByEmail : null, markedAt: mark ? mark.markedAt : null,
+    });
+  }
+  rows.sort((a, b) => b.netAmount - a.netAmount);
+  return rows;
+}
 
 function userRow(u) {
   return { id: u.id, name: u.name, email: u.email, phone: u.phone ?? null, role: u.role, enabled: u.verified !== false, rating: u.rating ?? null, suspended: !!u.suspended, suspensionReason: u.suspensionReason ?? null, createdAt: u.createdAt };
@@ -381,7 +464,10 @@ function ensureAdminData() {
   add({ riderId: r1.id, driverId: d2.id, status: 'ACCEPTED', requestedAt: at(12), acceptedAt: at(9) });
   add({ riderId: r2.id, driverId: d1.id, status: 'CANCELLED', requestedAt: at(300), acceptedAt: at(296), cancellation: { cancelledBy: 'RIDER', reason: 'Driver was too far away', cancelledAt: at(294), cancellationFee: 10 } });
   add({ riderId: r2.id, driverId: d3.id, status: 'IN_PROGRESS', requestedAt: at(95), acceptedAt: at(90), startedAt: at(70) });
-  add({ riderId: r1.id, driverId: d1.id, status: 'COMPLETED', requestedAt: at(2880), acceptedAt: at(2875), startedAt: at(2870), completedAt: at(2840), fare: { baseFare: 41, distanceKm: 3.8, surgeMultiplier: 1, totalAmount: 41, currency: 'EGP' } });
+  const older = add({ riderId: r1.id, driverId: d1.id, status: 'COMPLETED', requestedAt: at(2880), acceptedAt: at(2875), startedAt: at(2870), completedAt: at(2840), fare: { baseFare: 41, distanceKm: 3.8, surgeMultiplier: 1, totalAmount: 41, currency: 'EGP' } });
+  payments.set(older.id, { id: 'pay-' + older.id, rideId: older.id, riderId: r1.id, driverId: d1.id, amount: 41, currency: 'EGP', status: 'SUCCEEDED', createdAt: at(2839) });
+  const big = add({ riderId: r2.id, driverId: d3.id, status: 'COMPLETED', requestedAt: at(4300), acceptedAt: at(4295), startedAt: at(4290), completedAt: at(4250), fare: { baseFare: 130, distanceKm: 12.2, surgeMultiplier: 1, totalAmount: 130, currency: 'EGP' } });
+  payments.set(big.id, { id: 'pay-' + big.id, rideId: big.id, riderId: r2.id, driverId: d3.id, amount: 130, currency: 'EGP', status: 'SUCCEEDED', createdAt: at(4249) });
   return stuck;
 }
 ensureAdminData();
