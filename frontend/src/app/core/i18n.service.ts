@@ -360,6 +360,8 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'ern.aria.daySelect': 'Select this day to see its trips',
     'ern.aria.tripList': 'Trips in the selected period',
     'ern.aria.earningsChart': 'Earnings chart',
+    'ern.unit.km': 'km',
+    'ern.trip.other': 'Other',
   },
   ar: {
     'app.name': 'رايد',
@@ -716,6 +718,8 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'ern.aria.daySelect': 'اختار اليوم ده تشوف رحلاته',
     'ern.aria.tripList': 'الرحلات في الفترة المختارة',
     'ern.aria.earningsChart': 'رسم الأرباح',
+    'ern.unit.km': 'كم',
+    'ern.trip.other': 'تاني',
   },
 };
 
@@ -749,6 +753,15 @@ export class I18nService {
 
   t(key: string): string {
     return STRINGS[this.lang()][key] ?? key;
+  }
+
+  tc(key: string, count: number): string {
+    const value = Number(count) || 0;
+    const category = new Intl.PluralRules(this.lang() === 'ar' ? 'ar-EG' : 'en').select(value);
+    const localized = STRINGS[this.lang()][`${key}.${category}`];
+    const unit = localized ?? STRINGS[this.lang()][`${key}.other`] ?? '';
+    if (category === 'two') return unit;
+    return `${value} ${unit}`.trim();
   }
 
   set(lang: Lang): void {

@@ -1,0 +1,359 @@
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import { chromium } from 'playwright';
+import { mkdirSync } from 'fs';
+
+const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser', import.meta.url).pathname;
+const SHOTS = process.env.SHOTS ?? '/tmp/shots-earnings';
+const SCENARIO = process.env.SCENARIO ?? 'many';
+const FEE = process.env.FEE === '1';
+const API_PORT = Number(process.env.API_PORT ?? 8888);
+const WEB_PORT = Number(process.env.WEB_PORT ?? 8090);
+const DRIVER_ID = '11111111-2222-3333-4444-555555555555';
+const TODAY = (() => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+})();
+
+mkdirSync(SHOTS, { recursive: true });
+
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const shift = (d, days) => {
+  const copy = new Date(d.getTime());
+  copy.setDate(copy.getDate() + days);
+  return copy;
+};
+const round2 = (n) => Math.round(n * 100) / 100;
+
+const ROUTES = [
+  ['شارع الجامع، كفر طحا', 'ميدان شبرا الخيمة', 'Kafr Taha Mosque St', 'Shubra El Kheima Square'],
+  ['كورنيش النيل، القاهرة', 'ميدان التحرير', 'Nile Corniche, Cairo', 'Tahrir Square'],
+  ['شارع الجيش، شبين القناطر', 'محطة القطار', 'El Geish St, Shebin El Qanater', 'Railway Station'],
+  ['مدينة نصر، عباس العقاد', 'سيتي ستارز', 'Nasr City, Abbas El Akkad', 'City Stars'],
+  ['المعادي، شارع ٩', 'كايرو فيستيفال', 'Maadi, Street 9', 'Cairo Festival City'],
+  ['الهرم، فيصل', 'الرماية', 'Haram, Faisal', 'El Remaya'],
+  ['بنها، كورنيش', 'شبرا الخيمة', 'Banha Corniche', 'Shubra El Kheima'],
+  ['زهراء المعادي', 'المعادي الجديدة', 'Zahraa El Maadi', 'New Maadi'],
+];
+
+function buildTrips() {
+  const trips = [];
+  if (SCENARIO === 'empty') return trips;
+  const days = SCENARIO === 'one' ? 1 : SCENARIO === 'empty' ? 0 : 76;
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  for (let back = days; back >= 0; back--) {
+    const day = shift(TODAY, -back);
+    const weekday = day.getDay();
+    const perDay = SCENARIO === 'one' ? (back === 0 ? 1 : 0) : weekday === 5 ? 1 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 4);
+    for (let i = 0; i < perDay; i++) {
+      const route = ROUTES[Math.floor(rnd() * ROUTES.length)];
+      const distanceKm = round2(2.4 + rnd() * 14);
+      const durationMin = Math.round(6 + distanceKm * 2.3);
+      const fare = round2(18 + distanceKm * 5.6 + (rnd() > 0.82 ? 8 : 0));
+      const tip = FEE && rnd() > 0.78 ? round2(2 + rnd() * 8) : 0;
+      const serviceFee = FEE ? round2(fare * 0.15) : 0;
+      const hour = 7 + Math.floor(rnd() * 15);
+      const minute = Math.floor(rnd() * 60);
+      const startedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0);
+      trips.push({
+        id: `trip-${iso(day)}-${i}`,
+        startedAt: startedAt.toISOString(),
+        dayKey: iso(day),
+        fromLabel: route[0],
+        toLabel: route[1],
+        fromLabelEn: route[2],
+        toLabelEn: route[3],
+        distanceKm,
+        durationMin,
+        fare,
+        tip,
+        serviceFee,
+        net: round2(fare - serviceFee + tip),
+        paymentMethod: FEE && rnd() > 0.42 ? 'CASH' : 'CARD',
+      });
+    }
+  }
+  return trips;
+}
+
+const TRIPS = buildTrips();
+
+function bucket(list) {
+  const grossEarnings = round2(list.reduce((sum, t) => sum + t.fare, 0));
+  const serviceFee = round2(list.reduce((sum, t) => sum + t.serviceFee, 0));
+  const tips = round2(list.reduce((sum, t) => sum + t.tip, 0));
+  const netEarnings = round2(list.reduce((sum, t) => sum + t.net, 0));
+  const cashCollected = round2(list.filter((t) => t.paymentMethod === 'CASH').reduce((sum, t) => sum + t.fare, 0));
+  const cardCollected = round2(grossEarnings - cashCollected);
+  return {
+    trips: list.length,
+    grossEarnings,
+    serviceFee,
+    netEarnings,
+    tips,
+    cashCollected,
+    cardCollected,
+  };
+}
+
+function summary(from, to) {
+  const inRange = TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to);
+  const base = bucket(inRange);
+  const months = new Map();
+  for (const trip of TRIPS) {
+    const monthKey = trip.dayKey.slice(0, 7);
+    if (!months.has(monthKey)) months.set(monthKey, []);
+    months.get(monthKey).push(trip);
+  }
+  const monthList = [...months.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([key, list]) => {
+      const days = new Map();
+      for (const trip of list) {
+        if (!days.has(trip.dayKey)) days.set(trip.dayKey, []);
+        days.get(trip.dayKey).push(trip);
+      }
+      const dayList = [...days.entries()]
+        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+        .map(([dayKey, dayTrips]) => {
+          const agg = bucket(dayTrips);
+          return { key: dayKey, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings };
+        });
+      const agg = bucket(list);
+      return { key, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings, days: dayList };
+    });
+  const onlineMinutes = inRange.reduce((sum, t) => sum + t.durationMin + 6, 0);
+  const owedToDriver = round2(TRIPS.reduce((sum, t) => sum + t.net, 0));
+  return {
+    period: { from, to },
+    currency: 'EGP',
+    nextPayoutAt: shift(TODAY, 6).toISOString(),
+    totals: {
+      ...base,
+      bonuses: 0,
+      owedToDriver,
+      onlineMinutes,
+      cancelledTrips: SCENARIO === 'empty' ? 0 : 2,
+      averagePerTrip: inRange.length ? round2(base.grossEarnings / inRange.length) : null,
+      averagePerHour: onlineMinutes > 0 ? round2(base.netEarnings / (onlineMinutes / 60)) : null,
+      currency: 'EGP',
+    },
+    months: monthList,
+  };
+}
+
+const ok = (data) => ({ success: true, message: 'ok', data });
+
+const api = http.createServer((req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Allow-Methods', '*');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
+  const url = new URL(req.url, 'http://x');
+  const send = (obj, code = 200) => {
+    res.writeHead(code, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(obj));
+  };
+  if (url.pathname === '/api/earnings/summary') {
+    return send(ok(summary(url.searchParams.get('from'), url.searchParams.get('to'))));
+  }
+  if (url.pathname === '/api/earnings/trips') {
+    const from = url.searchParams.get('from');
+    const to = url.searchParams.get('to');
+    const page = Number(url.searchParams.get('page') ?? 0);
+    const size = 12;
+    const list = TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+    const slice = list.slice(page * size, page * size + size).map((t) => ({
+      id: t.id,
+      startedAt: t.startedAt,
+      fromLabel: t.fromLabel,
+      toLabel: t.toLabel,
+      distanceKm: t.distanceKm,
+      durationMin: t.durationMin,
+      fare: t.fare,
+      tip: t.tip,
+      serviceFee: t.serviceFee,
+      net: t.net,
+      paymentMethod: t.paymentMethod,
+      currency: 'EGP',
+    }));
+    return send(ok({ items: slice, page, size, total: list.length, currency: 'EGP' }));
+  }
+  if (url.pathname === '/api/auth/profile/me') {
+    return send(ok({ id: DRIVER_ID, name: 'Mohamed Hany', email: 'driver@ryde.test', phone: '+201000000002', rating: 4.9, role: 'DRIVER', avatarUrl: null, createdAt: '2026-01-04T10:00:00Z' }));
+  }
+  if (url.pathname === '/api/notifications/me') {
+    return send(ok({ content: [], totalElements: 0, number: 0, size: 20 }));
+  }
+  if (url.pathname === '/api/notifications/me/unread-count') return send(ok(0));
+  if (url.pathname === '/api/notifications/me/read-all') return send(ok(0));
+  send({ success: false, message: 'mock: unhandled ' + url.pathname }, 404);
+});
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
+const web = http.createServer((req, res) => {
+  let file = path.join(DIST, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+
+api.on('error', (e) => {
+  console.error('api port ' + API_PORT + ': ' + e.message);
+  process.exit(1);
+});
+web.on('error', (e) => {
+  console.error('web port ' + WEB_PORT + ': ' + e.message);
+  process.exit(1);
+});
+await new Promise((resolve) => api.listen(API_PORT, resolve));
+await new Promise((resolve) => web.listen(WEB_PORT, resolve));
+
+const token = (role) =>
+  'x.' + Buffer.from(JSON.stringify({ sub: 'driver@ryde.test', userId: DRIVER_ID, role, exp: 9999999999 })).toString('base64url') + '.y';
+
+const problems = [];
+const passes = [];
+const expect = (cond, message) => {
+  if (cond) {
+    passes.push(message);
+    console.log('PASS ' + message);
+  } else {
+    problems.push(message);
+    console.log('FAIL ' + message);
+  }
+  return cond;
+};
+
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+
+async function open({ width, height, lang, theme }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+  await context.addInitScript(
+    ([t, l, th]) => {
+      localStorage.setItem('rh.access_token', t);
+      localStorage.setItem('rh.refresh_token', t);
+      localStorage.setItem('rh.lang', l);
+      localStorage.setItem('rh.theme', th);
+    },
+    [token('DRIVER'), lang, theme],
+  );
+  const page = await context.newPage();
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/websocket|sockjs|ERR_|Failed to load resource|\/ws\/notifications|CORS policy|Permissions policy/i.test(m.text())) problems.push('console: ' + m.text().slice(0, 160));
+  });
+  await page.goto(`http://localhost:${WEB_PORT}/earnings`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-testid=earnings-hero], [data-testid=earnings-empty]', { timeout: 15000 });
+  await page.waitForTimeout(350);
+  return { context, page };
+}
+
+const shot = async (page, name) => {
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  console.log('shot ' + name);
+};
+
+const text = (page, sel) => page.locator(sel).innerText().catch(() => '');
+
+const views = [
+  { tag: 'desktop-en-light', width: 1280, height: 1500, lang: 'en', theme: 'light' },
+  { tag: 'desktop-en-dark', width: 1280, height: 1500, lang: 'en', theme: 'dark' },
+  { tag: 'desktop-ar-light', width: 1280, height: 1500, lang: 'ar', theme: 'light' },
+  { tag: 'desktop-ar-dark', width: 1280, height: 1500, lang: 'ar', theme: 'dark' },
+  { tag: 'phone-en-light', width: 390, height: 1300, lang: 'en', theme: 'light' },
+  { tag: 'phone-ar-dark', width: 390, height: 1300, lang: 'ar', theme: 'dark' },
+  { tag: 'phone-ar-light', width: 390, height: 1300, lang: 'ar', theme: 'light' },
+  { tag: 'phone-en-dark', width: 390, height: 1300, lang: 'en', theme: 'dark' },
+];
+
+for (const view of views) {
+  const { context, page } = await open(view);
+  await shot(page, `${SCENARIO}-${view.tag}`);
+  if (view.tag === 'desktop-en-light' || view.tag === 'phone-en-light' || view.tag === 'desktop-ar-light') {
+    const hero = await text(page, '[data-testid=earnings-net]');
+    expect(/[\d]/.test(hero), `${view.tag}: net earnings renders a number (${hero.replace(/\s+/g, ' ')})`);
+    const tripsText = await text(page, '[data-testid=earnings-trips]');
+    if (SCENARIO === 'one') {
+      expect(/1 (trip|رحلة)/.test(tripsText) && !/1 trips/.test(tripsText), `${view.tag}: singular trip count reads correctly (${tripsText})`);
+    }
+    if (SCENARIO === 'many') {
+      expect(/\d+/.test(tripsText), `${view.tag}: trip count renders (${tripsText})`);
+      expect(!/\b1 trips\b/.test(tripsText), `${view.tag}: never "1 trips"`);
+    }
+    if (view.lang === 'ar') {
+      const dir = await page.evaluate(() => document.documentElement.getAttribute('dir'));
+      expect(dir === 'rtl', `${view.tag}: page is RTL`);
+      const arabic = /[\u0600-\u06FF]/.test(await text(page, '.page'));
+      expect(arabic, `${view.tag}: Arabic copy is rendered`);
+    }
+    const bars = await page.locator('.col').count();
+    expect(bars > 0, `${view.tag}: chart draws ${bars} day columns`);
+  }
+  await context.close();
+}
+
+if (SCENARIO !== 'empty') {
+  const { context, page } = await open({ width: 1280, height: 1500, lang: 'en', theme: 'light' });
+  const firstDay = await page.locator('[data-testid=earnings-months] .day').first();
+  const dayKey = await firstDay.getAttribute('data-day');
+  const dayTrips = TRIPS.filter((t) => t.dayKey === dayKey).length;
+  await firstDay.click();
+  await page.waitForTimeout(500);
+  const rows = await page.locator('.trip').count();
+  expect(rows === Math.min(dayTrips, 12), `day filter shows that day's trips (${rows} of ${dayTrips})`);
+  expect((await page.locator(`.col[data-day="${dayKey}"]`).getAttribute('class')).includes('on'), 'selected day is highlighted in the chart');
+  await shot(page, `${SCENARIO}-desktop-en-light-day-selected`);
+  await page.locator('.clear').first().click();
+  await page.waitForTimeout(400);
+
+  const monthCount = await page.locator('.month').count();
+  expect(monthCount >= 1, `month sections render (${monthCount})`);
+  const openBefore = await page.locator('.month.open').count();
+  expect(openBefore === 1, 'exactly one month is open by default');
+  if (monthCount >= 2) {
+    await page.locator('.month-head').nth(1).click();
+    await page.waitForTimeout(300);
+    const openAfter = await page.locator('.month.open').count();
+    expect(openAfter === 2, 'a second month opens when tapped');
+  }
+  await shot(page, `${SCENARIO}-desktop-en-light-months`);
+
+  await page.locator('[data-period=today]').click();
+  await page.waitForTimeout(500);
+  const todayBars = await page.locator('.col').count();
+  expect(todayBars === 1, `today period shows one day column (${todayBars})`);
+  await shot(page, `${SCENARIO}-desktop-en-light-today`);
+
+  await page.locator('[data-period=custom]').click();
+  await page.waitForTimeout(300);
+  expect((await page.locator('[data-testid=custom-range]').count()) === 1, 'custom range inputs appear');
+  await page.fill('[data-testid=range-from]', '2026-12-20');
+  await page.fill('[data-testid=range-to]', '2026-12-10');
+  await page.waitForTimeout(300);
+  expect((await text(page, '.range-error')).length > 0, 'an invalid custom range explains itself');
+  await shot(page, `${SCENARIO}-desktop-en-light-custom-invalid`);
+  await context.close();
+}
+
+if (SCENARIO === 'empty') {
+  const { context, page } = await open({ width: 1280, height: 1500, lang: 'en', theme: 'light' });
+  expect((await page.locator('[data-testid=earnings-empty]').count()) === 1, 'empty state renders instead of zeros');
+  await context.close();
+}
+
+console.log(`\n${passes.length} passed, ${problems.length} problems`);
+for (const p of problems) console.log('  ! ' + p);
+await browser.close();
+api.close();
+web.close();
+process.exit(problems.length ? 1 : 0);

@@ -1,129 +1,701 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { DailyEarning, EarningsService } from '../../core/earnings.service';
-import { LDatePipe } from '../../shared/ldate.pipe';
+import { RouterLink } from '@angular/router';
+import {
+  EarningsDay,
+  EarningsMonth,
+  EarningsService,
+  EarningsSummary,
+  EarningsTrip,
+  EarningsTotals,
+} from '../../core/earnings.service';
+import { I18nService } from '../../core/i18n.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
+import { EarningsChartComponent } from './earnings-chart.component';
+
+type PeriodKey = 'today' | 'week' | 'month' | 'custom';
+
+const NO_TOTALS: EarningsTotals = {
+  trips: 0,
+  grossEarnings: 0,
+  serviceFee: 0,
+  netEarnings: 0,
+  tips: 0,
+  bonuses: 0,
+  cashCollected: 0,
+  cardCollected: 0,
+  owedToDriver: 0,
+  onlineMinutes: 0,
+  cancelledTrips: 0,
+  averagePerTrip: null,
+  averagePerHour: null,
+  currency: '',
+};
 
 @Component({
   selector: 'app-earnings',
   standalone: true,
-  imports: [CurPipe, DecimalPipe, TPipe, LDatePipe],
+  imports: [DecimalPipe, RouterLink, TPipe, CurPipe, EarningsChartComponent],
   template: `
     <div class="page">
-      <h1>{{ 'earnings.title' | t }}</h1>
+      <header class="head">
+        <div class="titles">
+          <h1>{{ 'ern.title' | t }}</h1>
+          <p class="range" data-testid="earnings-range">{{ rangeCaption() }}</p>
+        </div>
+        <div class="periods" role="group" [attr.aria-label]="'ern.aria.period' | t">
+          @for (p of periods; track p) {
+            <button
+              type="button"
+              class="period"
+              [class.on]="period() === p"
+              [attr.data-period]="p"
+              [attr.aria-pressed]="period() === p"
+              (click)="setPeriod(p)"
+            >{{ ('ern.period.' + p) | t }}</button>
+          }
+        </div>
+      </header>
+
+      @if (period() === 'custom') {
+        <div class="custom" data-testid="custom-range">
+          <label>
+            <span>{{ 'ern.period.from' | t }}</span>
+            <input type="date" [value]="customFrom()" (change)="setCustomFrom($event)" data-testid="range-from" />
+          </label>
+          <label>
+            <span>{{ 'ern.period.to' | t }}</span>
+            <input type="date" [value]="customTo()" (change)="setCustomTo($event)" data-testid="range-to" />
+          </label>
+          @if (rangeError()) {
+            <p class="range-error" data-testid="range-invalid">{{ 'ern.period.invalid' | t }}</p>
+          }
+        </div>
+      }
+
       @if (loading()) {
-        <p class="dim">{{ 'common.loading' | t }}…</p>
-      } @else if (days().length === 0) {
-        <div class="empty">
-          <p>{{ 'earnings.empty' | t }}</p>
+        <div class="skeleton" data-testid="earnings-loading">
+          <p class="dim">{{ 'ern.state.loading' | t }}</p>
+          <div class="sk sk-hero"></div>
+          <div class="sk sk-chart"></div>
+        </div>
+      } @else if (failed()) {
+        <div class="card notice" data-testid="earnings-error">
+          <p>{{ 'ern.state.error' | t }}</p>
+          <button type="button" class="cta" (click)="reload()">{{ 'ern.state.retry' | t }}</button>
+        </div>
+      } @else if (noHistory()) {
+        <div class="card empty" data-testid="earnings-empty">
+          <span class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M3 20V10m6 10V5m6 15v-7m6 7V8" stroke-linecap="round" />
+            </svg>
+          </span>
+          <h2>{{ 'ern.state.empty' | t }}</h2>
+          <p>{{ 'ern.state.emptyBody' | t }}</p>
+          <a class="cta" routerLink="/">{{ 'ern.state.emptyCta' | t }}</a>
         </div>
       } @else {
-        <div class="summary">
-          <div class="card">
-            <span class="label">{{ 'earnings.total' | t }}</span>
-            <span class="value">{{ totalAmount() | number: '1.2-2' }} <small>{{ currency() | cur }}</small></span>
-          </div>
-          <div class="card">
-            <span class="label">{{ 'earnings.rides' | t }}</span>
-            <span class="value">{{ totalRides() }}</span>
-          </div>
-          <div class="card">
-            <span class="label">{{ 'earnings.bestDay' | t }}</span>
-            <span class="value">{{ bestDayAmount() | number: '1.2-2' }} <small>{{ currency() | cur }}</small></span>
-          </div>
-        </div>
-        <div class="chart" role="img" [attr.aria-label]="'earnings.chartLabel' | t">
-          @for (day of chartDays(); track day.earningDate) {
-            <div class="bar-col">
-              <span class="bar-value">{{ day.totalAmount | number: '1.0-0' }}</span>
-              <div class="bar" [style.height.%]="barHeight(day)"></div>
-              <span class="bar-date">{{ day.earningDate | ldate: 'dayMonth' }}</span>
+        <div class="grid">
+          <section class="card hero" data-testid="earnings-hero">
+            <span class="label">{{ 'ern.totals.earnings' | t }} · {{ 'ern.totals.earningsFor' | t }}</span>
+            <strong class="big" data-testid="earnings-net">
+              {{ totals().netEarnings | number: '1.2-2' }} <small>{{ currency() | cur }}</small>
+            </strong>
+            <dl class="breakdown">
+              <div>
+                <dt>{{ 'ern.totals.gross' | t }}</dt>
+                <dd data-testid="earnings-gross">{{ totals().grossEarnings | number: '1.2-2' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'ern.totals.serviceFee' | t }}</dt>
+                <dd class="neg" data-testid="earnings-fee">{{ totals().serviceFee > 0 ? '−' : '' }}{{ totals().serviceFee | number: '1.2-2' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'ern.totals.tips' | t }}</dt>
+                <dd data-testid="earnings-tips">{{ totals().tips | number: '1.2-2' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'ern.totals.bonuses' | t }}</dt>
+                <dd data-testid="earnings-bonuses">{{ totals().bonuses | number: '1.2-2' }}</dd>
+              </div>
+            </dl>
+            <div class="payout" data-testid="earnings-payout">
+              <span class="label">{{ 'ern.payout.title' | t }}</span>
+              @if (totals().owedToDriver > 0) {
+                <b>{{ totals().owedToDriver | number: '1.2-2' }} {{ currency() | cur }}</b>
+                <span class="note">{{ payoutLine() }}</span>
+              } @else {
+                <b>{{ 'ern.payout.none' | t }}</b>
+                <span class="note">{{ 'ern.payout.note' | t }}</span>
+              }
             </div>
-          }
-        </div>
-        <div class="list">
-          @for (day of days(); track day.earningDate) {
-            <div class="day-row">
-              <span class="date">{{ day.earningDate | ldate: 'weekdayDay' }}</span>
-              <span class="rides">{{ day.rideCount }} {{ 'earnings.ridesUnit' | t }}</span>
-              <span class="amount">{{ day.totalAmount | number: '1.2-2' }} {{ day.currency | cur }}</span>
+          </section>
+
+          <section class="card split" data-testid="earnings-split">
+            <h2>{{ 'ern.totals.breakdown' | t }}</h2>
+            <div class="split-bar" aria-hidden="true">
+              <span class="seg card" [style.width.%]="cardShare()"></span>
+              <span class="seg cash" [style.width.%]="100 - cardShare()"></span>
             </div>
-          }
+            <div class="split-row">
+              <span class="dot card"></span>
+              <span class="k">{{ 'ern.totals.card' | t }}</span>
+              <b data-testid="earnings-card">{{ totals().cardCollected | number: '1.2-2' }}</b>
+            </div>
+            <p class="hint">{{ 'ern.totals.cardHint' | t }}</p>
+            <div class="split-row">
+              <span class="dot cash"></span>
+              <span class="k">{{ 'ern.totals.cash' | t }}</span>
+              <b data-testid="earnings-cash">{{ totals().cashCollected | number: '1.2-2' }}</b>
+            </div>
+            <p class="hint">{{ 'ern.totals.cashHint' | t }}</p>
+          </section>
+
+          <section class="chart-card">
+            <app-earnings-chart [data]="chartDays()" [active]="selectedDay()" (pickDay)="selectDay($event)" />
+          </section>
+
+          <section class="stats" data-testid="earnings-stats">
+            <div class="card stat">
+              <span class="label">{{ 'ern.totals.trips' | t }}</span>
+              <b data-testid="earnings-trips">{{ tripsLabel(totals().trips) }}</b>
+            </div>
+            <div class="card stat">
+              <span class="label">{{ 'ern.totals.avgPerTrip' | t }}</span>
+              <b data-testid="earnings-avg-trip">{{ averagePerTrip() === null ? ('ern.value.none' | t) : money(averagePerTrip()!) }}</b>
+            </div>
+            <div class="card stat">
+              <span class="label">{{ 'ern.totals.avgPerHour' | t }}</span>
+              <b data-testid="earnings-avg-hour">{{ averagePerHour() === null ? ('ern.value.none' | t) : money(averagePerHour()!) }}</b>
+            </div>
+            <div class="card stat">
+              <span class="label">{{ 'ern.totals.online' | t }}</span>
+              <b data-testid="earnings-online">{{ duration(totals().onlineMinutes) }}</b>
+            </div>
+            <div class="card stat">
+              <span class="label">{{ 'ern.totals.cancelled' | t }}</span>
+              <b data-testid="earnings-cancelled">{{ totals().cancelledTrips }}</b>
+            </div>
+            @if (totals().trips === 1) {
+              <p class="single-note" data-testid="earnings-single">{{ 'ern.state.singleTrip' | t }}</p>
+            }
+          </section>
         </div>
+
+        @if (totals().trips === 0) {
+          <div class="card notice zero" data-testid="earnings-zero">
+            <p>{{ 'ern.state.zero' | t }}</p>
+          </div>
+        } @else {
+          <div class="lower">
+            <section class="months" data-testid="earnings-months">
+              <h2>{{ 'ern.months.title' | t }}</h2>
+              @for (m of months(); track m.key) {
+                <div class="month" [class.open]="isOpen(m.key)" [attr.data-month]="m.key">
+                  <button
+                    type="button"
+                    class="month-head"
+                    (click)="toggleMonth(m.key)"
+                    [attr.aria-expanded]="isOpen(m.key)"
+                    [attr.aria-label]="'ern.aria.monthToggle' | t"
+                  >
+                    <span class="m-label">{{ monthLabel(m) }}</span>
+                    <span class="m-trips">{{ tripsLabel(m.trips) }}</span>
+                    <span class="m-money">{{ m.netEarnings | number: '1.2-2' }} {{ currency() | cur }}</span>
+                    <span class="chev" aria-hidden="true"></span>
+                  </button>
+                  @if (isOpen(m.key)) {
+                    <div class="days">
+                      @for (d of m.days; track d.key) {
+                        <button
+                          type="button"
+                          class="day"
+                          [class.on]="selectedDay() === d.key"
+                          [attr.data-day]="d.key"
+                          [attr.aria-label]="'ern.aria.daySelect' | t"
+                          (click)="selectDay(selectedDay() === d.key ? null : d.key)"
+                        >
+                          <span class="d-label">{{ dayLabel(d) }}</span>
+                          <span class="d-trips">{{ tripsLabel(d.trips) }}</span>
+                          <span class="d-money">{{ d.netEarnings | number: '1.2-2' }}</span>
+                        </button>
+                      } @empty {
+                        <p class="dim">{{ 'ern.days.empty' | t }}</p>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+
+            <section class="trips" data-testid="earnings-trips-list">
+              <div class="trips-head">
+                <h2>{{ 'ern.trips.title' | t }}</h2>
+                @if (selectedDay()) {
+                  <button type="button" class="clear" (click)="selectDay(null)">{{ 'ern.trips.allDays' | t }}</button>
+                }
+              </div>
+              @if (tripsLoading()) {
+                <p class="dim">{{ 'ern.trips.loading' | t }}</p>
+              } @else if (trips().length === 0) {
+                <div data-testid="earnings-trips-empty">
+                  <p class="dim">{{ 'ern.trips.empty' | t }}</p>
+                  <p class="hint">{{ 'ern.trips.emptyHint' | t }}</p>
+                </div>
+              } @else {
+                <ul class="trip-list" [attr.aria-label]="'ern.aria.tripList' | t">
+                  @for (t of trips(); track t.id) {
+                    <li class="trip" [attr.data-trip]="t.id">
+                      <div class="t-main">
+                        <span class="t-time">{{ tripTime(t.startedAt) }}</span>
+                        <span class="t-route">
+                          <span class="t-from">{{ t.fromLabel || ('ern.trip.noRoute' | t) }}</span>
+                          <span class="t-arrow" aria-hidden="true">→</span>
+                          <span class="t-to">{{ t.toLabel || ('ern.trip.noRoute' | t) }}</span>
+                        </span>
+                      </div>
+                      <div class="t-meta">
+                        <span>{{ t.distanceKm | number: '1.1-1' }} {{ 'ern.unit.km' | t }}</span>
+                        <span>{{ t.durationMin }} {{ 'ern.unit.minute' | t }}</span>
+                        <span class="method" [attr.data-method]="method(t)">{{ ('ern.trip.' + method(t)) | t }}</span>
+                      </div>
+                      <div class="t-money">
+                        <b>{{ t.fare | number: '1.2-2' }}</b>
+                        <span class="net">{{ 'ern.trip.net' | t }} {{ t.net | number: '1.2-2' }}</span>
+                        @if (t.tip > 0) {
+                          <span class="tip">+{{ t.tip | number: '1.2-2' }} {{ 'ern.totals.tips' | t }}</span>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+                @if (trips().length < tripsTotal()) {
+                  <button type="button" class="more" (click)="moreTrips()">{{ 'ern.trips.loadMore' | t }}</button>
+                }
+              }
+            </section>
+          </div>
+        }
       }
     </div>
   `,
   styles: `
     .page {
       padding: calc(env(safe-area-inset-top, 0px) + 76px) 18px 110px;
-      max-width: 640px; margin: 0 auto; animation: fade-up var(--dur-med) var(--ease-out);
+      max-width: 1120px; margin: 0 auto; animation: fade-up var(--dur-med) var(--ease-out);
     }
-    h1 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 18px; }
-    .dim { color: var(--text-dim); }
-    .empty {
-      border: 1px dashed var(--line); border-radius: var(--radius-lg);
-      padding: 42px 20px; text-align: center; color: var(--text-dim);
+    .head { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+    .titles h1 { font-size: 26px; letter-spacing: -0.03em; margin: 0; }
+    .range { margin: 4px 0 0; font-size: 13px; color: var(--text-dim); }
+    .periods {
+      display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+      background: var(--bg-card); border: 1px solid var(--line); overflow-x: auto;
     }
-    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
-    .card {
-      background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-md);
-      padding: 14px 12px; display: flex; flex-direction: column; gap: 6px;
+    .period {
+      flex: 1; border: 0; background: none; color: var(--text-dim);
+      padding: 8px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 650; white-space: nowrap;
+      transition: background var(--dur-fast), color var(--dur-fast);
     }
+    .period.on { background: var(--brand); color: #fff; }
+    .custom { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 16px; }
+    .custom label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-dim); }
+    .custom input {
+      background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-sm);
+      padding: 9px 11px; font-size: 13px;
+    }
+    .range-error { margin: 0; font-size: 12px; color: var(--danger); }
+    .grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+    .card { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; }
     .label { font-size: 12px; color: var(--text-dim); }
-    .value { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
-    .value small { font-size: 11px; font-weight: 500; color: var(--text-dim); }
-    .chart {
-      display: flex; align-items: flex-end; gap: 6px; height: 170px;
-      background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-md);
-      padding: 16px 12px 8px; margin-bottom: 20px;
+    .hero { display: flex; flex-direction: column; gap: 6px; }
+    .big { font-size: 34px; letter-spacing: -0.03em; line-height: 1.1; }
+    .big small { font-size: 13px; font-weight: 600; color: var(--text-dim); letter-spacing: 0; }
+    .breakdown { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 0; }
+    .breakdown div { display: flex; flex-direction: column; gap: 2px; }
+    .breakdown dt { font-size: 11.5px; color: var(--text-faint); }
+    .breakdown dd { margin: 0; font-size: 14px; font-weight: 700; }
+    .neg { color: var(--danger); }
+    .payout {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+      margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line);
     }
-    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
-    .bar {
-      width: 100%; max-width: 34px; border-radius: 6px 6px 2px 2px;
-      background: linear-gradient(180deg, var(--brand), var(--brand-strong));
-      min-height: 3px; transition: height var(--dur-med) var(--ease-out);
+    .payout b { font-size: 16px; }
+    .payout .note { font-size: 11.5px; color: var(--text-faint); flex: 1 1 100%; line-height: 1.5; }
+    .split h2, .months h2, .trips h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: -0.01em; }
+    .split-bar { display: flex; height: 9px; border-radius: 999px; overflow: hidden; background: var(--bg-elev); margin-bottom: 12px; }
+    .seg { display: block; height: 100%; }
+    .seg.card { background: var(--brand); }
+    .seg.cash { background: var(--accent); }
+    .split-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .split-row b { margin-inline-start: auto; font-size: 14px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+    .dot.card { background: var(--brand); }
+    .dot.cash { background: var(--accent); }
+    .k { color: var(--text-dim); }
+    .hint { margin: 4px 0 10px; font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .stat { display: flex; flex-direction: column; gap: 5px; padding: 13px 14px; border-radius: var(--radius-md); }
+    .stat b { font-size: 17px; letter-spacing: -0.01em; }
+    .single-note { grid-column: 1 / -1; margin: 2px 0 0; font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+    .lower { display: grid; gap: 12px; margin-top: 12px; }
+    .months { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 14px; }
+    .month + .month { border-top: 1px solid var(--line); }
+    .month-head {
+      width: 100%; display: flex; align-items: center; gap: 10px;
+      background: none; border: 0; color: inherit; padding: 11px 4px; text-align: start;
     }
-    .bar-value { font-size: 10px; color: var(--text-dim); }
-    .bar-date { font-size: 10px; color: var(--text-dim); white-space: nowrap; }
-    .list { display: flex; flex-direction: column; gap: 8px; }
-    .day-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-md);
-      padding: 12px 16px; font-size: 14px;
+    .m-label { font-weight: 700; font-size: 13.5px; flex: 1; }
+    .m-trips { font-size: 12px; color: var(--text-dim); }
+    .m-money { font-weight: 700; font-size: 13.5px; }
+    .chev { width: 8px; height: 8px; border-inline-end: 2px solid var(--text-faint); border-bottom: 2px solid var(--text-faint); transform: rotate(45deg); transition: transform var(--dur-fast); flex: none; }
+    [dir='rtl'] .chev { transform: rotate(45deg) scaleX(-1); }
+    .month.open .chev { transform: rotate(225deg); }
+    [dir='rtl'] .month.open .chev { transform: rotate(225deg) scaleX(-1); }
+    .days { padding: 0 0 8px; }
+    .day {
+      width: 100%; display: flex; align-items: center; gap: 10px;
+      background: none; border: 0; color: inherit; padding: 9px 4px 9px 14px; border-radius: var(--radius-sm);
+      font-size: 12.5px; text-align: start;
     }
-    .day-row .date { flex: 1; }
-    .day-row .rides { color: var(--text-dim); font-size: 12px; }
-    .day-row .amount { font-weight: 600; }
+    [dir='rtl'] .day { padding: 9px 14px 9px 4px; }
+    .day:hover { background: var(--bg-elev); }
+    .day.on { background: var(--brand-soft); }
+    .d-label { flex: 1; color: var(--text-dim); }
+    .day.on .d-label { color: var(--text); font-weight: 650; }
+    .d-trips { color: var(--text-faint); font-size: 11.5px; }
+    .d-money { font-weight: 650; min-width: 62px; text-align: end; }
+    .trips { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 14px; }
+    .trips-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .clear, .more {
+      background: var(--bg-elev); border: 1px solid var(--line); color: var(--text-dim);
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600;
+    }
+    .more { display: block; width: 100%; margin-top: 10px; padding: 10px; }
+    .dim { color: var(--text-dim); font-size: 13px; margin: 0; }
+    .trip-list { list-style: none; margin: 0; padding: 0; }
+    .trip { display: grid; gap: 6px; padding: 12px 4px; border-top: 1px solid var(--line); }
+    .trip:first-child { border-top: 0; }
+    .t-main { display: flex; align-items: baseline; gap: 10px; }
+    .t-time { font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+    .t-route { font-size: 13.5px; font-weight: 650; display: flex; flex-wrap: wrap; gap: 6px; }
+    .t-arrow { color: var(--text-faint); }
+    [dir='rtl'] .t-arrow { transform: scaleX(-1); }
+    .t-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11.5px; color: var(--text-dim); }
+    .method {
+      padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 10.5px;
+      background: var(--brand-soft); color: var(--brand-strong);
+    }
+    .method[data-method='cash'] { background: var(--accent-soft); color: var(--accent); }
+    .method[data-method='other'] { background: var(--bg-elev); color: var(--text-dim); }
+    .t-money { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--text-faint); }
+    .t-money b { font-size: 15px; color: var(--text); }
+    .tip { color: var(--accent); font-weight: 650; }
+    .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 46px 22px; }
+    .empty-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); }
+    .empty h2 { margin: 6px 0 0; font-size: 18px; }
+    .empty p { margin: 0; max-width: 42ch; color: var(--text-dim); font-size: 13.5px; line-height: 1.6; }
+    .cta {
+      margin-top: 10px; display: inline-block; background: var(--brand); color: #fff; text-decoration: none;
+      border: 0; border-radius: 999px; padding: 11px 22px; font-weight: 700; font-size: 13.5px;
+    }
+    .notice { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 34px 20px; }
+    .notice p { margin: 0; color: var(--text-dim); }
+    .zero { margin-top: 12px; }
+    .skeleton .sk { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-lg); animation: pulse-dot 1.6s infinite; }
+    .sk-hero { height: 176px; }
+    .sk-chart { height: 240px; }
+    @media (min-width: 900px) {
+      .head { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+      .periods { flex: none; }
+      .grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; }
+      .lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
+      .big { font-size: 40px; }
+    }
   `,
 })
 export class EarningsComponent implements OnInit {
-  private earnings = inject(EarningsService);
+  private earningsService = inject(EarningsService);
+  private i18n = inject(I18nService);
 
+  readonly periods: PeriodKey[] = ['today', 'week', 'month', 'custom'];
+
+  readonly period = signal<PeriodKey>('week');
+  readonly customFrom = signal(this.iso(this.shiftDays(this.today(), -6)));
+  readonly customTo = signal(this.iso(this.today()));
   readonly loading = signal(true);
-  readonly days = signal<DailyEarning[]>([]);
+  readonly failed = signal(false);
+  readonly summary = signal<EarningsSummary | null>(null);
+  readonly selectedDay = signal<string | null>(null);
+  readonly openMonths = signal<string[]>([]);
+  readonly trips = signal<EarningsTrip[]>([]);
+  readonly tripsTotal = signal(0);
+  readonly tripsLoading = signal(false);
+  private tripsPage = 0;
 
-  readonly totalAmount = computed(() => this.days().reduce((sum, d) => sum + Number(d.totalAmount), 0));
-  readonly totalRides = computed(() => this.days().reduce((sum, d) => sum + Number(d.rideCount), 0));
-  readonly currency = computed(() => this.days()[0]?.currency ?? 'EGP');
-  readonly bestDayAmount = computed(() =>
-    this.days().reduce((best, d) => Math.max(best, Number(d.totalAmount)), 0),
-  );
-  readonly chartDays = computed(() => this.days().slice(0, 14).reverse());
+  readonly totals = computed<EarningsTotals>(() => this.summary()?.totals ?? NO_TOTALS);
+  readonly months = computed<EarningsMonth[]>(() => this.summary()?.months ?? []);
+  readonly currency = computed(() => this.summary()?.currency ?? this.totals().currency ?? '');
+  readonly noHistory = computed(() => this.months().length === 0 && this.totals().trips === 0);
+  readonly rangeError = computed(() => this.period() === 'custom' && this.customFrom() > this.customTo());
+
+  readonly rangeCaption = computed(() => {
+    const { from, to } = this.range();
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const fmt = (key: string, options: Intl.DateTimeFormatOptions) => {
+      const date = this.parseKey(key);
+      return date ? new Intl.DateTimeFormat(locale, options).format(date) : key;
+    };
+    if (from === to) return fmt(from, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const sameYear = from.slice(0, 4) === to.slice(0, 4);
+    const left = fmt(from, { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' });
+    const right = fmt(to, { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${left} – ${right}`;
+  });
+
+  readonly chartDays = computed<EarningsDay[]>(() => {
+    const { from, to } = this.range();
+    const byKey = new Map<string, EarningsDay>();
+    for (const month of this.months()) {
+      for (const day of month.days) byKey.set(day.key, day);
+    }
+    const keys = this.daysBetween(from, to);
+    if (keys.length <= 31) {
+      return keys.map((key) => byKey.get(key) ?? { key, trips: 0, grossEarnings: 0, netEarnings: 0 });
+    }
+    return keys.map((key) => byKey.get(key)).filter((day): day is EarningsDay => !!day);
+  });
+
+  readonly cardShare = computed(() => {
+    const totals = this.totals();
+    const sum = Number(totals.cardCollected) + Number(totals.cashCollected);
+    if (sum <= 0) return 0;
+    return Math.round((Number(totals.cardCollected) / sum) * 100);
+  });
+
+  readonly averagePerTrip = computed<number | null>(() => {
+    const given = this.totals().averagePerTrip;
+    if (typeof given === 'number') return given;
+    const totals = this.totals();
+    return totals.trips > 0 ? Number(totals.grossEarnings) / totals.trips : null;
+  });
+
+  readonly averagePerHour = computed<number | null>(() => {
+    const given = this.totals().averagePerHour;
+    if (typeof given === 'number') return given;
+    const totals = this.totals();
+    const hours = Number(totals.onlineMinutes) / 60;
+    return hours > 0 ? Number(totals.netEarnings) / hours : null;
+  });
 
   ngOnInit(): void {
-    this.earnings.daily().subscribe({
-      next: (days) => {
-        this.days.set(days ?? []);
+    this.openMonths.set([this.monthKeyOf(this.range().to)]);
+    this.load();
+  }
+
+  setPeriod(period: PeriodKey): void {
+    if (this.period() === period) return;
+    this.period.set(period);
+    this.selectedDay.set(null);
+    if (period !== 'custom' || !this.rangeError()) {
+      this.openMonths.set([this.monthKeyOf(this.range().to)]);
+      this.load();
+    }
+  }
+
+  setCustomFrom(event: Event): void {
+    this.customFrom.set((event.target as HTMLInputElement).value);
+    if (!this.rangeError()) {
+      this.selectedDay.set(null);
+      this.load();
+    }
+  }
+
+  setCustomTo(event: Event): void {
+    this.customTo.set((event.target as HTMLInputElement).value);
+    if (!this.rangeError()) {
+      this.selectedDay.set(null);
+      this.load();
+    }
+  }
+
+  reload(): void {
+    this.load();
+  }
+
+  selectDay(key: string | null): void {
+    this.selectedDay.set(key);
+    if (key) this.openMonths.set([this.monthKeyOf(key)]);
+    this.loadTrips();
+  }
+
+  toggleMonth(key: string): void {
+    const open = this.openMonths();
+    this.openMonths.set(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
+  }
+
+  isOpen(key: string): boolean {
+    return this.openMonths().includes(key);
+  }
+
+  moreTrips(): void {
+    this.tripsPage += 1;
+    this.loadTrips(true);
+  }
+
+  monthLabel(month: EarningsMonth): string {
+    const date = this.parseKey(`${month.key}-01`);
+    if (!date) return month.label ?? month.key;
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(date);
+  }
+
+  dayLabel(day: EarningsDay): string {
+    const date = this.parseKey(day.key);
+    if (!date) return day.label ?? day.key;
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date);
+  }
+
+  tripTime(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+  }
+
+  method(trip: EarningsTrip): 'card' | 'cash' | 'other' {
+    const value = (trip.paymentMethod ?? '').toLowerCase();
+    if (value.includes('cash')) return 'cash';
+    if (value.includes('card') || value.includes('stripe') || value.includes('online')) return 'card';
+    return 'other';
+  }
+
+  tripsLabel(count: number): string {
+    return this.i18n.tc('ern.count.trip', count);
+  }
+
+  money(value: number): string {
+    const rounded = Number.isFinite(value) ? value : 0;
+    return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(rounded)} ${this.i18n.t('unit.egp')}`;
+  }
+
+  duration(minutes: number): string {
+    const total = Math.max(0, Math.round(Number(minutes) || 0));
+    const hours = Math.floor(total / 60);
+    const rest = total % 60;
+    if (hours <= 0) return `${rest} ${this.i18n.t('ern.unit.minute')}`;
+    return `${hours} ${this.i18n.t('ern.unit.hour')} ${rest} ${this.i18n.t('ern.unit.minute')}`;
+  }
+
+  payoutLine(): string {
+    const date = this.summary()?.nextPayoutAt;
+    if (!date) return this.i18n.t('ern.payout.note');
+    const parsed = new Date(date);
+    if (Number.isNaN(parsed.getTime())) return this.i18n.t('ern.payout.note');
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const label = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short' }).format(parsed);
+    return `${this.i18n.t('ern.payout.date')} · ${label}`;
+  }
+
+  private load(): void {
+    const { from, to } = this.range();
+    if (from > to) return;
+    this.loading.set(true);
+    this.failed.set(false);
+    this.earningsService.summary(from, to).subscribe({
+      next: (summary) => {
+        this.summary.set(summary);
+        this.loading.set(false);
+        this.loadTrips();
+      },
+      error: () => {
+        this.failed.set(true);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
     });
   }
 
-  barHeight(day: DailyEarning): number {
-    const best = this.bestDayAmount();
-    if (best <= 0) return 3;
-    return Math.max(3, Math.round((Number(day.totalAmount) / best) * 100));
+  private loadTrips(append = false): void {
+    const day = this.selectedDay();
+    const range = this.range();
+    const from = day ?? range.from;
+    const to = day ?? range.to;
+    if (!append) {
+      this.tripsPage = 0;
+      this.tripsLoading.set(true);
+    }
+    this.earningsService.trips(from, to, this.tripsPage).subscribe({
+      next: (page) => {
+        const items = page?.items ?? [];
+        this.trips.set(append ? [...this.trips(), ...items] : items);
+        this.tripsTotal.set(page?.total ?? items.length);
+        this.tripsLoading.set(false);
+      },
+      error: () => {
+        this.tripsLoading.set(false);
+        if (!append) {
+          this.trips.set([]);
+          this.tripsTotal.set(0);
+        }
+      },
+    });
+  }
+
+  private range(): { from: string; to: string } {
+    const today = this.today();
+    switch (this.period()) {
+      case 'today':
+        return { from: this.iso(today), to: this.iso(today) };
+      case 'week': {
+        const monday = this.shiftDays(today, -((today.getDay() + 6) % 7));
+        return { from: this.iso(monday), to: this.iso(today) };
+      }
+      case 'month':
+        return { from: this.iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: this.iso(today) };
+      default:
+        return { from: this.customFrom(), to: this.customTo() };
+    }
+  }
+
+  private daysBetween(from: string, to: string): string[] {
+    const start = this.parseKey(from);
+    const end = this.parseKey(to);
+    if (!start || !end) return [];
+    const out: string[] = [];
+    const cursor = new Date(start.getTime());
+    while (cursor <= end && out.length < 400) {
+      out.push(this.iso(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return out;
+  }
+
+  private monthKeyOf(key: string): string {
+    return (key ?? '').slice(0, 7);
+  }
+
+  private today(): Date {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  private shiftDays(date: Date, days: number): Date {
+    const copy = new Date(date.getTime());
+    copy.setDate(copy.getDate() + days);
+    return copy;
+  }
+
+  private iso(date: Date): string {
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  private parseKey(key: string): Date | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(key ?? '');
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return Number.isNaN(date.getTime()) ? null : date;
   }
 }
