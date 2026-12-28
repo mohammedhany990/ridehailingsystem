@@ -14,6 +14,7 @@ import com.ridehailing.userservice.exception.PlateNumberAlreadyExistsException;
 import com.ridehailing.userservice.repository.DriverProfileRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -25,10 +26,31 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Service
 @Transactional
+@Slf4j
 public class DriverProfileService {
 
     private final DriverProfileRepository driverProfileRepository;
     private final com.ridehailing.userservice.repository.VehicleRepository vehicleRepository;
+    private final DriverAvailabilityService driverAvailabilityService;
+
+    /**
+     * Keeps the online-session ledger in step with the driver's status without ever letting a
+     * ledger problem reach the driver flow.
+     */
+    private void recordAvailability(UUID userId, boolean online) {
+        if (driverAvailabilityService == null) {
+            return;
+        }
+        try {
+            if (online) {
+                driverAvailabilityService.recordOnline(userId);
+            } else {
+                driverAvailabilityService.recordOffline(userId);
+            }
+        } catch (Exception e) {
+            log.warn("Availability ledger skipped for driver {}: {}", userId, e.toString());
+        }
+    }
 
 
     @Transactional
@@ -137,8 +159,10 @@ public class DriverProfileService {
         List<DriverProfile> drivers =
                 driverProfileRepository.findByUserIdIn(driverIds);
 
-        drivers.forEach(driver ->
-                driver.setStatus(DriverStatus.OFFLINE));
+        drivers.forEach(driver -> {
+            driver.setStatus(DriverStatus.OFFLINE);
+            recordAvailability(driver.getUserId(), false);
+        });
 
         driverProfileRepository.saveAll(drivers);
     }
@@ -148,6 +172,7 @@ public class DriverProfileService {
 
         DriverProfile driver = findDriverByUserId(userId);
         driver.setStatus(status);
+        recordAvailability(userId, status != DriverStatus.OFFLINE);
 
         return ApiResponse.success(UserCode.DRIVER_STATUS_UPDATED, "Driver status updated", driver.getStatus().name());
     }
@@ -179,6 +204,7 @@ public class DriverProfileService {
         }
 
         driver.goOnline();
+        recordAvailability(userId, true);
 
         return ApiResponse.success(UserCode.DRIVER_ONLINE, "Driver is now online", driver.getStatus().name());
     }
@@ -193,6 +219,7 @@ public class DriverProfileService {
         }
 
         driver.goOffline();
+        recordAvailability(userId, false);
 
         return ApiResponse.success(UserCode.DRIVER_OFFLINE, "Driver is now offline", driver.getStatus().name());
     }

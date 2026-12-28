@@ -538,6 +538,10 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-}
+      RIDE_SERVICE_BASE_URL: http://ride-service:8083
+      USER_SERVICE_BASE_URL: http://user-service:8082
+      MAP_SERVICE_BASE_URL: http://map-service:8089
     depends_on:
       config-server:
         condition: service_healthy
