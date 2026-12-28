@@ -33,6 +33,15 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
 
     boolean existsByDriverIdAndStatusIn(UUID driverId, List<RideStatus> statuses);
 
+    @Query("SELECT r FROM Ride r LEFT JOIN FETCH r.cancellation WHERE r.driverId = :driverId AND ("
+            + "(r.status = com.ridehailing.rideservice.entity.RideStatus.COMPLETED "
+            + "AND r.completedAt >= :from AND r.completedAt < :to) OR "
+            + "(r.status = com.ridehailing.rideservice.entity.RideStatus.CANCELLED "
+            + "AND r.requestedAt >= :from AND r.requestedAt < :to))")
+    List<Ride> findDriverTripsForEarnings(@Param("driverId") UUID driverId,
+                                          @Param("from") Instant from,
+                                          @Param("to") Instant to);
+
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Ride r SET r.status = com.ridehailing.rideservice.entity.RideStatus.ACCEPTED, "

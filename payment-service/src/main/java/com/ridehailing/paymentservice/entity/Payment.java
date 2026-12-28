@@ -50,6 +50,18 @@ public class Payment {
 
     private String failureReason;
 
+    /** How the rider paid: CARD through the gateway, or CASH handed to the driver. */
+    @Column(length = 16)
+    private String paymentMethod;
+
+    /** Tip the rider added on top of the fare. Null on rows written before tips were tracked. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal tipAmount;
+
+    /** The platform's commission on this trip, taken out of the driver's earnings. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal serviceFeeAmount;
+
     @Column(nullable = false)
     private Instant createdAt;
 

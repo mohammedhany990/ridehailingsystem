@@ -1,6 +1,7 @@
 package com.ridehailing.userservice.controller;
 
 import com.ridehailing.userservice.security.filter.InternalTokenFilter;
+import com.ridehailing.userservice.service.DriverAvailabilityService;
 import com.ridehailing.userservice.service.DriverProfileService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,14 +23,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InternalDriverApiTest {
 
     private DriverProfileService driverProfileService;
+    private DriverAvailabilityService driverAvailabilityService;
     private MockMvc mvc;
     private final UUID driverId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         driverProfileService = mock(DriverProfileService.class);
+        driverAvailabilityService = mock(DriverAvailabilityService.class);
         mvc = MockMvcBuilders
-                .standaloneSetup(new InternalDriverController(driverProfileService))
+                .standaloneSetup(new InternalDriverController(driverProfileService, driverAvailabilityService))
                 .addFilter(new InternalTokenFilter("test-internal-token"))
                 .build();
     }
@@ -70,7 +73,7 @@ class InternalDriverApiTest {
     @Test
     void unconfiguredTokenGives503() throws Exception {
         MockMvc unconfigured = MockMvcBuilders
-                .standaloneSetup(new InternalDriverController(driverProfileService))
+                .standaloneSetup(new InternalDriverController(driverProfileService, driverAvailabilityService))
                 .addFilter(new InternalTokenFilter(""))
                 .build();
         unconfigured.perform(post("/api/internal/drivers/mark-offline")
