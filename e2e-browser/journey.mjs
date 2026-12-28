@@ -280,10 +280,22 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
+  await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
+    route.request().method() === 'GET' ? route.abort() : route.continue());
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   await shot(driver, 'driver-08-in-progress');
-  await driver.waitForTimeout(13000);
+  await rider.click('.sheet .ghost.danger');
+  await rider.waitForSelector('[data-testid=cancel-error]', { timeout: 30000 });
+  const refusal = ((await rider.textContent('[data-testid=cancel-error]')) ?? '').trim();
+  expect(/already started/i.test(refusal), `rider: cancelling a started trip is refused with the reason on screen ("${refusal}")`);
+  await shot(rider, 'rider-08b-cancel-refused');
+  expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
+  await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
+  await rider.waitForTimeout(6000);
+  expect(await rider.locator('text=Where to?').count() === 0, 'rider: still on the live trip after the refused cancel, not sent home');
+  await shot(rider, 'rider-08c-still-on-trip');
+  await driver.waitForTimeout(7000);
   await shot(rider, 'rider-08-in-progress');
   await driver.click('button:has-text("Complete trip")');
   await driver.waitForSelector('text=Trip completed', { timeout: 30000 });
