@@ -279,6 +279,11 @@ const views = [
 for (const view of views) {
   const { context, page } = await open(view);
   await shot(page, `${SCENARIO}-${view.tag}`);
+  if (SCENARIO === 'empty') {
+    expect((await page.locator('[data-testid=earnings-empty]').count()) === 1, `${view.tag}: first-time empty state renders`);
+    await context.close();
+    continue;
+  }
   if (view.tag === 'desktop-en-light' || view.tag === 'phone-en-light' || view.tag === 'desktop-ar-light') {
     const hero = await text(page, '[data-testid=earnings-net]');
     expect(/[\d]/.test(hero), `${view.tag}: net earnings renders a number (${hero.replace(/\s+/g, ' ')})`);
@@ -345,11 +350,6 @@ if (SCENARIO !== 'empty') {
   await context.close();
 }
 
-if (SCENARIO === 'empty') {
-  const { context, page } = await open({ width: 1280, height: 1500, lang: 'en', theme: 'light' });
-  expect((await page.locator('[data-testid=earnings-empty]').count()) === 1, 'empty state renders instead of zeros');
-  await context.close();
-}
 
 console.log(`\n${passes.length} passed, ${problems.length} problems`);
 for (const p of problems) console.log('  ! ' + p);
