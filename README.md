@@ -160,6 +160,27 @@ docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d
 
 MailHog lives in `docker-compose.e2e.yml`, so start with both files or signup codes have nowhere to land.
 
+### The admin account (dev only)
+
+There is no admin account in the database by default, and no admin password in this
+repository. When the stack runs with the `dev` profile - which `docker compose` does by
+default, and `start.sh` sets for you - auth-service creates one local operator on first
+boot so the operations console at `/admin` is reachable:
+
+- email: `ADMIN_SEED_EMAIL`, default `admin@ryde.local`
+- password: `ADMIN_SEED_PASSWORD` from `.env`, or a random one printed once in the
+  auth-service log when you leave it empty
+
+That account is created with a temporary password and is forced to set a real one on
+first sign-in: login returns a 15-minute token that can only call
+`/api/auth/change-password`, and nothing else works until the password is changed. It is
+never created outside the `dev` profile: `docker-compose.prod.yml` pins
+`SPRING_PROFILES_ACTIVE=prod`, so a production deployment starts with no admin at all and
+the first one is created deliberately.
+
+`pgAdmin` (`admin@admin.com` / `admin123`, port 5050) is the database console from
+`docker-compose.yml`, not an application login, and `docker-compose.prod.yml` disables it.
+
 ### Environment variables
 
 Everything has a working default, which is why the stack comes up with no keys at all. These are the values worth setting (all in `.env`, see `.env.example`):

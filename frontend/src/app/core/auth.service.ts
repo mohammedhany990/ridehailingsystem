@@ -5,12 +5,15 @@ import { AuthResponse, Profile } from './models';
 
 const TOKEN_KEY = 'rh.access_token';
 const REFRESH_KEY = 'rh.refresh_token';
+const PWD_CHANGE_KEY = 'rh.pwd_change_token';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private api = inject(ApiService);
 
   private tokenSignal = signal<string | null>(this.readToken());
+  private passwordChangeTokenSignal = signal<string | null>(this.readPasswordChangeToken());
+  readonly passwordChangeRequired = computed(() => !!this.passwordChangeTokenSignal());
   private refreshInFlight: Observable<AuthResponse> | null = null;
   readonly isAuthenticated = computed(() => !!this.tokenSignal());
   readonly currentUserId = computed(() => {
@@ -72,7 +75,13 @@ export class AuthService {
 
   login(email: string, password: string): Observable<AuthResponse> {
     return this.api.post<AuthResponse>('/api/auth/login', { email, password }).pipe(
-      tap((res) => this.storeSession(res)),
+      tap((res) => {
+        if (res.mustChangePassword && res.passwordChangeToken) {
+          this.storePasswordChangeToken(res.passwordChangeToken);
+          return;
+        }
+        this.storeSession(res);
+      }),
     );
   }
 
@@ -89,6 +98,33 @@ export class AuthService {
         );
     }
     return this.refreshInFlight;
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Observable<AuthResponse> {
+    const token = this.passwordChangeTokenSignal();
+    if (!token) return throwError(() => new Error('No password change token stored'));
+    return this.api
+      .postWithHeaders<AuthResponse>('/api/auth/change-password', { currentPassword, newPassword }, { Authorization: `Bearer ${token}` })
+      .pipe(
+        tap((res) => {
+          this.clearPasswordChangeToken();
+          this.storeSession(res);
+        }),
+      );
+  }
+
+  private storePasswordChangeToken(token: string): void {
+    this.passwordChangeTokenSignal.set(token);
+    try { localStorage.setItem(PWD_CHANGE_KEY, token); } catch {}
+  }
+
+  private clearPasswordChangeToken(): void {
+    this.passwordChangeTokenSignal.set(null);
+    try { localStorage.removeItem(PWD_CHANGE_KEY); } catch {}
+  }
+
+  private readPasswordChangeToken(): string | null {
+    try { return localStorage.getItem(PWD_CHANGE_KEY); } catch { return null; }
   }
 
   private storeSession(res: AuthResponse): void {
@@ -109,5 +145,6 @@ export class AuthService {
     this.tokenSignal.set(null);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_KEY);
+    this.clearPasswordChangeToken();
   }
 }

@@ -28,6 +28,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class JwtTokenService {
 
+    private static final long PASSWORD_CHANGE_WINDOW_MS = 15L * 60L * 1000L;
+
     @Value("${jwt.secret}")
     private String jwtSecret;
 
@@ -54,6 +56,23 @@ public class JwtTokenService {
             claims.put("userId", user.getId().toString());
         }
         return buildToken(claims, userDetails, jwtExpirationMs);
+    }
+
+    public String generatePasswordChangeToken(UserDetails userDetails) {
+
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("purpose", "PASSWORD_CHANGE");
+
+        if (userDetails instanceof User user) {
+            claims.put("role", user.getRole().name());
+            claims.put("userId", user.getId().toString());
+        }
+
+        return buildToken(claims, userDetails, PASSWORD_CHANGE_WINDOW_MS);
+    }
+
+    public String extractPurpose(String token) {
+        return extractClaim(token, claims -> claims.get("purpose", String.class));
     }
 
     public String generateRefreshToken(UserDetails userDetails) {

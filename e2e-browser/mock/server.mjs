@@ -11,6 +11,7 @@ const rides = new Map();
 const payments = new Map();
 let seq = 1;
 const id = () => 'id-' + seq++;
+const pwdJwt = (u) => 'x.' + Buffer.from(JSON.stringify({ sub: u.id, userId: u.id, role: u.role, purpose: 'PASSWORD_CHANGE', exp: 9999999999 })).toString('base64url') + '.y';
 const jwt = (u) => 'x.' + Buffer.from(JSON.stringify({ sub: u.id, userId: u.id, role: u.role, exp: 9999999999 })).toString('base64url') + '.y';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const ok = (data) => ({ success: true, message: 'ok', data });
@@ -55,7 +56,20 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/auth/login') {
       const x = [...users.values()].find((q) => q.email === b.email && q.password === b.password);
       if (!x) return send({ success: false, message: 'Bad credentials' }, 401);
+      if (x.mustChangePassword) return send(ok({ mustChangePassword: true, passwordChangeToken: pwdJwt(x), userId: x.id, email: x.email, name: x.name, role: x.role }));
       return send(ok({ accessToken: jwt(x), refreshToken: jwt(x) }));
+    }
+    if (p === '/api/auth/change-password') {
+      const t = (req.headers.authorization ?? '').replace('Bearer ', '');
+      let payload = {};
+      try { payload = JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()); } catch { payload = {}; }
+      if (payload.purpose !== 'PASSWORD_CHANGE') return send({ success: false, message: 'This password change link is no longer valid' }, 401);
+      const u = users.get(payload.sub);
+      if (!u) return send({ success: false, message: 'This password change link is no longer valid' }, 401);
+      if (u.password !== b.currentPassword) return send({ success: false, message: 'That is not your current password' }, 401);
+      u.password = b.newPassword;
+      u.mustChangePassword = false;
+      return send(ok({ accessToken: jwt(u), refreshToken: jwt(u) }));
     }
     if (p === '/api/auth/profile/me') return send(ok(me));
     if (p === '/api/maps/search') {
@@ -317,7 +331,8 @@ function ensureAdminData() {
     users.set(u.id, u);
     return u;
   };
-  mk('Nour Hassan', 'ops@ryde.local', '+201000000001', 'ADMIN', null);
+  const admin = mk('Nour Hassan', 'ops@ryde.local', '+201000000001', 'ADMIN', null);
+  admin.mustChangePassword = true;
   const r1 = mk('Mariam Adel', 'mariam@t.test', '+201000000002', 'RIDER', 4.9);
   const r2 = mk('Youssef Kamal', 'youssef@t.test', '+201000000003', 'RIDER', 4.7);
   const d1 = mk('Ahmed Samir', 'ahmed@t.test', '+201000000004', 'DRIVER', 4.8);

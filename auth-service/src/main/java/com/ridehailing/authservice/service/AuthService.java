@@ -67,6 +67,51 @@ public class AuthService {
 
         User user = getUserByEmail(request.getEmail());
 
+        if (user.isMustChangePassword()) {
+            return AuthResponse.builder()
+                    .userId(user.getId())
+                    .name(user.getName())
+                    .email(user.getEmail())
+                    .role(user.getRole())
+                    .tokenType("Bearer")
+                    .mustChangePassword(true)
+                    .passwordChangeToken(jwtTokenService.generatePasswordChangeToken(user))
+                    .build();
+        }
+
+        return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public AuthResponse changePassword(String token, ChangePasswordRequest request) {
+
+        String email;
+        String purpose;
+        try {
+            email = jwtTokenService.extractUsername(token);
+            purpose = jwtTokenService.extractPurpose(token);
+        } catch (RuntimeException malformed) {
+            throw new UnauthorizedException("This password change link is no longer valid");
+        }
+
+        if (!"PASSWORD_CHANGE".equals(purpose)) {
+            throw new UnauthorizedException("This password change link is no longer valid");
+        }
+
+        User user = getUserByEmail(email);
+
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+            throw new UnauthorizedException("That is not your current password");
+        }
+
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+            throw new InvalidOtpException("Choose a password you have not used here before");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        user.setMustChangePassword(false);
+        userRepository.save(user);
+
         return buildAuthResponse(user);
     }
 
@@ -183,6 +228,7 @@ public class AuthService {
         );
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setMustChangePassword(false);
 
         userRepository.save(user);
 

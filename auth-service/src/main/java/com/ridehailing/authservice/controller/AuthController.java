@@ -53,6 +53,17 @@ public class AuthController {
         );
     }
 
+    @PostMapping("/change-password")
+    @Operation(summary = "Set a new password with the short-lived token from a forced change")
+    public ResponseEntity<ApiResponse<AuthResponse>> changePassword(
+            @RequestHeader("Authorization") String bearerToken,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        String token = bearerToken.startsWith("Bearer ") ? bearerToken.substring(7) : bearerToken;
+        AuthResponse response = authService.changePassword(token, request);
+        return ResponseEntity.ok(ApiResponse.success(AuthCode.PASSWORD_RESET, "Password changed", response));
+    }
+
     @PostMapping("/refresh")
     @Operation(summary = "Refresh access token")
     public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(@RequestHeader("Refresh-Token") String refreshToken    ) {

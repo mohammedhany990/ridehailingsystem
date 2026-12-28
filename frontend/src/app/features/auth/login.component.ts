@@ -61,7 +61,7 @@ export class LoginComponent {
     this.error.set('');
     const { email, password } = this.form.getRawValue();
     this.auth.login(email, password).subscribe({
-      next: () => this.router.navigateByUrl('/'),
+      next: (res) => this.router.navigateByUrl(res?.mustChangePassword ? '/change-password' : '/'),
       error: (err) => {
         this.loading.set(false);
         this.error.set(this.i18n.api(err, 'auth.loginFailed'));
@@ -73,7 +73,7 @@ export class LoginComponent {
     this.loading.set(true);
     this.error.set('');
     this.auth.loginWithGoogle(idToken).subscribe({
-      next: () => this.router.navigateByUrl('/'),
+      next: (res) => this.router.navigateByUrl(res?.mustChangePassword ? '/change-password' : '/'),
       error: (err) => {
         this.loading.set(false);
         this.error.set(this.i18n.api(err, 'auth.googleFailed'));

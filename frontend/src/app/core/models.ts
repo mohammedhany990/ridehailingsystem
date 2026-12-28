@@ -7,6 +7,8 @@ export interface ApiResponse<T> {
 export interface AuthResponse {
   accessToken: string;
   refreshToken: string;
+  mustChangePassword?: boolean;
+  passwordChangeToken?: string;
 }
 
 export interface Profile {

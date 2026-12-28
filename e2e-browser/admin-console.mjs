@@ -16,11 +16,19 @@ const shot = async (page, name) => { await page.waitForTimeout(800); await page.
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
-async function login(page, email, password) {
+async function login(page, email, password, nextPassword) {
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
   await page.fill('#email', email);
   await page.fill('#password', password);
   await page.click('button.submit');
+  await page.waitForTimeout(1800);
+  if (nextPassword && /change-password/.test(page.url())) {
+    ok(true, 'a temporary password lands on the forced change screen');
+    await shot(page, '00-forced-change');
+    await page.fill('#current', password);
+    await page.fill('#next', nextPassword);
+    await page.click('[data-testid=change-password-submit]');
+  }
   await page.waitForSelector('.bottom-nav', { timeout: 20000 });
 }
 
@@ -29,7 +37,7 @@ const page = await desktop.newPage();
 page.on('pageerror', (e) => ok(false, `page error: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error' && !/tile|ERR_|Failed to load resource|stomp|ws|sockjs/i.test(m.text())) console.log('CONSOLE', m.text().slice(0, 200)); });
 
-await login(page, 'ops@ryde.local', 'RydeAdmin!2026');
+await login(page, 'ops@ryde.local', 'RydeAdmin!2026', 'Ryde-Ops-2026!');
 await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
 ok(await page.locator('text=Operations').first().isVisible(), 'admin console header renders');
 await shot(page, '01-overview-desktop');
@@ -122,7 +130,7 @@ await page.waitForTimeout(500);
 
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 const mp = await phone.newPage();
-await login(mp, 'ops@ryde.local', 'RydeAdmin!2026');
+await login(mp, 'ops@ryde.local', 'Ryde-Ops-2026!');
 await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
 await mp.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await shot(mp, '10-rides-phone');
