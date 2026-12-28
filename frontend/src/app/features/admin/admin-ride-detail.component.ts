@@ -3,6 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AdminActionOutcome, AdminPayment, AdminRideDetail, AdminService, AdminUserRow } from '../../core/admin.service';
 import { I18nService } from '../../core/i18n.service';
+import { PlaceService } from '../../core/place.service';
 import { ToastService } from '../../core/toast.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
@@ -27,7 +28,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
           <div>
             <span class="pill" [class]="'pill ' + d.ride.status" data-testid="ride-status">{{ 'status.' + d.ride.status | t }}</span>
             <h1 class="mono" data-testid="ride-id">{{ d.ride.id }}</h1>
-            <p class="sub">{{ d.ride.requestedAt | ldate: 'dateTime' }} · {{ d.ride.vehicleType }}</p>
+            <p class="sub">{{ d.ride.requestedAt | ldate: 'dateTime' }} · {{ vehicleLabel(d.ride.vehicleType) }}</p>
           </div>
         </header>
 
@@ -38,8 +39,10 @@ type ActionKind = 'complete' | 'cancel' | 'release';
           @if (d.ride.status !== 'COMPLETED' && d.ride.status !== 'CANCELLED') {
             <button type="button" class="btn danger" (click)="ask('cancel')" data-testid="action-cancel">{{ 'admin.forceCancel' | t }}</button>
           }
-          @if (d.ride.driverId) {
+          @if (d.ride.driverId && (d.ride.status === 'ACCEPTED' || d.ride.status === 'IN_PROGRESS')) {
             <button type="button" class="btn" (click)="ask('release')" data-testid="action-release">{{ 'admin.releaseDriver' | t }}</button>
+          } @else if (d.ride.driverId) {
+            <span class="sub" data-testid="no-driver-held">{{ 'admin.driverNotHeld' | t }}</span>
           }
         </div>
 
@@ -68,9 +71,15 @@ type ActionKind = 'complete' | 'cancel' | 'release';
             <h2>{{ 'admin.route' | t }}</h2>
             <dl class="kv">
               <dt>{{ 'admin.pickup' | t }}</dt>
-              <dd class="mono">{{ d.ride.pickupLat | number: '1.4-4' }}, {{ d.ride.pickupLng | number: '1.4-4' }}</dd>
+              <dd>
+                <span data-testid="ride-pickup-label">{{ pickupLabel() }}</span>
+                <span class="coords mono">{{ d.ride.pickupLat | number: '1.4-4' }}, {{ d.ride.pickupLng | number: '1.4-4' }}</span>
+              </dd>
               <dt>{{ 'admin.dropoff' | t }}</dt>
-              <dd class="mono">{{ d.ride.dropoffLat | number: '1.4-4' }}, {{ d.ride.dropoffLng | number: '1.4-4' }}</dd>
+              <dd>
+                <span data-testid="ride-dropoff-label">{{ dropoffLabel() }}</span>
+                <span class="coords mono">{{ d.ride.dropoffLat | number: '1.4-4' }}, {{ d.ride.dropoffLng | number: '1.4-4' }}</span>
+              </dd>
               <dt>{{ 'admin.distance' | t }}</dt>
               <dd>{{ d.ride.distanceKm !== null ? (d.ride.distanceKm | number: '1.0-2') : '—' }}</dd>
             </dl>
@@ -173,10 +182,12 @@ type ActionKind = 'complete' | 'cancel' | 'release';
     }
     .notice a { color: #1b1200; }
     .line { display: flex; align-items: center; gap: 8px; }
+    .coords { display: block; color: var(--text-faint); font-size: 11px; margin-top: 2px; }
   `],
 })
 export class AdminRideDetailComponent implements OnInit {
   private admin = inject(AdminService);
+  private places = inject(PlaceService);
   private route = inject(ActivatedRoute);
   private i18n = inject(I18nService);
   private toast = inject(ToastService);
@@ -188,6 +199,8 @@ export class AdminRideDetailComponent implements OnInit {
   readonly reason = signal('');
   readonly submitting = signal(false);
   readonly openRideId = signal<string | null>(null);
+  readonly pickupLabel = signal('');
+  readonly dropoffLabel = signal('');
   private readonly names = signal<Record<string, string>>({});
 
   ngOnInit(): void {
@@ -203,6 +216,7 @@ export class AdminRideDetailComponent implements OnInit {
         this.detail.set(detail);
         this.loading.set(false);
         this.resolveNames(detail);
+        this.resolvePlaces(detail);
       },
       error: (err) => {
         this.loading.set(false);
@@ -254,6 +268,12 @@ export class AdminRideDetailComponent implements OnInit {
     return this.i18n.t(kind === 'complete' ? 'admin.forceComplete' : kind === 'cancel' ? 'admin.forceCancel' : 'admin.releaseDriver');
   }
 
+  vehicleLabel(type: string): string {
+    const key = `tier.${type}.label`;
+    const label = this.i18n.t(key);
+    return label === key ? type : label;
+  }
+
   stepLabel(status: string): string {
     const key = `status.${status}`;
     const label = this.i18n.t(key);
@@ -282,6 +302,20 @@ export class AdminRideDetailComponent implements OnInit {
 
   value(event: Event): string {
     return (event.target as HTMLTextAreaElement).value;
+  }
+
+  private async resolvePlaces(detail: AdminRideDetail): Promise<void> {
+    const { pickupLat, pickupLng, dropoffLat, dropoffLng } = detail.ride;
+    this.pickupLabel.set(this.coords(pickupLat, pickupLng));
+    this.dropoffLabel.set(this.coords(dropoffLat, dropoffLng));
+    const pickup = await this.places.reverse(pickupLat, pickupLng);
+    if (pickup) this.pickupLabel.set(pickup);
+    const dropoff = await this.places.reverse(dropoffLat, dropoffLng);
+    if (dropoff) this.dropoffLabel.set(dropoff);
+  }
+
+  private coords(lat: number, lng: number): string {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
   }
 
   private resolveNames(detail: AdminRideDetail): void {
