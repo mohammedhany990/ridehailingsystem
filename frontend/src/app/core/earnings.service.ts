@@ -70,6 +70,10 @@ export interface EarningsTrip {
   net: number;
   paymentMethod: string;
   currency?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
 }
 
 export interface EarningsTripPage {
