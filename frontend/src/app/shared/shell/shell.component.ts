@@ -25,7 +25,7 @@ import { ProfileService } from '../../core/profile.service';
               <span class="badge" data-testid="bell-badge">{{ notifications.unreadCount() > 9 ? '9+' : notifications.unreadCount() }}</span>
             }
           </button>
-          <button class="icon-btn" type="button" (click)="i18n.toggle()" data-testid="lang-toggle" [attr.aria-label]="'aria.language' | t">
+          <button class="icon-btn" type="button" (click)="switchLanguage()" data-testid="lang-toggle" [attr.aria-label]="'aria.language' | t">
             {{ i18n.lang() === 'en' ? 'ع' : 'EN' }}
           </button>
           <button class="icon-btn" type="button" (click)="theme.toggle()" data-testid="theme-toggle" [attr.aria-label]="'aria.theme' | t">
@@ -152,6 +152,11 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.notifications.disconnect();
+  }
+
+  switchLanguage(): void {
+    this.i18n.toggle();
+    this.profile.setLanguage(this.i18n.lang()).subscribe({ error: () => {} });
   }
 
   notifTitle(n: AppNotification): string {

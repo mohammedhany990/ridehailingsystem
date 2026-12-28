@@ -4,8 +4,8 @@ import com.ridehailing.authservice.entity.User;
 
 import java.util.UUID;
 
-public record InternalUserResponse(UUID id, String email, String name) {
+public record InternalUserResponse(UUID id, String email, String name, String language) {
     public static InternalUserResponse from(User user) {
-        return new InternalUserResponse(user.getId(), user.getEmail(), user.getName());
+        return new InternalUserResponse(user.getId(), user.getEmail(), user.getName(), user.getLanguage());
     }
 }

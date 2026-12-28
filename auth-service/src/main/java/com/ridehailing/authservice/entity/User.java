@@ -57,6 +57,10 @@ public class User implements UserDetails {
 
     private Double rating;
 
+    @Builder.Default
+    @Column(nullable = false)
+    private String language = "en";
+
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

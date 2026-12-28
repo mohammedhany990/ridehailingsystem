@@ -2,6 +2,7 @@ package com.ridehailing.authservice.controller;
 
 import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.contract.AuthCode;
+import com.ridehailing.authservice.dto.LanguageRequest;
 import com.ridehailing.authservice.dto.ProfileResponse;
 import com.ridehailing.authservice.dto.UpdateProfileRequest;
 import com.ridehailing.authservice.exception.AuthenticationRequiredException;
@@ -44,6 +45,15 @@ public class ProfileController {
             @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(ApiResponse.success(
                 AuthCode.PROFILE_UPDATED, "Profile updated", profileService.updateProfile(emailOf(principal), request)));
+    }
+
+    @PutMapping("/me/language")
+    @Operation(summary = "Remember the language the app is showing")
+    public ResponseEntity<ApiResponse<ProfileResponse>> updateLanguage(
+            @AuthenticationPrincipal UserDetails principal,
+            @Valid @RequestBody LanguageRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                AuthCode.PROFILE_UPDATED, "Language updated", profileService.updateLanguage(emailOf(principal), request.getLanguage())));
     }
 
     @PostMapping("/me/avatar")
