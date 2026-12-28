@@ -62,8 +62,8 @@ export interface EarningsTrip {
   startedAt: string;
   fromLabel: string;
   toLabel: string;
-  distanceKm: number;
-  durationMin: number;
+  distanceKm: number | null;
+  durationMin: number | null;
   fare: number;
   tip: number;
   serviceFee: number;

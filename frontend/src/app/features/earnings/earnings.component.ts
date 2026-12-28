@@ -257,8 +257,12 @@ const NO_TOTALS: EarningsTotals = {
                         </span>
                       </div>
                       <div class="t-meta">
-                        <span>{{ t.distanceKm | number: '1.1-1' }} {{ 'ern.unit.km' | t }}</span>
-                        <span>{{ t.durationMin }} {{ 'ern.unit.minute' | t }}</span>
+                        @if (hasDistance(t)) {
+                          <span data-testid="trip-distance">{{ t.distanceKm | number: '1.1-1' }} {{ 'ern.unit.km' | t }}</span>
+                        }
+                        @if (hasDuration(t)) {
+                          <span data-testid="trip-duration">{{ t.durationMin }} {{ 'ern.unit.minute' | t }}</span>
+                        }
                         <span class="method" [attr.data-method]="method(t)">{{ ('ern.trip.' + method(t)) | t }}</span>
                       </div>
                       <div class="t-money">
@@ -561,6 +565,14 @@ export class EarningsComponent implements OnInit {
     if (Number.isNaN(date.getTime())) return '';
     const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
     return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+  }
+
+  hasDistance(trip: EarningsTrip): boolean {
+    return trip.distanceKm !== null && trip.distanceKm !== undefined && Number(trip.distanceKm) > 0;
+  }
+
+  hasDuration(trip: EarningsTrip): boolean {
+    return trip.durationMin !== null && trip.durationMin !== undefined && Number(trip.durationMin) > 0;
   }
 
   method(trip: EarningsTrip): 'card' | 'cash' | 'other' {

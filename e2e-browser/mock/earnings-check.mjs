@@ -54,9 +54,10 @@ function buildTrips() {
     const perDay = SCENARIO === 'one' ? (back === 0 ? 1 : 0) : weekday === 5 ? 1 + Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 4);
     for (let i = 0; i < perDay; i++) {
       const route = ROUTES[Math.floor(rnd() * ROUTES.length)];
-      const distanceKm = round2(2.4 + rnd() * 14);
-      const durationMin = Math.round(6 + distanceKm * 2.3);
-      const fare = round2(18 + distanceKm * 5.6 + (rnd() > 0.82 ? 8 : 0));
+      const missing = FEE && rnd() > 0.86;
+      const distanceKm = missing ? null : round2(2.4 + rnd() * 14);
+      const durationMin = missing ? null : Math.round(6 + (distanceKm ?? 5) * 2.3);
+      const fare = round2(18 + (distanceKm ?? 6) * 5.6 + (rnd() > 0.82 ? 8 : 0));
       const tip = FEE && TIPS && rnd() > 0.78 ? round2(2 + rnd() * 8) : 0;
       const serviceFee = FEE ? round2(fare * 0.15) : 0;
       const hour = 7 + Math.floor(rnd() * 15);
@@ -84,6 +85,11 @@ function buildTrips() {
 }
 
 const TRIPS = buildTrips();
+if (process.env.NULLTRIP === '1' && TRIPS.length) {
+  const last = TRIPS[TRIPS.length - 1];
+  last.distanceKm = null;
+  last.durationMin = null;
+}
 
 function bucket(list) {
   const grossEarnings = round2(list.reduce((sum, t) => sum + t.fare, 0));
@@ -131,7 +137,7 @@ function summary(from, to) {
       const agg = bucket(list);
       return { key, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings, days: dayList };
     });
-  const onlineMinutes = inRange.reduce((sum, t) => sum + t.durationMin + 6, 0);
+  const onlineMinutes = inRange.reduce((sum, t) => sum + (t.durationMin ?? 0) + 6, 0);
   const owedToDriver = round2(base.netEarnings - base.cashCollected);
   return {
     period: { from, to },
@@ -291,6 +297,8 @@ for (const view of views) {
   if (view.tag === 'desktop-en-light' || view.tag === 'phone-en-light' || view.tag === 'desktop-ar-light') {
     const hero = await text(page, '[data-testid=earnings-net]');
     expect(/[\d]/.test(hero), `${view.tag}: net earnings renders a number (${hero.replace(/\s+/g, ' ')})`);
+    const bodyText = await text(page, '.page');
+    expect(!/\bnull\b|NaN|undefined/.test(bodyText), `${view.tag}: no null, NaN or undefined rendered`);
     const tripsText = await text(page, '[data-testid=earnings-trips]');
     if (SCENARIO === 'one') {
       expect(/1 (trip|رحلة)/.test(tripsText) && !/1 trips/.test(tripsText), `${view.tag}: singular trip count reads correctly (${tripsText})`);
@@ -319,6 +327,12 @@ if (SCENARIO !== 'empty') {
   await firstDay.click();
   await page.waitForTimeout(500);
   const rows = await page.locator('.trip').count();
+  if (process.env.NULLTRIP === '1') {
+    const withDistance = await page.locator('[data-testid=trip-distance]').count();
+    const withDuration = await page.locator('[data-testid=trip-duration]').count();
+    expect(withDistance < rows, `a trip with no recorded distance prints no distance line (${withDistance} of ${rows} rows)`);
+    expect(withDuration < rows, `a trip with no recorded duration prints no duration line (${withDuration} of ${rows} rows)`);
+  }
   expect(rows === Math.min(dayTrips, 12), `day filter shows that day's trips (${rows} of ${dayTrips})`);
   expect((await page.locator(`.col[data-day="${dayKey}"]`).getAttribute('class')).includes('on'), 'selected day is highlighted in the chart');
   await shot(page, `${SCENARIO}-desktop-en-light-day-selected`);
