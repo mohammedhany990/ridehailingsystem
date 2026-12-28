@@ -122,7 +122,7 @@ const NO_TOTALS: EarningsTotals = {
               </div>
             </dl>
             <div class="payout" data-testid="earnings-payout">
-              <span class="label">{{ 'ern.payout.title' | t }}</span>
+              <span class="label">{{ 'ern.totals.owed' | t }}</span>
               @if (totals().owedToDriver > 0) {
                 <b>{{ totals().owedToDriver | number: '1.2-2' }} {{ currency() | cur }}</b>
                 <span class="note">{{ payoutLine() }}</span>

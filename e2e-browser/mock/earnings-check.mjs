@@ -106,7 +106,7 @@ function summary(from, to) {
   const inRange = TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to);
   const base = bucket(inRange);
   const months = new Map();
-  for (const trip of TRIPS) {
+  for (const trip of TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to)) {
     const monthKey = trip.dayKey.slice(0, 7);
     if (!months.has(monthKey)) months.set(monthKey, []);
     months.get(monthKey).push(trip);
@@ -129,7 +129,7 @@ function summary(from, to) {
       return { key, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings, days: dayList };
     });
   const onlineMinutes = inRange.reduce((sum, t) => sum + t.durationMin + 6, 0);
-  const owedToDriver = round2(TRIPS.reduce((sum, t) => sum + t.net, 0));
+  const owedToDriver = round2(base.netEarnings - base.cashCollected);
   return {
     period: { from, to },
     currency: 'EGP',

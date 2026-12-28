@@ -81,7 +81,7 @@ import { TPipe } from '../../shared/t.pipe';
     .grid { position: absolute; inset: 0 0 34px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
     .grid-line { border-top: 1px dashed var(--line); height: 0; }
     .col {
-      position: relative; flex: 1; min-width: 6px; max-width: 64px;
+      position: relative; flex: 1; min-width: 0;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
       gap: 3px; padding: 0; border: 0; background: none; color: inherit;
       transition: opacity var(--dur-fast) var(--ease-out);
@@ -98,7 +98,7 @@ import { TPipe } from '../../shared/t.pipe';
     .col.zero .bar { min-height: 2px; background: var(--line); }
     .col.on .bar { background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
     .col:hover .bar { filter: brightness(1.12); }
-    .col-label { font-size: 10.5px; color: var(--text-dim); white-space: nowrap; line-height: 1; }
+    .col-label { font-size: 10.5px; color: var(--text-dim); white-space: nowrap; line-height: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .col-trips { font-size: 9.5px; color: var(--text-faint); line-height: 1; }
     .col.on .col-label, .col.on .col-trips { color: var(--text); font-weight: 700; }
     .single { margin: 10px 2px 0; font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
