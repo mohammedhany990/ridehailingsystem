@@ -184,18 +184,21 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         @if (rated()) {
           <p class="fare" data-testid="rated">{{ 'rate.thanks' | t }}</p>
         } @else {
-          <div class="stars">
-            @for (n of [1,2,3,4,5]; track n) {
-              <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
-            }
+          <div class="rate">
+            <div class="stars">
+              @for (n of [1,2,3,4,5]; track n) {
+                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
+              }
+            </div>
+            <button class="offer-btn" type="button" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
           </div>
-          <button class="offer-btn" type="button" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
         }
         <button class="cta" type="button" (click)="backOnline()">{{ 'drv.backOnline' | t }}</button>
       </div>
     }
   `,
   styles: `
+    .rate { margin: 0 0 16px; }
     .stars { display: flex; justify-content: center; gap: 6px; margin: 10px 0 12px; flex: none; }
       .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
     .star.on { color: #f5b301; opacity: 1; }
