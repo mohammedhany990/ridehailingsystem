@@ -17,7 +17,7 @@ import { ApiService } from '../../core/api.service';
 import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
-import { PlaceService } from '../../core/place.service';
+import { AddressService } from '../../core/address.service';
 
 type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -349,6 +349,9 @@ const TIERS: TierOption[] = [
             <div class="leg-text">
               <span class="leg-label">{{ 'home.tripPickup' | t }}</span>
               <strong data-testid="trip-pickup">{{ pickupText() }}</strong>
+              @if (pickupFallback(); as fb) {
+                <em class="lang-tag" data-testid="trip-pickup-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
+              }
             </div>
           </div>
           <div class="leg">
@@ -356,6 +359,9 @@ const TIERS: TierOption[] = [
             <div class="leg-text">
               <span class="leg-label">{{ 'home.tripDropoff' | t }}</span>
               <strong data-testid="trip-dropoff">{{ dropoffText() }}</strong>
+              @if (dropoffFallback(); as fb) {
+                <em class="lang-tag" data-testid="trip-dropoff-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
+              }
             </div>
           </div>
           <div class="trip-meta">
@@ -514,6 +520,7 @@ const TIERS: TierOption[] = [
     .leg-dot.dropoff { background: var(--brand); }
     .leg-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
     .leg-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+    .lang-tag { align-self: flex-start; font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--text-dim); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-top: 2px; }
     .leg-text strong { font-size: 14px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .trip-meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; color: var(--text-dim); font-size: 12.5px; }
     .quiet-cancel { margin-top: 10px; align-self: center; background: none; border: none; color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
@@ -640,7 +647,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private rideService = inject(RideService);
   private i18n = inject(I18nService);
   private profileService = inject(ProfileService);
-  private place = inject(PlaceService);
+  private addresses = inject(AddressService);
 
   readonly isDriver = () => this.profileService.profile()?.role === 'DRIVER';
   private api = inject(ApiService);
@@ -680,6 +687,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly driverNear = signal(false);
   readonly pickupText = signal('');
   readonly dropoffText = signal('');
+  readonly pickupFallback = signal<'en' | 'ar' | null>(null);
+  readonly dropoffFallback = signal<'en' | 'ar' | null>(null);
   private driverCardRideId = '';
   private labelsRideId = '';
 
@@ -1231,10 +1240,20 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private ensurePlaceLabels(ride: Ride): void {
     if (this.labelsRideId === ride.id) return;
     this.labelsRideId = ride.id;
+    const lang = this.i18n.lang();
+    const stored = ride.addressLanguage === lang;
     const pickup = this.pickupLabel();
     if (pickup) this.pickupText.set(pickup);
-    else void this.place.reverse(ride.pickupLat, ride.pickupLng).then((label) => this.pickupText.set(label ?? this.coordsOf(ride.pickupLat, ride.pickupLng)));
-    void this.place.reverse(ride.dropoffLat, ride.dropoffLng).then((label) => this.dropoffText.set(label ?? this.coordsOf(ride.dropoffLat, ride.dropoffLng)));
+    else if (stored && ride.pickupAddress) this.pickupText.set(ride.pickupAddress);
+    else void this.addresses.label(ride.pickupLat, ride.pickupLng, lang).then((label) => {
+      this.pickupText.set(label?.text ?? this.coordsOf(ride.pickupLat, ride.pickupLng));
+      this.pickupFallback.set(label?.fallback ? label.language : null);
+    });
+    if (stored && ride.dropoffAddress) this.dropoffText.set(ride.dropoffAddress);
+    else void this.addresses.label(ride.dropoffLat, ride.dropoffLng, lang).then((label) => {
+      this.dropoffText.set(label?.text ?? this.coordsOf(ride.dropoffLat, ride.dropoffLng));
+      this.dropoffFallback.set(label?.fallback ? label.language : null);
+    });
   }
 
   private coordsOf(lat: number, lng: number): string {
