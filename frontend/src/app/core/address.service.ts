@@ -22,6 +22,16 @@ function scriptOf(text: string): Lang | null {
   return null;
 }
 
+/** Drops the parts of a label written in the other script and keeps what the interface can show. */
+export function cleanLabel(text: string, lang: Lang): string | null {
+  const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+  const keep = parts.filter((part) => {
+    const script = scriptOf(part);
+    return script === null || script === lang;
+  });
+  return keep.length ? keep.join(', ') : null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AddressService {
   private api = inject(ApiService);
@@ -63,7 +73,7 @@ export class AddressService {
         this.api.getUnwrapped<{ results: { name: string; displayName: string }[] }>('/api/maps/reverse', { lat, lng, lang }).pipe(timeout(6000)),
       );
       const hit = res?.results?.[0];
-      if (hit) return hit.displayName || hit.name || null;
+      if (hit) return cleanLabel(hit.displayName || hit.name || '', lang);
     } catch {
       return this.direct(lat, lng, lang);
     }
@@ -86,7 +96,7 @@ export class AddressService {
         const v = String(p[k] ?? '').trim();
         if (v && !parts.includes(v)) parts.push(v);
       }
-      return parts.length ? parts.join(', ') : null;
+      return parts.length ? cleanLabel(parts.join(', '), lang) : null;
     } catch {
       return null;
     } finally {
