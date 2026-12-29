@@ -347,9 +347,9 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     input:focus { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
     .cta {
       width: 100%; padding: 15px; border: none; border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--brand), var(--brand-strong));
+      background: linear-gradient(135deg, var(--brand), var(--brand-deep));
       color: #fff; font-weight: 700; font-size: 15px;
-      box-shadow: 0 10px 26px rgba(79, 124, 255, 0.35);
+      box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 35%, transparent);
       transition: transform var(--dur-fast) var(--ease-spring);
     }
     .cta:active:not(:disabled) { transform: scale(0.98); }

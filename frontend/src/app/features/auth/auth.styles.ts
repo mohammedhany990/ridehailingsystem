@@ -35,10 +35,10 @@ export const AUTH_STYLES = `
   [dir='rtl'] .otp-input { letter-spacing: 12px; padding: 14px 22px 14px 10px; }
   .submit {
     width: 100%; padding: 14px; border: none; border-radius: var(--radius-md);
-    background: linear-gradient(135deg, var(--brand), var(--brand-strong));
+    background: linear-gradient(135deg, var(--brand), var(--brand-deep));
     color: #fff; font-weight: 700; font-size: 15px; margin-top: 8px;
     transition: transform var(--dur-fast) var(--ease-spring), filter var(--dur-fast);
-    box-shadow: 0 10px 26px rgba(79, 124, 255, 0.35);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 35%, transparent);
   }
   .submit:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
   .submit:active:not(:disabled) { transform: scale(0.98); }

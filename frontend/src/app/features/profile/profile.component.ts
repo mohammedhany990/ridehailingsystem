@@ -106,8 +106,8 @@ import { I18nService } from '../../core/i18n.service';
     input:disabled { opacity: 0.5; }
     .save {
       margin-top: 20px; padding: 14px; border: none; border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--brand), var(--brand-strong));
-      color: #fff; font-weight: 700; box-shadow: 0 10px 26px rgba(79, 124, 255, 0.35);
+      background: linear-gradient(135deg, var(--brand), var(--brand-deep));
+      color: #fff; font-weight: 700; box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 35%, transparent);
       transition: transform var(--dur-fast) var(--ease-spring);
     }
     .save:active:not(:disabled) { transform: scale(0.98); }

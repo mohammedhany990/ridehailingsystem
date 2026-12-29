@@ -69,8 +69,8 @@ import { PayRideComponent } from '../pay/pay-ride.component';
     .scrubber { width: 100%; accent-color: var(--brand); margin: 12px 0 8px; }
     .play {
       width: 52px; height: 52px; border-radius: 50%; border: none; font-size: 18px;
-      background: linear-gradient(135deg, var(--brand), var(--brand-strong)); color: #fff;
-      box-shadow: 0 10px 26px rgba(79, 124, 255, 0.35);
+      background: linear-gradient(135deg, var(--brand), var(--brand-deep)); color: #fff;
+      box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 35%, transparent);
       transition: transform var(--dur-fast) var(--ease-spring);
     }
     .play:active { transform: scale(0.92); }

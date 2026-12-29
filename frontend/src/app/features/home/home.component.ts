@@ -535,9 +535,9 @@ const TIERS: TierOption[] = [
     .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); flex: none; }
     .live-dot.on { animation: pulseDot 1.6s var(--ease-out) infinite; }
     @keyframes pulseDot {
-      0% { box-shadow: 0 0 0 0 rgba(79, 124, 255, 0.45); }
-      70% { box-shadow: 0 0 0 9px rgba(79, 124, 255, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(79, 124, 255, 0); }
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent); }
+      70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--brand) 0%, transparent); }
+      100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 0%, transparent); }
     }
     .driver-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--line); margin-bottom: 10px; }
     .driver-photo { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 20px; }
@@ -633,9 +633,9 @@ const TIERS: TierOption[] = [
     .warn-link { display: block; margin-top: 6px; padding: 6px 0; background: none; border: none; color: var(--brand-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
     .cta {
       width: 100%; padding: 15px; border: none; border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--brand), var(--brand-strong));
+      background: linear-gradient(135deg, var(--brand), var(--brand-deep));
       color: #fff; font-weight: 700; font-size: 15px;
-      box-shadow: 0 10px 26px rgba(79, 124, 255, 0.35);
+      box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 35%, transparent);
       transition: transform var(--dur-fast) var(--ease-spring), filter var(--dur-fast);
     }
     .cta:active:not(:disabled) { transform: scale(0.98); }

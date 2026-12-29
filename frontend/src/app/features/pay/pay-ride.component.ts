@@ -48,7 +48,7 @@ type PayState = 'unpaid' | 'failed' | 'in_progress' | 'paid';
     :host { display: block; }
     .cta {
       width: 100%; padding: 12px 16px; border: none; border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--brand), var(--brand-strong, var(--brand)));
+      background: linear-gradient(135deg, var(--brand), var(--brand-deep, var(--brand)));
       color: #fff; font-size: 14.5px; font-weight: 700; cursor: pointer;
       box-shadow: var(--shadow-md); transition: transform var(--dur-fast) var(--ease-out), filter var(--dur-fast);
     }

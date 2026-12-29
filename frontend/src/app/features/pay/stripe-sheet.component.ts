@@ -47,7 +47,7 @@ import { CurPipe } from '../../shared/cur.pipe';
     .secure { text-align: center; color: var(--text-dim); font-size: 11.5px; margin: 10px 0 6px; }
     .cta {
       width: 100%; padding: 14px; border: none; border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--brand), var(--brand-strong, var(--brand)));
+      background: linear-gradient(135deg, var(--brand), var(--brand-deep, var(--brand)));
       color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
       box-shadow: var(--shadow-md); transition: transform var(--dur-fast) var(--ease-out), filter var(--dur-fast);
     }

@@ -92,7 +92,7 @@ import { TPipe } from '../../shared/t.pipe';
     .track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
     .bar {
       width: 100%; max-width: 38px; min-height: 2px; border-radius: 6px 6px 3px 3px;
-      background: linear-gradient(180deg, var(--brand), var(--brand-strong));
+      background: linear-gradient(180deg, var(--brand), var(--brand-deep));
       transition: height var(--dur-med) var(--ease-out), filter var(--dur-fast);
     }
     .col.zero .bar { min-height: 2px; background: var(--line); }
