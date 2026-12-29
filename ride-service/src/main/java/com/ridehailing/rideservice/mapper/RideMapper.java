@@ -35,6 +35,8 @@ public class RideMapper {
                 .acceptedAt(ride.getAcceptedAt())
                 .startedAt(ride.getStartedAt())
                 .completedAt(ride.getCompletedAt())
+                .endedEarly(ride.isEndedEarly())
+                .endReason(ride.getEndReason())
                 .fare(toFareResponse(ride.getFare()))
                 .cancellation(toCancellationResponse(ride.getCancellation()))
                 .build();

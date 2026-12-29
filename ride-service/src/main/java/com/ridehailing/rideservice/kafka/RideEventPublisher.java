@@ -27,4 +27,15 @@ public class RideEventPublisher {
                     }
                 });
     }
+
+    public void publishNow(RideEvent event) {
+        try {
+            kafkaTemplate.send(topic, event.rideId().toString(), event).get(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while publishing " + event.eventType(), e);
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            throw new IllegalStateException("Could not publish " + event.eventType() + " for ride " + event.rideId(), e);
+        }
+    }
 }

@@ -234,12 +234,28 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         } @else {
           <button class="cta" type="button" (click)="completeTrip()">{{ 'drv.completeTrip' | t }}</button>
         }
-        @if (!confirmCancel()) {
-          <button class="decline-btn" type="button" data-testid="cancel-ride" (click)="confirmCancel.set(true)">{{ 'drv.cancelRide' | t }}</button>
+        @if (stage() === 'accepted') {
+          @if (!confirmCancel()) {
+            <button class="decline-btn" type="button" data-testid="cancel-ride" (click)="confirmCancel.set(true)">{{ 'drv.cancelRide' | t }}</button>
+          } @else {
+            <p class="dim" data-testid="cancel-confirm-text">{{ 'drv.cancelConfirm' | t }}</p>
+            <button class="decline-btn" type="button" data-testid="cancel-ride-yes" (click)="cancelRide()">{{ 'drv.cancelYes' | t }}</button>
+            <button class="cancel-link" type="button" data-testid="cancel-ride-no" (click)="confirmCancel.set(false)">{{ 'drv.cancelNo' | t }}</button>
+          }
         } @else {
-          <p class="dim" data-testid="cancel-confirm-text">{{ 'drv.cancelConfirm' | t }}</p>
-          <button class="decline-btn" type="button" data-testid="cancel-ride-yes" (click)="cancelRide()">{{ 'drv.cancelYes' | t }}</button>
-          <button class="cancel-link" type="button" data-testid="cancel-ride-no" (click)="confirmCancel.set(false)">{{ 'drv.cancelNo' | t }}</button>
+          @if (!confirmEndEarly()) {
+            <button class="decline-btn" type="button" data-testid="end-early" (click)="confirmEndEarly.set(true)">{{ 'drv.endEarly' | t }}</button>
+          } @else {
+            <p class="dim" data-testid="end-early-confirm">{{ 'drv.endEarlyConfirm' | t }}</p>
+            <select class="end-reason" data-testid="end-early-reason" (change)="endReason.set($any($event.target).value)">
+              <option value="BREAKDOWN">{{ 'drv.endBreakdown' | t }}</option>
+              <option value="ROAD_CLOSED">{{ 'drv.endRoadClosed' | t }}</option>
+              <option value="RIDER_REQUESTED">{{ 'drv.endRiderAsked' | t }}</option>
+              <option value="OTHER">{{ 'drv.endOther' | t }}</option>
+            </select>
+            <button class="decline-btn" type="button" data-testid="end-early-yes" (click)="endTripEarly()">{{ 'drv.endEarlyYes' | t }}</button>
+            <button class="cancel-link" type="button" data-testid="end-early-no" (click)="confirmEndEarly.set(false)">{{ 'drv.cancelNo' | t }}</button>
+          }
         }
       </div>
     }
@@ -250,22 +266,28 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         @if (activeRide()?.fare; as fare) {
           <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</p>
         }
+        @if (activeRide()?.endedEarly) {
+          <p class="dim" data-testid="ended-early-note">{{ 'drv.endedEarlyNote' | t }}: {{ endReasonText() | t }}</p>
+        }
         @if (rated()) {
           <p class="fare" data-testid="rated">{{ 'rate.thanks' | t }}</p>
         } @else {
-          <div class="stars">
-            @for (n of [1,2,3,4,5]; track n) {
-              <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
-            }
+          <div class="rate">
+            <div class="stars">
+              @for (n of [1,2,3,4,5]; track n) {
+                <button type="button" class="star" [class.on]="stars() >= n" [attr.aria-label]="n + ' star'" (click)="stars.set(n)">★</button>
+              }
+            </div>
+            <button class="offer-btn" type="button" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
           </div>
-          <button class="offer-btn" type="button" [disabled]="stars() === 0" (click)="submitRating()">{{ 'rate.submit' | t }}</button>
         }
         <button class="cta" type="button" (click)="backOnline()">{{ 'drv.backOnline' | t }}</button>
       </div>
     }
   `,
   styles: `
-    .stars { display: flex; justify-content: center; gap: 6px; margin: 8px 0; }
+    .rate { margin: 0 0 16px; }
+    .stars { display: flex; justify-content: center; gap: 6px; margin: 10px 0 12px; flex: none; }
       .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
     .star.on { color: #f5b301; opacity: 1; }
     .sheet-error { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--danger); background: var(--danger-soft); color: var(--text); border-radius: var(--radius-md); font-size: 13px; text-align: start; }
@@ -398,11 +420,23 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .counter-row { display: flex; gap: 8px; margin-top: 10px; }
     .counter-row input { flex: 1; margin-bottom: 0; }
     .offer-btn {
-      padding: 0 16px; border-radius: var(--radius-md); border: 1px solid var(--brand);
+      padding: 10px 18px; min-height: 42px; border-radius: var(--radius-md); border: 1px solid var(--brand);
       background: var(--brand-soft); color: var(--brand-strong); font-weight: 700; white-space: nowrap;
       transition: transform var(--dur-fast) var(--ease-spring);
     }
     .offer-btn:active { transform: scale(0.95); }
+    .end-reason {
+      width: 100%; padding: 12px 16px; margin: 4px 0 2px; min-height: 46px;
+      border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg-card); color: var(--text);
+      font: inherit; font-weight: 700; text-align: start; cursor: pointer;
+      appearance: none; -webkit-appearance: none;
+      background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa7bd' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 14px center; background-size: 18px;
+    }
+    :host-context([dir='rtl']) .end-reason { background-position: left 14px center; }
+    .end-reason:focus { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
+    .end-reason option { background: var(--bg-elev); color: var(--text); }
+    .offer-btn:disabled { opacity: 0.5; }
     .offer-sent { color: var(--accent); font-size: 12.5px; font-weight: 700; margin: 10px 0 0; }
   `,
 })
@@ -421,6 +455,8 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly stage = signal<DriverStage>('offline');
   readonly activeRide = signal<Ride | null>(null);
   readonly confirmCancel = signal(false);
+  readonly confirmEndEarly = signal(false);
+  readonly endReason = signal('OTHER');
   readonly todayEarnings = signal(0);
   readonly pickupKm = signal<number | null>(null);
   readonly pickupMin = signal<number | null>(null);
@@ -1064,6 +1100,30 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.showRide({ ...updated, status: 'IN_PROGRESS' });
       },
       error: (e) => this.fail(e),
+    });
+  }
+
+  endReasonText(): string {
+    const reason = this.activeRide()?.endReason ?? this.endReason();
+    return reason === 'BREAKDOWN' ? 'drv.endBreakdown'
+      : reason === 'ROAD_CLOSED' ? 'drv.endRoadClosed'
+      : reason === 'RIDER_REQUESTED' ? 'drv.endRiderAsked'
+      : 'drv.endOther';
+  }
+
+  endTripEarly(): void {
+    const ride = this.activeRide();
+    if (!ride) return;
+    this.driverService.endEarly(ride.id, this.endReason()).subscribe({
+      next: (updated) => {
+        this.confirmEndEarly.set(false);
+        this.activeRide.set(updated);
+        this.stage.set('completed');
+      },
+      error: (e) => {
+        this.confirmEndEarly.set(false);
+        this.fail(e);
+      },
     });
   }
 

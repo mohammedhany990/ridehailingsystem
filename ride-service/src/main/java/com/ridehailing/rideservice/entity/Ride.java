@@ -1,6 +1,7 @@
 package com.ridehailing.rideservice.entity;
 
 import com.ridehailing.rideservice.exception.InvalidRideStateException;
+import com.ridehailing.rideservice.exception.RideCancellationNotAllowedException;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -99,6 +100,13 @@ public class Ride {
     private Instant startedAt;
     private Instant completedAt;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean endedEarly = false;
+
+    @Column(length = 64)
+    private String endReason;
+
     @OneToOne(mappedBy = "ride", cascade = CascadeType.ALL, orphanRemoval = true)
     private Fare fare;
 
@@ -127,7 +135,21 @@ public class Ride {
         this.completedAt = Instant.now();
     }
 
+    public void endEarly(String reason) {
+        assertStatus(RideStatus.IN_PROGRESS);
+        this.status = RideStatus.COMPLETED;
+        this.endedEarly = true;
+        this.endReason = reason;
+        this.activeRiderKey = null;
+        this.activeDriverKey = null;
+        this.completedAt = Instant.now();
+    }
+
     public void cancel(String cancelledBy, String reason) {
+        if (status == RideStatus.IN_PROGRESS) {
+            throw new RideCancellationNotAllowedException(
+                    "This trip has already started and can no longer be cancelled");
+        }
         if (status == RideStatus.COMPLETED || status == RideStatus.CANCELLED) {
             throw new InvalidRideStateException("Cannot cancel a " + status + " ride");
         }

@@ -184,16 +184,18 @@ class RideServiceDispatchTest {
     }
 
     @Test
-    void cancellingAnInProgressRideFreesTheDriver() {
+    void cancellingAnInProgressRideIsRefused() {
         UUID rider = UUID.randomUUID();
         UUID driver = UUID.randomUUID();
         Ride ride = rideWith(RideStatus.IN_PROGRESS, rider, driver);
         when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
-        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        rideService.cancelRide(ride.getId(), driver, cancelRequest());
+        assertThatThrownBy(() -> rideService.cancelRide(ride.getId(), rider, cancelRequest()))
+                .isInstanceOf(com.ridehailing.rideservice.exception.RideCancellationNotAllowedException.class);
 
-        verify(rideRemoteService).releaseDriver(driver);
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.IN_PROGRESS);
+        verify(rideRemoteService, never()).releaseDriver(any());
+        verify(rideRepository, never()).save(any(Ride.class));
     }
 
     @Test
@@ -210,16 +212,16 @@ class RideServiceDispatchTest {
     }
 
     @Test
-    void aFailedReleaseDoesNotBlockTheCancellation() {
+    void theDriverCannotCancelAnInProgressRideEither() {
         UUID rider = UUID.randomUUID();
         UUID driver = UUID.randomUUID();
         Ride ride = rideWith(RideStatus.IN_PROGRESS, rider, driver);
         when(rideRepository.findById(ride.getId())).thenReturn(Optional.of(ride));
-        when(rideRepository.save(any(Ride.class))).thenAnswer(inv -> inv.getArgument(0));
-        doThrow(new RuntimeException("user-service down")).when(rideRemoteService).releaseDriver(driver);
 
-        rideService.cancelRide(ride.getId(), driver, cancelRequest());
+        assertThatThrownBy(() -> rideService.cancelRide(ride.getId(), driver, cancelRequest()))
+                .isInstanceOf(com.ridehailing.rideservice.exception.RideCancellationNotAllowedException.class);
 
-        assertThat(ride.getStatus()).isEqualTo(RideStatus.CANCELLED);
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.IN_PROGRESS);
+        verify(rideRemoteService, never()).releaseDriver(any());
     }
 }

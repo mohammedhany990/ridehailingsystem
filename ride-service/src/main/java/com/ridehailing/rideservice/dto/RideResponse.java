@@ -41,6 +41,8 @@ public class RideResponse {
     private Instant        acceptedAt;
     private Instant        startedAt;
     private Instant        completedAt;
+    private boolean        endedEarly;
+    private String         endReason;
     private FareResponse         fare;
     private CancellationResponse cancellation;
 }

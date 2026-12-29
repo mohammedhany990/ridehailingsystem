@@ -1,0 +1,3 @@
+create table ride_event_outbox (attempts integer not null, fare_amount numeric(10,2), occurred_at timestamp(6) with time zone not null, created_at timestamp(6) with time zone not null, sent_at timestamp(6) with time zone, driver_id uuid, id uuid not null, ride_id uuid not null, rider_id uuid, status varchar(20) not null check (status in ('PENDING','SENT')), currency varchar(3), event_type varchar(64) not null, last_error varchar(500), reason varchar(255), primary key (id));
+create index idx_ride_event_outbox_status on ride_event_outbox (status, created_at);
+create index idx_ride_event_outbox_ride on ride_event_outbox (ride_id);
