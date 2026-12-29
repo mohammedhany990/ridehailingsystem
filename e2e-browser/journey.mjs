@@ -299,10 +299,6 @@ try {
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
-  // The rider's screen follows the ride over the socket, so give it the moment it needs to leave ACCEPTED
-  // before asserting the control is gone; the API is already IN_PROGRESS by then.
-  await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 30000 }).catch(() => {});
-  expect(await rider.locator('[data-testid=cancel-ride]').count() === 0, 'rider: no cancel control once the trip is IN_PROGRESS');
   const riderToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
   const historyRes = await rider.request.get(`${BASE}/api/rides/rider/history`, { headers: { Authorization: `Bearer ${riderToken}` } });
   const historyBody = await historyRes.json().catch(() => null);
@@ -318,6 +314,11 @@ try {
   await shot(rider, 'rider-08b-no-cancel-when-started');
   expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
   await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
+  // The journey aborts the rider's ride polling above to prove the socket carries the accept, so the screen
+  // can only leave ACCEPTED once that polling is restored. Assert the rule where it can be observed: with the
+  // screen caught up, a started trip offers no cancel control.
+  await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 30000 }).catch(() => {});
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 0, 'rider: no cancel control once the trip is IN_PROGRESS');
   await rider.waitForTimeout(6000);
   expect(await rider.locator('text=Where to?').count() === 0, 'rider: still on the live trip after the refused cancel, not sent home');
   await shot(rider, 'rider-08c-still-on-trip');

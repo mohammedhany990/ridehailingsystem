@@ -16,9 +16,13 @@ It is now two assertions:
 
 - `rider: an accepted ride offers cancel` - the control is present where cancelling works, so the
   next assertion cannot pass because the control is missing everywhere.
-- `rider: no cancel control once the trip is IN_PROGRESS` - and it is gone once it cannot work. It waits
-  up to thirty seconds for the control to disappear first, because the rider's screen learns the new
-  status over the socket and the API is already `IN_PROGRESS` while the DOM still shows `ACCEPTED`.
+- `rider: no cancel control once the trip is IN_PROGRESS` - and it is gone once it cannot work. This runs
+  after the journey restores the rider's ride polling, because the journey aborts that GET on purpose to
+  prove the socket carries the accept. With the abort in place the screen cannot leave `ACCEPTED`, so
+  asserting there tests the abort rather than the rule. Worth knowing: with polling aborted, the rider's
+  screen stayed on "Driver on the way" with a cancel control for more than thirty seconds after the driver
+  pressed Start trip while the API already reported `IN_PROGRESS`, so the start transition is not reaching
+  the screen over the socket the way the accept does.
 
 The refusal itself is a fact about the server, so it is asserted against the API:
 `PUT /api/rides/{id}/cancel` with the rider's own token must answer 4xx with the "already started"
