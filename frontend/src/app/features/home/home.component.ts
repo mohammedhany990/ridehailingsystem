@@ -13,6 +13,7 @@ import { DriverHomeComponent } from '../driver/driver-home.component';
 import { ProfileService } from '../../core/profile.service';
 import { AuthService } from '../../core/auth.service';
 import { RideService } from '../../core/ride.service';
+import { NotificationService } from '../../core/notification.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { FareEstimate, FareOffer, Payment, PlaceResult, Ride, DriverCard } from '../../core/models';
@@ -692,6 +693,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   @ViewChild('map') map!: MapComponent;
 
   private rideService = inject(RideService);
+  private notifications = inject(NotificationService);
   private i18n = inject(I18nService);
   private profileService = inject(ProfileService);
   private addresses = inject(AddressService);
@@ -796,6 +798,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private dropoff: { lat: number; lng: number } | null = null;
   private routeCoords: [number, number][] | null = null;
   private pollSub?: Subscription;
+  private socketSub?: Subscription;
 
   readonly selectedTierLabel = computed(
     () => this.tiers().find((t) => t.type === this.selectedTier())?.label ?? '',
@@ -1246,32 +1249,40 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       });
   }
 
+  /**
+   * Applies one ride state to the screen. The poll and the socket both land here, so the screen
+   * cannot behave differently depending on which one delivered the change.
+   */
+  private applyRide(ride: Ride): void {
+    this.ride.set(ride);
+    if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
+    if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
+      this.stage.set('active');
+      this.ensureDriverCard(ride.id);
+      this.ensurePlaceLabels(ride);
+      if (ride.driverId) this.trackDriver(ride.driverId);
+    } else if (ride.status === 'COMPLETED') {
+      this.stage.set('done');
+      this.stopPolling();
+      setTimeout(() => this.map?.fitAll(0.5), 300);
+    } else if (ride.status === 'CANCELLED') {
+      this.stopPolling();
+      this.reset();
+    }
+  }
+
   private startPolling(rideId: string): void {
     this.stopPolling();
     this.pollSub = interval(3000)
       .pipe(switchMap(() => this.rideService.get(rideId)))
-      .subscribe({
-        next: (ride) => {
-          const prev = this.ride()?.status;
-          this.ride.set(ride);
-          if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
-          if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
-            this.stage.set('active');
-            this.ensureDriverCard(ride.id);
-            this.ensurePlaceLabels(ride);
-            if (ride.driverId) this.trackDriver(ride.driverId);
-          } else if (ride.status === 'COMPLETED') {
-            this.stage.set('done');
-            this.stopPolling();
-            setTimeout(() => this.map?.fitAll(0.5), 300);
-          } else if (ride.status === 'CANCELLED') {
-            this.stopPolling();
-            this.reset();
-          }
-          void prev;
-        },
-        error: () => {},
-      });
+      .subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
+    // The poll is the safety net, not the carrier: the server already sends the rider a notification
+    // for every ride transition, so the screen should follow the trip the moment the event arrives
+    // rather than up to three seconds later.
+    this.socketSub = this.notifications.incoming$.subscribe((n) => {
+      if (!['RIDE_ACCEPTED', 'RIDE_STARTED', 'RIDE_COMPLETED', 'RIDE_CANCELLED'].includes(n.type)) return;
+      this.rideService.get(rideId).subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
+    });
   }
 
   private driverPoll?: Subscription;
@@ -1532,6 +1543,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   private stopPolling(): void {
+    this.socketSub?.unsubscribe();
+    this.socketSub = undefined;
     this.pollSub?.unsubscribe();
     this.pollSub = undefined;
     this.driverPoll?.unsubscribe();

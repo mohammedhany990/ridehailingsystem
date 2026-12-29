@@ -345,6 +345,12 @@ try {
     route.request().method() === 'GET' ? route.abort() : route.continue());
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
+  // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.
+  // If the rider is still on "Driver on the way" after the start, the socket is not carrying it.
+  await settled(rider, () =>
+    /On the way to your destination|في الطريق إلى وجهتك/.test(document.querySelector('.sheet')?.textContent ?? ''),
+    'the rider screen followed the start with the REST poll aborted', 25000);
+  expect(true, 'rider: the screen reaches the started state with the REST poll aborted, so the socket carried it');
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.

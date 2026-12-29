@@ -143,6 +143,11 @@ export function notificationText(
 ): { title: string; body: string } {
   const key = notificationTemplateKey(notification.type, notification.audience);
   const template = NOTIFICATION_TEMPLATES[key] ?? NOTIFICATION_TEMPLATES[`${notification.type}_RIDER`];
+  if (!NOTIFICATION_TEMPLATES[key] && template) {
+    // The audience was missing, so a driver's notification can be rendered with the rider's wording.
+    // Kept as behaviour on purpose - this warning exists so it shows up instead of passing unnoticed.
+    console.warn(`notification ${notification.type} arrived without an audience; using the rider wording`);
+  }
   if (!template) {
     throw new Error(`No notification template for ${key}`);
   }
