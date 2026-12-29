@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, computed, inject, signal, effect, untracked } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subscription, finalize, forkJoin, interval } from 'rxjs';
@@ -490,6 +490,17 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   /** A translation key, not text: a stored string would freeze in the language it failed in. */
   readonly profileErrorKey = signal('');
   readonly activeRide = signal<Ride | null>(null);
+
+  /**
+   * Addresses are resolved text, so they have to be resolved again when the interface language
+   * changes - otherwise a driver who switches to Arabic keeps reading the English labels until the
+   * ride reloads.
+   */
+  private readonly relabelOnLanguage = effect(() => {
+    this.i18n.lang();
+    const ride = untracked(() => this.activeRide());
+    if (ride) this.resolveAddresses(ride);
+  });
   readonly confirmCancel = signal(false);
   readonly confirmEndEarly = signal(false);
   readonly endReason = signal('OTHER');

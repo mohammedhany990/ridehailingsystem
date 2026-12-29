@@ -1,6 +1,6 @@
 import { I18nService } from '../../core/i18n.service';
+import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed, effect, untracked } from '@angular/core';
 import { colorKey } from '../../core/vehicle-colors';
-import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
@@ -743,6 +743,15 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly dropoffFallback = signal<'en' | 'ar' | null>(null);
   private driverCardRideId = '';
   private labelsRideId = '';
+
+  /** The same rule, the same reason: a language change re-resolves the labels already on screen. */
+  private readonly relabelOnLanguage = effect(() => {
+    this.i18n.lang();
+    const ride = untracked(() => this.ride());
+    if (!ride) return;
+    this.labelsRideId = '';
+    this.ensurePlaceLabels(ride);
+  });
 
   readonly contactable = computed(() => !!this.driverCard()?.phone);
   readonly statusKey = computed(() => {
