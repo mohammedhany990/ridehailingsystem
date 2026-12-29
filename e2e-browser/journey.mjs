@@ -643,10 +643,13 @@ try {
   // The labels resolve after the rows paint, and until they do the row shows its "no route" text,
   // which is letters only - so wait for a label that looks like an address before asserting.
   await settled(driver, () => {
-    const looksLikeAddress = (v) => /[A-Za-z\u0600-\u06FF]/.test(v) && /[,،\d]/.test(v);
-    const from = document.querySelector('[data-testid=trip-from]')?.textContent?.trim() ?? '';
-    const to = document.querySelector('[data-testid=trip-to]')?.textContent?.trim() ?? '';
-    return looksLikeAddress(from) && looksLikeAddress(to);
+    const fallback = ['Route not recorded', 'المسار مش متسجل'];
+    const resolved = (v) => {
+      const t = (v ?? '').trim();
+      return t.length > 0 && !fallback.includes(t);
+    };
+    return resolved(document.querySelector('[data-testid=trip-from]')?.textContent)
+      && resolved(document.querySelector('[data-testid=trip-to]')?.textContent);
   }, 'the trip row route labels resolved');
   const arFrom = (await driver.locator('[data-testid=trip-from]').first().innerText()).trim();
   const arTo = (await driver.locator('[data-testid=trip-to]').first().innerText()).trim();
