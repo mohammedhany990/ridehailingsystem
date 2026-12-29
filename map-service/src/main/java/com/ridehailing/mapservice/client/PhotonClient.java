@@ -52,6 +52,11 @@ public class PhotonClient {
     }
 
     /** Human readable label for a point, or empty when nothing is known there. */
+    public Optional<PlaceResult> reverse(double lat, double lng) {
+        return reverse(lat, lng, null);
+    }
+
+    /** The same label, asked for in a language the provider speaks when one is given. */
     public Optional<PlaceResult> reverse(double lat, double lng, String lang) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
                 .queryParam("lat", lat)

@@ -133,6 +133,15 @@ public class MapService {
     }
 
     /** Name of the place at a point (for "is this where you are?"); empty when no provider knows it. */
+    public Optional<PlaceResult> reversePlace(double lat, double lng) {
+        try {
+            return photonClient.reverse(lat, lng);
+        } catch (Exception e) {
+            log.warn("Photon reverse failed for {},{}: {}", lat, lng, e.toString());
+            return Optional.empty();
+        }
+    }
+
     public Optional<PlaceResult> reversePlace(double lat, double lng, String lang) {
         try {
             return photonClient.reverse(lat, lng, lang);
