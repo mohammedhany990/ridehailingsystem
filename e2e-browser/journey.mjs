@@ -820,6 +820,17 @@ try {
   await rider.waitForTimeout(600);
   await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('[data-testid=profile-phone]', { timeout: 30000 });
+  // The field is in the DOM before the profile response fills it, so reading its value on existence
+  // alone races the load and reports an empty string as a formatting failure. Wait for the value,
+  // and still fail loudly if it never arrives.
+  await rider.waitForFunction(
+    () => {
+      const field = document.querySelector('[data-testid=profile-phone]');
+      return !!field && field.value.trim().length > 0;
+    },
+    null,
+    { timeout: 15000 },
+  );
   const ident = await rider.evaluate(() => {
     const phone = document.querySelector('[data-testid=profile-phone]');
     const email = document.querySelector('[data-testid=profile-email]');
