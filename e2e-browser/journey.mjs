@@ -50,6 +50,18 @@ async function shot(page, name) {
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
+// The earnings page is taller than the journey's 800px viewport, and its trip row sits under the
+// fixed bottom nav at that height, so a proof shot of it has to be taken on a taller viewport or the
+// row is cut and cannot be read. The viewport is restored afterwards so nothing else changes.
+async function tallShot(page, name, height = 1200) {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: before.width, height });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  await page.setViewportSize(before);
+  await page.waitForTimeout(200);
+}
+
 async function otpFor(email) {
   for (let i = 0; i < 40; i++) {
     const res = await fetch(`${MAILHOG}/api/v2/messages?limit=50`);
@@ -607,7 +619,7 @@ try {
   const firstArabic = (enPage.match(/[\u0621-\u064A][\u0621-\u064A\s]*/) ?? [''])[0].trim();
   expect(!/[\u0621-\u064A]/.test(enPage),
     `driver: the English earnings screen carries no Arabic text (found "${firstArabic}")`);
-  await shot(driver, 'driver-14-earnings');
+  await tallShot(driver, 'driver-14-earnings');
 
   // The Arabic earnings screen is where a stray Arabic-Indic digit would reach the driver, and until now
   // only the mock harness checked it, so main's CI proved the English list and assumed the Arabic one.
@@ -627,10 +639,15 @@ try {
   const arNet = (await driver.locator('[data-testid=earnings-net]').innerText().catch(() => '')).trim();
   expect(/[0-9]/.test(arNet) && /EGP|ج\.م/.test(arNet),
     `driver: the Arabic earnings total is a Latin-digit figure with its currency (${arNet || 'nothing'})`);
-  await shot(driver, 'driver-14b-earnings-ar');
+  await tallShot(driver, 'driver-14b-earnings-ar');
   await driver.evaluate(() => localStorage.setItem('rh.lang', 'en'));
   await driver.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
+  // The heading paints before the history request returns, so the page text read here saw "Loading"
+  // on a ride that is listed a moment later. Wait for a card or for the screen's own empty state.
+  await settled(driver, () =>
+    document.querySelectorAll('.ride-card').length > 0 || !!document.querySelector('.empty'),
+    'the driver trips list finished loading');
   expect(/COMPLETED/i.test(await driver.locator('.page').innerText()), 'driver: trips list shows the completed ride');
   await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.bottom-nav', { timeout: 30000 });
