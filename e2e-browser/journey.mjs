@@ -615,7 +615,11 @@ try {
   await driver.evaluate(() => localStorage.setItem('rh.lang', 'ar'));
   await driver.goto(`${BASE}/earnings`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
-  await driver.waitForTimeout(1500);
+  // The Arabic total is fetched after the page mounts, so wait for the list to arrive or for the
+  // screen to say itself empty before reading the figure the assertion is about.
+  await settled(driver, () =>
+    document.querySelectorAll('.trip').length > 0 || !!document.querySelector('[data-testid=earnings-empty]'),
+    'the Arabic earnings list arrived');
   const arPage = await driver.locator('.page').innerText();
   expect(/[\u0621-\u064A]/.test(arPage), 'driver: the earnings screen renders in Arabic');
   expect(!/[\u0660-\u0669\u06F0-\u06F9]/.test(arPage),
@@ -976,7 +980,12 @@ try {
         await rider.waitForSelector('.locate-btn', { timeout: 30000 });
         await rider.click('[data-testid=bell]');
         await rider.waitForSelector('[data-testid=notif-panel]', { timeout: 20000 });
-        await rider.waitForTimeout(1500);
+        // The panel opens empty and fills from the notifications request, so a count taken on mount
+        // reads zero on a rider who does have notifications.
+        await settled(rider, () =>
+          document.querySelectorAll('[data-testid=notif-item]').length > 0 ||
+          !!document.querySelector('.notif-empty'),
+          'the notification panel finished loading');
         const shown = await rider.locator('[data-testid=notif-item]').count();
         expect(shown > 0, `tour ${combo.tag}: notification panel shows ${shown} notifications`);
         await shot(rider, label('notifications'));
