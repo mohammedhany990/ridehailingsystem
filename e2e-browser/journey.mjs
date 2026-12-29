@@ -198,7 +198,7 @@ try {
     mark('WS OPEN', ` ${ws.url()}`);
     ws.on('framereceived', (f) => {
       mark('WS recv', ` ${String(f.payload).slice(0, 140).replace(/\s+/g, ' ')}`);
-      socketFrames.push(`recv ${String(f.payload).slice(0, 180)}`);
+      socketFrames.push(`recv ${String(f.payload).slice(0, 700).replace(/\s+/g, ' ')}`);
     });
     ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
     ws.on('close', () => mark('WS CLOSE'));
@@ -416,6 +416,10 @@ try {
   socketFrames.slice(-25).forEach((f) => console.log(`  ${f}`));
   console.log(`RIDER CONSOLE (${consoleLines.length}):`);
   consoleLines.slice(-25).forEach((l) => console.log(`  ${l}`));
+  // The app's own socket path, separated from the map's noise: what the notification service handed
+  // on, and which clause of the rider screen's guard rejected it.
+  console.log('APP SOCKET LOG:');
+  consoleLines.filter((l) => /\[notif\]|\[ride-socket\]|\[applyRide\]/.test(l)).forEach((l) => console.log(`  ${l}`));
   console.log(`SOCKET LOG (${socketLog.length}):`);
   socketLog.forEach((l) => console.log(`  ${l}`));
   // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.

@@ -1262,6 +1262,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
    * cannot behave differently depending on which one delivered the change.
    */
   private applyRide(ride: Ride): void {
+    console.debug('[applyRide]', ride.id, ride.status);
     this.ride.set(ride);
     if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
     if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
@@ -1292,6 +1293,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.socketSub = this.notifications.incoming$.subscribe((n) => {
       const status = STATUS_FROM_EVENT[n.type];
       const current = this.ride();
+      // Diagnostic, test-only: the guard below is the whole socket path, so it has to say which
+      // clause rejected the event rather than fail silently.
+      console.debug('[ride-socket]', n.type, 'wanted=', status ?? 'none', 'current=', current?.status ?? 'no-ride',
+        'id-match=', current?.id === rideId, 'same=', current?.status === status);
       if (!status || !current || current.id !== rideId || current.status === status) return;
       this.applyRide({ ...current, status });
     });

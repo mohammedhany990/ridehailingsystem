@@ -62,6 +62,7 @@ export class NotificationService {
         if (fresh.length === 0) return;
         this.notifications.set(list);
         this.unreadCount.update((n) => Math.max(n, fresh.length));
+        console.debug('[notif] catchup', fresh.map((n) => n.type).join(','));
         [...fresh].reverse().forEach((n) => {
           this.showToast(n);
           this.incomingSubject.next(n);
@@ -96,7 +97,12 @@ export class NotificationService {
           } catch {
             return;
           }
-          if (this.seen.has(notification.id)) return;
+          // Diagnostic, test-only: whether the notification service hands this event on at all.
+          console.debug('[notif] socket', notification.type, notification.id);
+          if (this.seen.has(notification.id)) {
+            console.debug('[notif] socket dropped as already seen', notification.type, notification.id);
+            return;
+          }
           this.seen.add(notification.id);
           this.notifications.update((list) => [notification, ...(Array.isArray(list) ? list : [])]);
           this.unreadCount.update((n) => n + 1);
