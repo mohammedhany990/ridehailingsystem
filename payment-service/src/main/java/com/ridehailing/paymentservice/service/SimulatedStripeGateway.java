@@ -23,6 +23,11 @@ public class SimulatedStripeGateway implements StripeGateway {
     }
 
     @Override
+    public String resumeClientSecret(String paymentIntentId) {
+        return null;
+    }
+
+    @Override
     public boolean enabled() {
         return false;
     }

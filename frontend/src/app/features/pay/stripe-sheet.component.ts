@@ -2,16 +2,19 @@ import { I18nService } from '../../core/i18n.service';
 import { Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild, inject, signal } from '@angular/core';
 import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
 import { RideService } from '../../core/ride.service';
+import { DecimalPipe } from '@angular/common';
+import { CurPipe } from '../../shared/cur.pipe';
 
 @Component({
   selector: 'app-stripe-sheet',
   standalone: true,
+  imports: [DecimalPipe, CurPipe],
   template: `
     <div class="pay-sheet">
       <div class="grabber"></div>
       <h2 class="title">{{ i18n.t('pay.title') }}</h2>
       @if (amount) {
-        <p class="amount">{{ amount }} <span>{{ currency === 'EGP' ? i18n.t('unit.egp') : currency }}</span></p>
+        <p class="amount">{{ amount | number: '1.2-2' }} <span>{{ currency | cur }}</span></p>
       }
       <div class="card-box" #cardHost></div>
       @if (error()) {

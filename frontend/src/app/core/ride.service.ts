@@ -88,6 +88,10 @@ export class RideService {
     return this.api.get('/api/payments/me', { page: 0, size: 50 });
   }
 
+  unsettledPayments(): Observable<Payment[]> {
+    return this.api.get<Payment[]>('/api/payments/me/unsettled');
+  }
+
   charge(paymentId: string): Observable<ChargeResponse> {
     return this.api.post<ChargeResponse>(`/api/payments/${paymentId}/charge`, {});
   }

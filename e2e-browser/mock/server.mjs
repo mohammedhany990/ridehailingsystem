@@ -181,7 +181,8 @@ const api = http.createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/rides\/([^/]+)\/breadcrumbs$/))) return send(ok(null));
     if ((m = p.match(/^\/api\/rides\/([^/]+)$/))) return send(ok(rides.get(m[1])));
     if (p === '/api/payments/me') return send(ok({ content: [...payments.values()].filter((x) => rides.get(x.rideId)?.riderId === me.id) }));
-    if ((m = p.match(/^\/api\/payments\/([^/]+)\/charge$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); x.status = 'SUCCEEDED'; return send(ok({ ...x, gateway: 'simulated', clientSecret: null })); }
+    if (p === '/api/payments/me/unsettled') return send(ok([...payments.values()].filter((x) => rides.get(x.rideId)?.riderId === me.id && !['SUCCEEDED', 'REFUNDED'].includes(x.status)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))));
+    if ((m = p.match(/^\/api\/payments\/([^/]+)\/charge$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); if (x.status !== 'REQUIRES_CONFIRMATION') x.status = 'SUCCEEDED'; return send(ok({ ...x, gateway: 'simulated', clientSecret: null })); }
     if ((m = p.match(/^\/api\/payments\/([^/]+)\/(confirm-simulated|refresh-status)$/))) { const x = [...payments.values()].find((q) => q.id === m[1]); x.status = 'SUCCEEDED'; return send(ok(x)); }
     if (p === '/api/payments/config') return send(ok({ gateway: process.env.PAY_GATEWAY === 'stripe' ? 'stripe' : 'simulated', publishableKey: null }));
     if ((m = p.match(/^\/api\/payments\/ride\/([^/]+)\/receipt$/))) { const x = payments.get(m[1]); return send(ok({ receiptNumber: 'R-1', paymentId: x.id, rideId: m[1], amount: x.amount, currency: 'EGP', status: x.status, paymentMethod: 'simulated', issuedAt: new Date().toISOString() })); }
@@ -207,6 +208,20 @@ const api = http.createServer(async (req, res) => {
       if (b.rating != null) me.rating = Number(b.rating);
       return send({ ok: true, trips: [...rides.values()].filter((r) => r.riderId === me.id && r.status === 'COMPLETED').length, rating: me.rating });
     }
+    if (p === '/__seed') {
+      const at = Date.now() - 90000000;
+      const r = { id: 'seed-' + seq++, riderId: me.id, driverId: 'drv-seed', status: 'COMPLETED', vehicleType: 'STANDARD', routeIndex: null, pickupLat: 30.19, pickupLng: 31.31, dropoffLat: 30.05, dropoffLng: 31.24, requestedAt: new Date(at).toISOString(), acceptedAt: new Date(at + 60000).toISOString(), startedAt: new Date(at + 300000).toISOString(), completedAt: new Date(at + 900000).toISOString(), fare: { baseFare: 20, distanceKm: 9.4, surgeMultiplier: 1, totalAmount: 55, currency: 'EGP' }, proposedFare: null, estimatedFare: null, distanceKm: 9.4, declinedBy: [], negotiatedAmount: null, cancellation: null };
+      rides.set(r.id, r);
+      const pay = { id: 'pay-' + r.id, rideId: r.id, driverId: r.driverId, amount: 55, currency: 'EGP', status: b.status ?? 'PENDING', createdAt: r.completedAt };
+      payments.set(r.id, pay);
+      return send({ ok: true, rideId: r.id, paymentId: pay.id });
+    }
+    if (p === '/__paystate') {
+      const pay = payments.get(b.rideId) ?? [...payments.values()].pop();
+      pay.status = b.status;
+      return send({ ok: true, paymentId: pay.id, rideId: pay.rideId, status: pay.status });
+    }
+    if (p === '/__payments') return send([...payments.values()]);
     if (p === '/__alts') { state.alts = u.searchParams.get('on') === '1'; state.routeCalls = []; return send({ ok: true }); }
     if (p === '/__routecalls') return send(state.routeCalls);
     if (p === '/__fail-search') { state.searchFail = u.searchParams.get('on') === '1'; return send({ ok: true }); }
