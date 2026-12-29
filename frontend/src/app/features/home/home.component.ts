@@ -20,7 +20,7 @@ import { ApiService } from '../../core/api.service';
 import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
-import { AddressService } from '../../core/address.service';
+import { AddressService, languageOf } from '../../core/address.service';
 
 type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -390,7 +390,11 @@ const TIERS: TierOption[] = [
           </div>
         </div>
 
-        <button type="button" class="quiet-cancel" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        <!-- Cancel exists only where it can succeed. ACCEPTED is the whole cancellable set: the
+             backend's RideStatus has no ARRIVING state yet, and IN_PROGRESS refuses by design. -->
+        @if (ride()?.status === 'ACCEPTED') {
+          <button type="button" class="quiet-cancel" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        }
         @if (cancelError()) {
           <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
@@ -1192,8 +1196,9 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         pickupLat: this.pickup.lat, pickupLng: this.pickup.lng,
         dropoffLat: this.dropoff.lat, dropoffLng: this.dropoff.lng,
         pickupAddress: this.pickupLabel().trim() || this.pickupCoords(),
-        addressLanguage: this.i18n.lang(),
+        pickupAddressLanguage: languageOf(this.pickupLabel()) ?? this.i18n.lang(),
         dropoffAddress: this.dropoffLabel().trim() || `${this.dropoff.lat.toFixed(4)}, ${this.dropoff.lng.toFixed(4)}`,
+        dropoffAddressLanguage: languageOf(this.dropoffLabel()) ?? this.i18n.lang(),
         tripDurationMinutes: this.routeMin() > 0 ? Math.round(this.routeMin()) : undefined,
         vehicleType: this.selectedTier(),
         searchRadiusKm: 10,
@@ -1296,15 +1301,16 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     if (this.labelsRideId === ride.id) return;
     this.labelsRideId = ride.id;
     const lang = this.i18n.lang();
-    const stored = ride.addressLanguage === lang;
+    const pickupStored = ride.pickupAddressLanguage === lang;
+    const dropoffStored = ride.dropoffAddressLanguage === lang;
     const pickup = this.pickupLabel();
     if (pickup) this.pickupText.set(pickup);
-    else if (stored && ride.pickupAddress) this.pickupText.set(ride.pickupAddress);
+    else if (pickupStored && ride.pickupAddress) this.pickupText.set(ride.pickupAddress);
     else void this.addresses.label(ride.pickupLat, ride.pickupLng, lang).then((label) => {
       this.pickupText.set(label?.text ?? this.coordsOf(ride.pickupLat, ride.pickupLng));
       this.pickupFallback.set(label?.fallback ? label.language : null);
     });
-    if (stored && ride.dropoffAddress) this.dropoffText.set(ride.dropoffAddress);
+    if (dropoffStored && ride.dropoffAddress) this.dropoffText.set(ride.dropoffAddress);
     else void this.addresses.label(ride.dropoffLat, ride.dropoffLng, lang).then((label) => {
       this.dropoffText.set(label?.text ?? this.coordsOf(ride.dropoffLat, ride.dropoffLng));
       this.dropoffFallback.set(label?.fallback ? label.language : null);

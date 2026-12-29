@@ -53,6 +53,8 @@ export interface EarningsSummary {
   period: EarningsPeriod;
   currency: string;
   nextPayoutAt?: string | null;
+  timeZone: string;
+  asOf: string;
   totals: EarningsTotals;
   months: EarningsMonth[];
 }
@@ -92,8 +94,13 @@ export class EarningsService {
     return this.api.get('/api/payments/earnings/me/daily');
   }
 
-  summary(from: string, to: string): Observable<EarningsSummary> {
-    return this.api.get<EarningsSummary>('/api/earnings/summary', { from, to });
+  summary(from?: string, to?: string): Observable<EarningsSummary> {
+    const params: Record<string, string> = {};
+    if (from && to) {
+      params['from'] = from;
+      params['to'] = to;
+    }
+    return this.api.get<EarningsSummary>('/api/earnings/summary', params);
   }
 
   trips(from: string, to: string, page = 0): Observable<EarningsTripPage> {

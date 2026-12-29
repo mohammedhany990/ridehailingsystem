@@ -5,7 +5,7 @@ import { Subscription, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
-import { AddressService } from '../../core/address.service';
+import { AddressService, formatAddress } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -941,28 +941,33 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resolveAddresses(ride: Ride): void {
-    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.addressLanguage, this.pickupText, this.pickupFallback);
-    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.addressLanguage, this.dropoffText, this.dropoffFallback);
+    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback, false);
+    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback, true);
   }
 
   private resolveAddress(
     lat: number, lng: number, stored: string | null | undefined, storedLang: string | null | undefined,
-    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void },
+    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void }, keepStored: boolean,
   ): void {
     const lang = this.i18n.lang();
-    if (stored && storedLang === lang) {
-      text.set(stored);
-      fallback.set(null);
+    if (stored && (keepStored || storedLang === lang)) {
+      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
+      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
       return;
     }
-    text.set('');
-    fallback.set(null);
+    if (stored) {
+      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
+      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
+    } else {
+      text.set('');
+      fallback.set(null);
+    }
     void this.addresses.label(lat, lng, lang).then((found) => {
       if (!found) {
-        text.set(this.coords(lat, lng));
+        if (!stored) text.set(this.coords(lat, lng));
         return;
       }
-      text.set(found.text);
+      text.set(formatAddress(found.text, found.language));
       fallback.set(found.fallback ? found.language : null);
     });
   }

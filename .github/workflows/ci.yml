@@ -7,7 +7,38 @@ on:
     branches: [main]
 
 jobs:
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No service carries two migrations at the same version
+        run: |
+          set -euo pipefail
+          fail=0
+          found=0
+          for dir in */src/main/resources/db/migration; do
+            [ -d "$dir" ] || continue
+            found=$((found + 1))
+            service=${dir%%/*}
+            # Flyway refuses to start when two files claim a version, and nothing else in CI
+            # notices: the service tests disable Flyway or use ddl-auto, so the migration set is
+            # only ever executed by compose-smoke, which is far too late to learn about this.
+            dups=$(find "$dir" -maxdepth 1 -type f -name 'V*__*.sql' -printf '%f\n' \
+              | sed -E 's/^V(.*)__.*$/\1/' | sort -V | uniq -d)
+            if [ -n "$dups" ]; then
+              fail=1
+              for version in $dups; do
+                echo "::error::$service has more than one migration at version $version:"
+                find "$dir" -maxdepth 1 -type f -name "V${version}__*.sql" -printf '  %f\n' | sort
+              done
+            fi
+          done
+          echo "checked $found services with migrations"
+          if [ "$fail" -ne 0 ]; then exit 1; fi
+          echo "no service has a duplicate migration version"
+
   build:
+    needs: migrations
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

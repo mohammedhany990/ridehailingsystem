@@ -37,7 +37,8 @@ export interface Ride {
   dropoffLng: number;
   pickupAddress?: string | null;
   dropoffAddress?: string | null;
-  addressLanguage?: string | null;
+  pickupAddressLanguage?: string | null;
+  dropoffAddressLanguage?: string | null;
   tripDurationMinutes?: number | null;
   offerExpiresAt?: string | null;
   riderName?: string | null;

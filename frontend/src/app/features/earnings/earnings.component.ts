@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
@@ -9,14 +9,15 @@ import {
   EarningsTrip,
   EarningsTotals,
 } from '../../core/earnings.service';
-import { I18nService } from '../../core/i18n.service';
+import { I18nService, Lang } from '../../core/i18n.service';
+import { AddressService, cleanLabel, languageOf } from '../../core/address.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { EarningsChartComponent } from './earnings-chart.component';
 
 type PeriodKey = 'today' | 'week' | 'month' | 'custom';
 
-const EARNINGS_ZONE = 'Africa/Cairo';
+const MIN_ONLINE_MINUTES_FOR_HOURLY = 15;
 
 const NO_TOTALS: EarningsTotals = {
   trips: 0,
@@ -249,9 +250,9 @@ const NO_TOTALS: EarningsTotals = {
                       <div class="t-main">
                         <span class="t-time">{{ tripTime(t.startedAt) }}</span>
                         <span class="t-route">
-                          <span class="t-from">{{ t.fromLabel || ('ern.trip.noRoute' | t) }}</span>
+                          <span class="t-from" data-testid="trip-from">{{ routeFrom(t) || ('ern.trip.noRoute' | t) }}</span>
                           <span class="t-arrow" aria-hidden="true">→</span>
-                          <span class="t-to">{{ t.toLabel || ('ern.trip.noRoute' | t) }}</span>
+                          <span class="t-to" data-testid="trip-to">{{ routeTo(t) || ('ern.trip.noRoute' | t) }}</span>
                         </span>
                       </div>
                       <div class="t-meta">
@@ -412,15 +413,32 @@ const NO_TOTALS: EarningsTotals = {
 export class EarningsComponent implements OnInit {
   private earningsService = inject(EarningsService);
   private i18n = inject(I18nService);
+  private address = inject(AddressService);
+
+  private readonly routeLabels = signal<Record<string, { from: string | null; to: string | null }>>({});
+
+  constructor() {
+    effect(() => {
+      const lang = this.i18n.lang();
+      const trips = this.trips();
+      if (!trips.length) {
+        this.routeLabels.set({});
+        return;
+      }
+      void this.resolveRouteLabels(trips, lang);
+    });
+  }
 
   readonly periods: PeriodKey[] = ['today', 'week', 'month', 'custom'];
 
   readonly period = signal<PeriodKey>('week');
-  readonly customFrom = signal(this.iso(this.shiftDays(this.today(), -6)));
-  readonly customTo = signal(this.iso(this.today()));
+  readonly customFrom = signal('');
+  readonly customTo = signal('');
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly summary = signal<EarningsSummary | null>(null);
+  readonly zone = signal<string | null>(null);
+  readonly asOf = signal<string | null>(null);
   readonly selectedDay = signal<string | null>(null);
   readonly openMonths = signal<string[]>([]);
   readonly trips = signal<EarningsTrip[]>([]);
@@ -442,8 +460,10 @@ export class EarningsComponent implements OnInit {
   readonly rangeError = computed(() => this.period() === 'custom' && this.customFrom() > this.customTo());
 
   readonly rangeCaption = computed(() => {
-    const { from, to } = this.range();
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const range = this.range();
+    if (!range) return '';
+    const { from, to } = range;
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     const fmt = (key: string, options: Intl.DateTimeFormatOptions) => {
       const date = this.parseKey(key);
       return date ? new Intl.DateTimeFormat(locale, options).format(date) : key;
@@ -456,7 +476,9 @@ export class EarningsComponent implements OnInit {
   });
 
   readonly chartDays = computed<EarningsDay[]>(() => {
-    const { from, to } = this.range();
+    const range = this.range();
+    if (!range) return [];
+    const { from, to } = range;
     const byKey = new Map<string, EarningsDay>();
     for (const month of this.months()) {
       for (const day of month.days) byKey.set(day.key, day);
@@ -474,15 +496,19 @@ export class EarningsComponent implements OnInit {
   });
 
   readonly averagePerHour = computed<number | null>(() => {
-    const given = this.totals().averagePerHour;
-    if (typeof given === 'number') return given;
     const totals = this.totals();
-    const hours = Number(totals.onlineMinutes) / 60;
-    return hours > 0 ? Number(totals.netEarnings) / hours : null;
+    const minutes = Number(totals.onlineMinutes) || 0;
+    // Under the floor there is no honest hourly figure: a few minutes online times any fare
+    // divides into a number that says nothing about a rate. The copy's dash says that.
+    if (minutes < MIN_ONLINE_MINUTES_FOR_HOURLY) return null;
+    const given = totals.averagePerHour;
+    if (typeof given === 'number') return given;
+    return Number(totals.netEarnings) / (minutes / 60);
   });
 
   ngOnInit(): void {
-    this.openMonths.set([this.monthKeyOf(this.range().to)]);
+    const initial = this.range();
+    this.openMonths.set(initial ? [this.monthKeyOf(initial.to)] : []);
     this.load();
   }
 
@@ -491,7 +517,8 @@ export class EarningsComponent implements OnInit {
     this.period.set(period);
     this.selectedDay.set(null);
     if (period !== 'custom' || !this.rangeError()) {
-      this.openMonths.set([this.monthKeyOf(this.range().to)]);
+      const initial = this.range();
+    this.openMonths.set(initial ? [this.monthKeyOf(initial.to)] : []);
       this.load();
     }
   }
@@ -539,22 +566,62 @@ export class EarningsComponent implements OnInit {
   monthLabel(month: EarningsMonth): string {
     const date = this.parseKey(`${month.key}-01`);
     if (!date) return month.label ?? month.key;
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(date);
   }
 
   dayLabel(day: EarningsDay): string {
     const date = this.parseKey(day.key);
     if (!date) return day.label ?? day.key;
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date);
   }
 
   tripTime(value: string): string {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+  }
+
+  routeFrom(trip: EarningsTrip): string | null {
+    return this.routeLabels()[trip.id]?.from ?? null;
+  }
+
+  routeTo(trip: EarningsTrip): string | null {
+    return this.routeLabels()[trip.id]?.to ?? null;
+  }
+
+  private async resolveRouteLabels(trips: EarningsTrip[], lang: Lang): Promise<void> {
+    const page = trips.slice(0, 12);
+    const resolved = await Promise.all(
+      page.map(async (trip) => {
+        const [from, to] = await Promise.all([
+          this.routeLabel(trip.fromLabel, trip.pickupLat, trip.pickupLng, lang),
+          this.routeLabel(trip.toLabel, trip.dropoffLat, trip.dropoffLng, lang),
+        ]);
+        return { id: trip.id, from, to };
+      }),
+    );
+    const next: Record<string, { from: string | null; to: string | null }> = {};
+    for (const entry of resolved) next[entry.id] = { from: entry.from, to: entry.to };
+    this.routeLabels.set(next);
+  }
+
+  private async routeLabel(
+    stored: string | null | undefined,
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+    lang: Lang,
+  ): Promise<string | null> {
+    const text = (stored ?? '').trim();
+    if (text && (languageOf(text) === lang || languageOf(text) === null)) return text;
+    if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+      const resolved = await this.address.label(lat, lng, lang).catch(() => null);
+      if (resolved?.text) return resolved.text;
+    }
+    if (text) return cleanLabel(text, lang) ?? text;
+    return null;
   }
 
   hasDistance(trip: EarningsTrip): boolean {
@@ -594,20 +661,37 @@ export class EarningsComponent implements OnInit {
     if (!date) return this.i18n.t('ern.payout.note');
     const parsed = new Date(date);
     if (Number.isNaN(parsed.getTime())) return this.i18n.t('ern.payout.note');
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     const label = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short' }).format(parsed);
     return `${this.i18n.t('ern.payout.date')} · ${label}`;
   }
 
   private load(): void {
-    const { from, to } = this.range();
-    if (from > to) return;
+    const range = this.range();
+    if (range && range.from > range.to) return;
     this.loading.set(true);
     this.failed.set(false);
-    this.earningsService.summary(from, to).subscribe({
+    this.earningsService.summary(range?.from, range?.to).subscribe({
       next: (summary) => {
+        if (!summary?.timeZone || !summary?.asOf) {
+          this.failed.set(true);
+          this.loading.set(false);
+          return;
+        }
+        this.zone.set(summary.timeZone);
+        this.asOf.set(summary.asOf);
+        if (!this.customFrom() || !this.customTo()) {
+          const today = this.today();
+          this.customFrom.set(this.iso(this.shiftDays(today, -6)));
+          this.customTo.set(this.iso(today));
+        }
         this.summary.set(summary);
         this.loading.set(false);
+        if (!range) {
+          this.load();
+          return;
+        }
+        if (this.openMonths().length === 0) this.openMonths.set([this.monthKeyOf(range.to)]);
         this.loadTrips();
       },
       error: () => {
@@ -620,8 +704,9 @@ export class EarningsComponent implements OnInit {
   private loadTrips(append = false): void {
     const day = this.selectedDay();
     const range = this.range();
-    const from = day ?? range.from;
-    const to = day ?? range.to;
+    if (!day && !range) return;
+    const from = day ?? range!.from;
+    const to = day ?? range!.to;
     if (!append) {
       this.tripsPage = 0;
       this.tripsLoading.set(true);
@@ -643,8 +728,9 @@ export class EarningsComponent implements OnInit {
     });
   }
 
-  private range(): { from: string; to: string } {
+  private range(): { from: string; to: string } | null {
     const today = this.today();
+    if (Number.isNaN(today.getTime())) return null;
     switch (this.period()) {
       case 'today':
         return { from: this.iso(today), to: this.iso(today) };
@@ -677,12 +763,15 @@ export class EarningsComponent implements OnInit {
   }
 
   private today(): Date {
+    const zone = this.zone?.() ?? null;
+    const asOf = this.asOf?.() ?? null;
+    if (!zone || !asOf) return new Date(Number.NaN);
     const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: EARNINGS_ZONE,
+      timeZone: zone,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).formatToParts(new Date());
+    }).formatToParts(new Date(asOf));
     const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
     return new Date(pick('year'), pick('month') - 1, pick('day'));
   }

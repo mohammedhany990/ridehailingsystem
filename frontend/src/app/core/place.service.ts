@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { ApiService } from './api.service';
+import { I18nService } from './i18n.service';
 import { PlaceResult } from './models';
 
 export interface Bias { lat: number; lng: number }
@@ -34,6 +35,7 @@ export function photonToPlaces(root: { features?: PhotonFeature[] } | null | und
 @Injectable({ providedIn: 'root' })
 export class PlaceService {
   private api = inject(ApiService);
+  private i18n = inject(I18nService);
 
   /** Backend first (cached, proper User-Agent), then Photon straight from the browser. Throws only if both fail. */
   async search(query: string, bias?: Bias | null, limit = 6): Promise<PlaceResult[]> {
@@ -41,12 +43,12 @@ export class PlaceService {
     try {
       const res = await firstValueFrom(
         this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/search', {
-          q: query, limit, ...(bias ? { lat: bias.lat, lng: bias.lng } : {}),
+          q: query, limit, lang: this.i18n.lang(), ...(bias ? { lat: bias.lat, lng: bias.lng } : {}),
         }).pipe(timeout(9000)),
       );
       return res?.results ?? [];
     } catch {
-      const lang = '&lang=en';
+      const lang = `&lang=${this.i18n.lang()}`;
       const b = bias ? `&lat=${bias.lat}&lon=${bias.lng}` : '';
       const r = await this.fetchJson(`https://photon.komoot.io/api/?limit=${limit}${lang}${b}&q=${encodeURIComponent(query)}`);
       return photonToPlaces(r);

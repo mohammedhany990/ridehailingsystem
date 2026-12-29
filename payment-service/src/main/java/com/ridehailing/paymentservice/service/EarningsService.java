@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -82,6 +83,9 @@ public class EarningsService {
     @Value("${app.earnings.payout.time-zone:Africa/Cairo}")
     private String payoutTimeZone;
 
+    /** Wall clock for "today". Replaced in tests through {@link #useClock(Clock)}. */
+    private Clock clock = Clock.systemDefaultZone();
+
     public EarningsSummaryResponse summary(UUID driverId, LocalDate from, LocalDate to) {
         Period period = validate(from, to);
         Loaded loaded = load(driverId, period);
@@ -92,7 +96,23 @@ public class EarningsService {
                 loaded.currency(),
                 totals,
                 months,
-                nextPayoutAt());
+                nextPayoutAt(),
+                period.zone().getId(),
+                today(period.zone()).toString());
+    }
+
+    /**
+     * Today in the earnings zone. The zone is the one this service buckets days in, never the
+     * zone of the machine the service happens to run on: at 23:30 UTC it is already tomorrow
+     * in Cairo, and a driver's page must say tomorrow.
+     */
+    private LocalDate today(ZoneId zone) {
+        return LocalDate.now(clock.withZone(zone));
+    }
+
+    /** Test seam: replaces the wall clock so the zone boundary can be exercised. */
+    void useClock(Clock clock) {
+        this.clock = clock;
     }
 
     public EarningsTripsResponse trips(UUID driverId, LocalDate from, LocalDate to, int page, int size) {
@@ -113,8 +133,8 @@ public class EarningsService {
             items.add(new EarningsTripRow(
                     earning.rideId(),
                     iso(earning.startedAt()),
-                    labelFor(labels, earning.pickupLat(), earning.pickupLng()),
-                    labelFor(labels, earning.dropoffLat(), earning.dropoffLng()),
+                    labelFor(labels, earning.pickupAddress(), earning.pickupLat(), earning.pickupLng()),
+                    labelFor(labels, earning.dropoffAddress(), earning.dropoffLat(), earning.dropoffLng()),
                     earning.pickupLat(),
                     earning.pickupLng(),
                     earning.dropoffLat(),
@@ -152,7 +172,9 @@ public class EarningsService {
             Double pickupLat,
             Double pickupLng,
             Double dropoffLat,
-            Double dropoffLng
+            Double dropoffLng,
+            String pickupAddress,
+            String dropoffAddress
     ) {
     }
 
@@ -225,7 +247,9 @@ public class EarningsService {
                     fact.pickupLat(),
                     fact.pickupLng(),
                     fact.dropoffLat(),
-                    fact.dropoffLng()));
+                    fact.dropoffLng(),
+                    fact.pickupAddress(),
+                    fact.dropoffAddress()));
         }
 
         earnings.sort(Comparator.comparing(Earning::at).reversed());
@@ -380,7 +404,7 @@ public class EarningsService {
 
     private Period validate(LocalDate from, LocalDate to) {
         ZoneId zone = ZoneId.of(timeZone == null || timeZone.isBlank() ? "Africa/Cairo" : timeZone);
-        LocalDate resolvedTo = to != null ? to : LocalDate.now(zone);
+        LocalDate resolvedTo = to != null ? to : today(zone);
         LocalDate resolvedFrom = from != null ? from : resolvedTo.withDayOfMonth(1);
         if (resolvedTo.isBefore(resolvedFrom)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to must not be before from");
@@ -411,12 +435,12 @@ public class EarningsService {
         return coordinates;
     }
 
-    private String labelFor(Map<String, String> labels, Double lat, Double lng) {
-        String key = PlaceLabelClient.key(lat, lng);
-        if (key == null) {
-            return null;
+    private String labelFor(Map<String, String> labels, String stored, Double lat, Double lng) {
+        if (stored != null && !stored.isBlank()) {
+            return stored;
         }
-        return labels.getOrDefault(key, key);
+        String key = PlaceLabelClient.key(lat, lng);
+        return key == null ? null : labels.get(key);
     }
 
     private String currency() {

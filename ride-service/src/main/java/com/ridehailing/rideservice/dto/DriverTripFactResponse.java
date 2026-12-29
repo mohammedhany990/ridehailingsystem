@@ -18,6 +18,8 @@ public record DriverTripFactResponse(
         Double pickupLat,
         Double pickupLng,
         Double dropoffLat,
-        Double dropoffLng
+        Double dropoffLng,
+        String pickupAddress,
+        String dropoffAddress
 ) {
 }

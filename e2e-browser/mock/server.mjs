@@ -73,6 +73,7 @@ const api = http.createServer(async (req, res) => {
       return send({ results: toPlaces(root) });
     }
     if (p === '/api/maps/reverse') {
+      if (process.env.REVERSE_DELAY) await new Promise((r) => setTimeout(r, Number(process.env.REVERSE_DELAY)));
       const lang = (u.searchParams.get('lang') ?? '').toLowerCase();
       const langParam = ['en', 'de', 'fr', 'it'].includes(lang) ? `&lang=${lang}` : '';
       const root = await photon(`https://photon.komoot.io/reverse?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&limit=1${langParam}`);
@@ -117,7 +118,7 @@ const api = http.createServer(async (req, res) => {
     if (p === '/api/rides/request') {
       if (!/^(MOTO|STANDARD|COMFORT|XL|PREMIUM)$/i.test(b.vehicleType ?? 'STANDARD')) return send({ success: false, message: 'Vehicle type must be MOTO, STANDARD, COMFORT, XL or PREMIUM' }, 400);
       if (![...drivers.values()].some((d) => d.status === 'ONLINE' && d.vehicle?.vehicleType === b.vehicleType)) return send({ success: false, message: 'No available ' + b.vehicleType + ' drivers found in your area.' }, 503);
-      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, pickupAddress: b.pickupAddress ?? null, dropoffAddress: b.dropoffAddress ?? null, tripDurationMinutes: b.tripDurationMinutes ?? null, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, estimatedFare: b.estimatedFare ?? null, distanceKm: b.distanceKm ?? null, declinedBy: [], routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
+      const r = { id: id(), riderId: me.id, driverId: null, status: 'REQUESTED', vehicleType: b.vehicleType, pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng, pickupAddress: b.pickupAddress ?? null, dropoffAddress: b.dropoffAddress ?? null, pickupAddressLanguage: b.pickupAddressLanguage ?? null, dropoffAddressLanguage: b.dropoffAddressLanguage ?? null, tripDurationMinutes: b.tripDurationMinutes ?? null, requestedAt: new Date().toISOString(), acceptedAt: null, startedAt: null, completedAt: null, fare: null, proposedFare: b.proposedFare ?? null, estimatedFare: b.estimatedFare ?? null, distanceKm: b.distanceKm ?? null, declinedBy: [], routeIndex: b.routeIndex ?? null, negotiatedAmount: null, cancellation: null };
       rides.set(r.id, r); return send(ok(r), 201);
     }
     if (p === '/api/rides/rider/history') return send(ok([...rides.values()].filter((r) => r.riderId === me.id)));

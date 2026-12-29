@@ -136,13 +136,16 @@ try {
   await rider.click('[data-testid=vehicle-continue]');
   await rider.waitForTimeout(1200);
   await rider.click('.sheet .cta');
-  await rider.waitForTimeout(2500);
-  const riderRides = await rider.evaluate(async () => {
-    const token = localStorage.getItem('rh.access_token');
-    const res = await fetch('http://localhost:8888/api/rides/rider/history', { headers: { Authorization: 'Bearer ' + token } });
-    return res.json();
-  });
-  const sentRide = (riderRides?.data ?? []).find((r) => r.status === 'REQUESTED');
+  let sentRide = null;
+  for (let i = 0; i < 15 && !sentRide; i++) {
+    await rider.waitForTimeout(1000);
+    const riderRides = await rider.evaluate(async () => {
+      const token = localStorage.getItem('rh.access_token');
+      const res = await fetch('http://localhost:8888/api/rides/rider/history', { headers: { Authorization: 'Bearer ' + token } });
+      return res.json();
+    });
+    sentRide = (riderRides?.data ?? []).find((r) => r.status === 'REQUESTED');
+  }
   ok(!!sentRide, 'rider: the request reached the API');
   ok(!!sentRide?.pickupAddress && !/^[\d.]+,\s*[\d.]+$/.test(sentRide.pickupAddress), `rider: sent a pickup address (${sentRide?.pickupAddress})`);
   ok(!!sentRide?.dropoffAddress, `rider: sent a drop-off address (${sentRide?.dropoffAddress})`);
@@ -156,6 +159,8 @@ try {
   ];
   const wanted = (process.env.COMBOS ?? '').split(',').filter(Boolean);
   const combos = wanted.length ? all.filter((c) => wanted.includes(c.tag)) : all;
+  const norm = (v) => v.replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
+  let firstDropoff = null;
 
   for (const combo of combos) {
     const ctx = await context(combo.lang, combo.theme, combo.viewport, DRIVER_POS);
@@ -168,7 +173,14 @@ try {
     await login(page, driverEmail);
     await driverLocateAndGoOnline(page);
     await page.waitForSelector('[data-testid=request-card]', { timeout: 45000 });
-    await page.waitForTimeout(1200);
+    if (process.env.SHOT_IMMEDIATE) {
+      await page.waitForTimeout(150);
+      const earlyTag = await page.locator('[data-testid=req-dropoff-lang]').count();
+      const earlyDropoff = await page.locator('[data-testid=req-dropoff-address]').innerText();
+      ok(earlyTag === 1, `${combo.tag}: the fallback tag is on screen at first paint, before any lookup (${earlyDropoff})`);
+      await shot(page, `${PREFIX}-${combo.tag}-first-paint`);
+    }
+    await page.waitForTimeout(Number(process.env.SETTLE_MS ?? 1200));
 
     const text = await page.locator('[data-testid=request-card]').innerText();
     console.log('CARD', combo.tag, JSON.stringify(text.replace(/\s+/g, ' ').slice(0, 400)));
@@ -183,6 +195,8 @@ try {
     const countdown = await page.locator('[data-testid=offer-countdown-value]').innerText();
     ok(pickup.length > 0, `${combo.tag}: pickup address shown (${pickup})`);
     ok(dropoff.length > 0, `${combo.tag}: drop-off address shown (${dropoff})`);
+    if (firstDropoff === null) firstDropoff = norm(dropoff);
+    ok(norm(dropoff) === firstDropoff, `${combo.tag}: the same trip names the same drop-off place in every language`);
     const pickupDistanceText = pickupDistance === 1 ? await page.locator('[data-testid=req-pickup-distance]').innerText() : '';
     ok(pickupDistance === 1, `${combo.tag}: distance to pickup shown (${pickupDistanceText})`);
     ok(/km|كم/.test(tripDistance), `${combo.tag}: trip distance and duration shown (${tripDistance})`);
