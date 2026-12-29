@@ -9,10 +9,10 @@ CREATE TABLE ride_complaints (
     resolution VARCHAR(1000),
     resolved_by UUID,
     resolved_by_email VARCHAR(255),
-    resolved_at TIMESTAMPTZ,
+    resolved_at timestamp with time zone,
     created_by UUID NOT NULL,
     created_by_email VARCHAR(255) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL
+    created_at timestamp with time zone NOT NULL
 );
 
 CREATE INDEX idx_complaints_ride ON ride_complaints (ride_id);

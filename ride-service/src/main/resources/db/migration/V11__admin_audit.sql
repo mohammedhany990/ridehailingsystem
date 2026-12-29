@@ -8,7 +8,7 @@ create table admin_audit (
     target_id varchar(64) not null,
     reason varchar(500) not null,
     details varchar(1000),
-    created_at timestamptz not null
+    created_at timestamp with time zone not null
 );
 
 create index idx_admin_audit_target on admin_audit (target_type, target_id);
