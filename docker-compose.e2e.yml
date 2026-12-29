@@ -26,6 +26,10 @@ services:
 
   notification-service:
     environment:
+      # Test-only: without this the service logs nothing about a websocket request, so a handshake
+      # that never arrives and one that is rejected silently look identical in the log.
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_SOCKET: DEBUG
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_SOCKET_SERVER: DEBUG
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-mailhog}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-1025}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-e2e}

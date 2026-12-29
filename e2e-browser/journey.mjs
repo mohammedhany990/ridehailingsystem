@@ -303,6 +303,15 @@ try {
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await shot(driver, 'driver-07-accepted');
+  // Diagnostics for the socket question: what the rider's socket actually received, and what the
+  // console said, printed before the assertion so a failure still shows them.
+  const socketFrames = [];
+  const consoleLines = [];
+  rider.on('websocket', (ws) => {
+    ws.on('framereceived', (f) => socketFrames.push(`recv ${String(f.payload).slice(0, 180)}`));
+    ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
+  });
+  rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
   await rider.waitForSelector('text=/on (the|his|her) way|On the way|Driver/i', { timeout: 60000 }).catch(() => {});
   await rider.waitForTimeout(6000);
   await shot(rider, 'rider-07-driver-assigned');
@@ -349,6 +358,10 @@ try {
   const sheetBefore = (await rider.evaluate(() => document.querySelector('.sheet')?.textContent ?? '')).trim();
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
+  console.log(`SOCKET FRAMES (${socketFrames.length}):`);
+  socketFrames.slice(-25).forEach((f) => console.log(`  ${f}`));
+  console.log(`RIDER CONSOLE (${consoleLines.length}):`);
+  consoleLines.slice(-25).forEach((l) => console.log(`  ${l}`));
   // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.
   // The sheet has to become something else, and lose the cancel control, on the socket alone.
   await settled(rider, () => {
