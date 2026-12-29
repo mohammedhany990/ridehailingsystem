@@ -68,6 +68,19 @@ public class StripeGatewayImpl implements StripeGateway {
     }
 
     @Override
+    public String resumeClientSecret(String paymentIntentId) {
+        if (paymentIntentId == null || paymentIntentId.isBlank()) {
+            return null;
+        }
+        try {
+            return PaymentIntent.retrieve(paymentIntentId).getClientSecret();
+        } catch (Exception e) {
+            log.warn("Stripe intent resume failed: {}", e.toString());
+            return null;
+        }
+    }
+
+    @Override
     public boolean enabled() {
         return true;
     }

@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { formatNumber } from '@angular/common';
 import { codeText } from './api-codes';
 
 export type Lang = 'en' | 'ar';
@@ -228,6 +229,16 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'admin.failedPayments': 'Failed payments',
     'nav.logout': 'Log out',
     'pay.testPay': 'Pay (test mode)',
+    'unpaid.badge': 'Unpaid trip',
+    'unpaid.owe': 'You still owe',
+    'unpaid.payNow': 'Pay now',
+    'unpaid.retry': 'Try again',
+    'unpaid.finish': 'Finish paying',
+    'unpaid.inProgress': 'Your card payment was started but not finished. Finish it here.',
+    'unpaid.failedNote': 'The last payment did not go through. You can try again.',
+    'unpaid.paid': 'Trip paid',
+    'unpaid.notCreated': 'The payment for this trip is still being prepared. Open it again in a moment.',
+    'unpaid.viewTrip': 'View trip',
     'pay.timeout': 'The payment service did not answer in time. If Stripe is enabled, check that the payment service can reach api.stripe.com and the keys are valid, then try again.',
     'pay.notReady': 'Your payment is not ready yet. Wait a few seconds and tap Pay again.',
     'pay.title': 'Card payment',
@@ -627,6 +638,16 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'admin.failedPayments': 'مدفوعات فاشلة',
     'nav.logout': 'تسجيل الخروج',
     'pay.testPay': 'ادفع (وضع تجريبي)',
+    'unpaid.badge': 'رحلة غير مدفوعة',
+    'unpaid.owe': 'لسه عليك',
+    'unpaid.payNow': 'ادفع دلوقتي',
+    'unpaid.retry': 'حاول تاني',
+    'unpaid.finish': 'كمّل الدفع',
+    'unpaid.inProgress': 'الدفع بالبطاقة اتفتح وما اتكمّلش. كمّله من هنا.',
+    'unpaid.failedNote': 'آخر محاولة دفع ما نجحتش. تقدر تجرّب تاني.',
+    'unpaid.paid': 'الرحلة مدفوعة',
+    'unpaid.notCreated': 'دفعة الرحلة لسه بتتجهز. افتحها تاني بعد لحظة.',
+    'unpaid.viewTrip': 'اعرض الرحلة',
     'pay.timeout': 'خدمة الدفع لم ترد في الوقت المناسب. لو Stripe مفعّل تأكد إن خدمة الدفع توصل لـ api.stripe.com وإن المفاتيح صحيحة، وبعدها حاول تاني.',
     'pay.notReady': 'الدفع لسه مش جاهز. استنى كام ثانية واضغط ادفع تاني.',
     'pay.title': 'الدفع بالبطاقة',
@@ -817,9 +838,19 @@ export class I18nService {
     return typeof navigator !== 'undefined' && (navigator.language ?? '').toLowerCase().startsWith('ar') ? 'ar' : 'en';
   }
 
+  currencyWord(code: string | null | undefined): string {
+    if (!code) return '';
+    return code.toUpperCase() === 'EGP' ? this.t('unit.egp') : code;
+  }
+
+  money(amount: number | null | undefined, currency: string | null | undefined): string {
+    if (amount === null || amount === undefined) return '';
+    return `${formatNumber(amount, 'en-US', '1.2-2')} ${this.currencyWord(currency)}`.trim();
+  }
+
   receiptLine(r: { receiptNumber: string; amount: number; currency: string; status: string }): string {
     const state = this.t(r.status === 'SUCCEEDED' ? 'receipt.paid' : 'receipt.unpaid');
-    return `${state} · ${r.amount} ${r.currency} · ${this.t('receipt.no')} ${r.receiptNumber}`;
+    return `${state} · ${this.money(r.amount, r.currency)} · ${this.t('receipt.no')} ${r.receiptNumber}`;
   }
 
   api(err: unknown, fallbackKey = 'common.error'): string {

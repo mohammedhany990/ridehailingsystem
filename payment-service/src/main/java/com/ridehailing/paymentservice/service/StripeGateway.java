@@ -8,5 +8,7 @@ public interface StripeGateway {
 
     String retrieveStatus(String paymentIntentId);
 
+    String resumeClientSecret(String paymentIntentId);
+
     boolean enabled();
 }

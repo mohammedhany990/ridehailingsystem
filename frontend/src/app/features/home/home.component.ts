@@ -1,7 +1,7 @@
 import { I18nService } from '../../core/i18n.service';
 import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
 
 const PAYMENT_WAIT_ATTEMPTS = 10;
@@ -13,8 +13,9 @@ import { ProfileService } from '../../core/profile.service';
 import { RideService } from '../../core/ride.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
-import { FareEstimate, FareOffer, PlaceResult, Ride, DriverCard } from '../../core/models';
+import { FareEstimate, FareOffer, Payment, PlaceResult, Ride, DriverCard } from '../../core/models';
 import { StripeSheetComponent } from '../pay/stripe-sheet.component';
+import { PayRideComponent } from '../pay/pay-ride.component';
 import { ApiService } from '../../core/api.service';
 import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
@@ -50,7 +51,7 @@ const TIERS: TierOption[] = [
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [NgTemplateOutlet, CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent],
+  imports: [NgTemplateOutlet, CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, DriverHomeComponent, TPipe, DecimalPipe, StripeSheetComponent, PayRideComponent, RouterLink],
   template: `
     <ng-template #routeChipsTpl>
       @if (routes().length > 1) {
@@ -91,6 +92,18 @@ const TIERS: TierOption[] = [
         }
         <app-location-setter #setter (chosen)="onLocationChosen($event)" (previewed)="onLocationPreview($event)" (declined)="onLocationDeclined()" />
       </div>
+      @if (unpaid(); as due) {
+        @if (!pendingDest()) {
+          <div class="unpaid-dock">
+            <div class="unpaid-card" data-testid="unpaid-banner">
+              <span class="uc-badge">{{ 'unpaid.badge' | t }}</span>
+              <span class="uc-amount"><span class="uc-prefix">{{ 'unpaid.owe' | t }} </span>{{ due.amount | number: '1.2-2' }} {{ due.currency | cur }}</span>
+              <app-pay-ride [paymentId]="due.id" [status]="due.status" [compact]="true" (paid)="onUnpaidPaid()" />
+              <a class="uc-link" [routerLink]="['/trips', due.rideId, 'replay']">{{ 'unpaid.viewTrip' | t }}</a>
+            </div>
+          </div>
+        }
+      }
       <button type="button" class="locate-btn" [class.raised]="pendingDest()" data-testid="rider-locate" (click)="locate()" [attr.aria-label]="'home.locate' | t">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
       </button>
@@ -451,6 +464,24 @@ const TIERS: TierOption[] = [
       box-shadow: var(--shadow-md);
     }
     .hint-card .trip-error { color: var(--danger); font-size: 12px; max-width: 300px; white-space: normal; text-align: center; }
+    .unpaid-dock {
+      position: absolute; z-index: 455; left: 50%; transform: translateX(-50%);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+      width: min(560px, calc(100% - 32px)); animation: pop var(--dur-med) var(--ease-out);
+    }
+    .unpaid-card {
+      width: 100%; background: var(--bg-glass); backdrop-filter: blur(16px);
+      border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 7px 10px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; box-shadow: var(--shadow-md);
+    }
+    .uc-badge { font-size: 11.5px; font-weight: 800; color: #2a1a00; background: var(--warn); padding: 3px 10px; border-radius: 20px; flex: none; }
+    .uc-link { font-size: 12px; font-weight: 700; color: var(--brand-strong); text-decoration: none; margin-inline-start: auto; }
+    .uc-amount { font-size: 13px; font-weight: 700; flex: 0 1 auto; white-space: nowrap; }
+    @media (max-width: 480px) {
+      .uc-prefix { display: none; }
+      .uc-link { display: none; }
+      .unpaid-dock { width: calc(100% - 120px); left: 16px; transform: none; }
+    }
     .hint-card .pk-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
     .hint-card .pk-change { border: 1px solid var(--brand-strong); background: var(--brand-soft); color: var(--brand-strong); border-radius: 999px; padding: 4px 12px; min-height: 28px; font-size: 12px; font-weight: 700; cursor: pointer; flex: none; }
     .hint-card .pk { color: var(--brand-strong); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
@@ -727,6 +758,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     if (!ride) return null;
     return ride.negotiatedAmount ?? ride.proposedFare ?? ride.estimatedFare ?? ride.fare?.totalAmount ?? null;
   });
+  readonly unpaid = signal<Payment | null>(null);
 
   readonly pendingOffers = computed(() => this.offers().filter((o) => o.status === 'PENDING'));
   readonly suggestedFare = computed(() => {
@@ -764,6 +796,21 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     const saved = this.geo.saved();
     if (saved) setTimeout(() => { this.map?.centerOn(saved.lat, saved.lng); this.setter?.useSaved(saved); }, 0);
     this.resumeActiveRide();
+    this.loadUnpaid();
+  }
+
+  private loadUnpaid(): void {
+    this.rideService.unsettledPayments().subscribe({
+      next: (list) => {
+        const due = (list ?? [])[0] ?? null;
+        this.unpaid.set(due);
+      },
+      error: () => {},
+    });
+  }
+
+  onUnpaidPaid(): void {
+    setTimeout(() => this.unpaid.set(null), 6000);
   }
 
   private resumeActiveRide(): void {
