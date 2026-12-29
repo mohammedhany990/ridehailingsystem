@@ -28,7 +28,7 @@ import { CurPipe } from '../../shared/cur.pipe';
             <a class="ride-card" [routerLink]="['/trips', ride.id, 'replay']">
               <div class="row">
                 <span class="status" [attr.data-status]="ride.status">{{ ('status.' + ride.status) | t }}</span>
-                <span class="date">{{ ride.requestedAt | ldate: 'dateTime' }}</span>
+                <span class="date">{{ ride.requestedAt | ldate: 'dateTime' : true }}</span>
               </div>
               <div class="row">
                 <span class="tier">{{ ('tier.' + ride.vehicleType + '.label') | t }}</span>
@@ -36,6 +36,11 @@ import { CurPipe } from '../../shared/cur.pipe';
                   <span class="fare">{{ ride.fare.totalAmount | number: '1.2-2' }} {{ ride.fare.currency | cur }}</span>
                 }
               </div>
+              @if (ride.endedEarly) {
+                <div class="row">
+                  <span class="ended" data-testid="history-ended-early">{{ 'trip.endedEarly' | t }}: {{ endReasonKey(ride) | t }}</span>
+                </div>
+              }
             </a>
           }
         </div>
@@ -71,6 +76,7 @@ import { CurPipe } from '../../shared/cur.pipe';
     .date { color: var(--text-faint); font-size: 12.5px; }
     .tier { color: var(--text-dim); font-size: 13px; font-weight: 600; }
     .fare { font-weight: 700; font-size: 14.5px; }
+    .ended { color: var(--warn); font-size: 12.5px; font-weight: 700; }
   `,
 })
 export class HistoryComponent implements OnInit {
@@ -78,6 +84,14 @@ export class HistoryComponent implements OnInit {
   private auth = inject(AuthService);
   private driverService = inject(DriverService);
   readonly rides = signal<Ride[]>([]);
+
+  endReasonKey(ride: Ride): string {
+    const reason = ride.endReason;
+    return reason === 'BREAKDOWN' ? 'drv.endBreakdown'
+      : reason === 'ROAD_CLOSED' ? 'drv.endRoadClosed'
+      : reason === 'RIDER_REQUESTED' ? 'drv.endRiderAsked'
+      : 'drv.endOther';
+  }
   readonly loading = signal(true);
 
   ngOnInit(): void {
