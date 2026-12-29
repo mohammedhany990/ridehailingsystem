@@ -1,4 +1,5 @@
 import { I18nService } from '../../core/i18n.service';
+import { colorKey } from '../../core/vehicle-colors';
 import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -756,7 +757,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly carLine = computed(() => {
     const d = this.driverCard();
     if (!d) return '';
-    const parts = [d.color, d.make, d.model].filter((x) => !!x && String(x).trim() !== '');
+    // The colour is a resolved attribute and follows the interface language; the make, the model and
+    // the year are the car's own names and stay as they are.
+    const color = colorKey(d.color) ? this.i18n.t('color.' + colorKey(d.color)) : d.color;
+    const parts = [color, d.make, d.model].filter((x) => !!x && String(x).trim() !== '');
     if (d.year) parts.push(String(d.year));
     return parts.join(' · ');
   });

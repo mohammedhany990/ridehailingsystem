@@ -159,7 +159,7 @@ async function driverSetup(p, type = 'STANDARD', tag = Date.now()) {
   await p.fill('#plate', 'PL-' + tag);
   await p.fill('#make', 'Toyota');
   await p.fill('#model', 'Corolla');
-  await p.fill('#color', 'White');
+  await p.selectOption('#color', 'white');
   await p.click('button:has-text("Continue")');
 }
 
@@ -450,6 +450,16 @@ try {
   expect(/km/.test(cardText), 'driver: request card shows the trip distance');
   expect(await driver.locator('[data-testid=decline-request]').count() === 1, 'driver: request card has a Decline button');
   await shot(driver, 'driver-11-request-card-fare-decline');
+  // The same sheet in Arabic. The rider's own place name keeps the script they wrote it in; the parts
+  // the geocoder resolved follow in the interface language. Toggled in place so the live request is
+  // not lost, then toggled back before the journey continues in English.
+  await driver.click('[data-testid=lang-toggle]');
+  await settled(driver, () => (document.documentElement.dir || document.body.dir) === 'rtl',
+    'the request sheet re-rendered in Arabic');
+  await tallShot(driver, 'driver-11d-request-card-ar', 1000);
+  await driver.click('[data-testid=lang-toggle]');
+  await settled(driver, () => (document.documentElement.dir || document.body.dir) !== 'rtl',
+    'the request sheet re-rendered in English');
   await driver.click('[data-testid=decline-request]');
   await driver.waitForFunction(() => document.querySelectorAll('.request-card').length === 0, null, { timeout: 20000 });
   await driver.waitForTimeout(17000);

@@ -6,6 +6,7 @@ import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
 import { AddressService, composeAddress, firstPart, formatAddress, isolate, placeLanguage, storedLabel } from '../../core/address.service';
+import { VEHICLE_COLORS, colorKey } from '../../core/vehicle-colors';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -70,7 +71,15 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <div><label for="model">{{ 'drv.model' | t }}</label><input id="model" formControlName="model" /></div>
           </div>
           <div class="two">
-            <div><label for="color">{{ 'drv.color' | t }}</label><input id="color" formControlName="color" /></div>
+            <div>
+              <label for="color">{{ 'drv.color' | t }}</label>
+              <select id="color" formControlName="color">
+                <option value="" disabled>{{ 'drv.colorPick' | t }}</option>
+                @for (c of colors; track c) {
+                  <option [value]="c">{{ ('color.' + c) | t }}</option>
+                }
+              </select>
+            </div>
             <div><label for="year">{{ 'drv.year' | t }}</label><input id="year" type="number" inputmode="numeric" formControlName="year" /></div>
           </div>
           <button class="cta" type="submit" [disabled]="setupForm.invalid">{{ (editingVehicle() ? 'drv.save' : 'drv.continue') | t }}</button>
@@ -88,7 +97,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
         @if (vehicle(); as v) {
           <button type="button" class="my-vehicle" data-testid="my-vehicle" (click)="editVehicle()" [attr.aria-label]="'drv.editVehicle' | t">
             <span class="mv-type">{{ ('tier.' + v.vehicleType + '.label') | t }}</span>
-            <span class="mv-desc">{{ v.make }} {{ v.model }} · {{ v.color }} · {{ v.plateNumber }}</span>
+            <span class="mv-desc">{{ v.make }} {{ v.model }} · {{ colorText(v.color) }} · {{ v.plateNumber }}</span>
             <span class="mv-edit">{{ 'drv.editVehicle' | t }}</span>
           </button>
         }
@@ -499,6 +508,14 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly hasProfile = signal(false);
   readonly editingVehicle = signal(false);
   readonly vehicle = signal<DriverVehicle | null>(null);
+
+  readonly colors = VEHICLE_COLORS;
+
+  /** A colour saved as a key is shown in the interface language; anything typed earlier shows as typed. */
+  colorText(value: string | null | undefined): string {
+    const key = colorKey(value);
+    return key ? this.i18n.t('color.' + key) : (value ?? '');
+  }
 
   setupForm = this.fb.nonNullable.group({
     vehicleType: ['' as VehicleType | '', [Validators.required]],
