@@ -10,7 +10,7 @@ import {
   EarningsTotals,
 } from '../../core/earnings.service';
 import { I18nService, Lang } from '../../core/i18n.service';
-import { AddressService, cleanLabel, languageOf } from '../../core/address.service';
+import { AddressService, cleanLabel, composeAddress, firstPart, languageOf } from '../../core/address.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { EarningsChartComponent } from './earnings-chart.component';
@@ -616,12 +616,19 @@ export class EarningsComponent implements OnInit {
   ): Promise<string | null> {
     const text = (stored ?? '').trim();
     if (text && (languageOf(text) === lang || languageOf(text) === null)) return text;
-    if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
-      const resolved = await this.address.label(lat, lng, lang).catch(() => null);
-      if (resolved?.text) return resolved.text;
+    const geocoded =
+      lat !== null && lat !== undefined && lng !== null && lng !== undefined
+        ? ((await this.address.label(lat, lng, lang).catch(() => null))?.text ?? '').trim()
+        : '';
+    // A stored address is finer than a reverse geocode usually is, and replacing it with one can
+    // collapse two different ends of a trip onto the same label. Keep the place the rider picked and
+    // let the geocoder contribute only the parts it answered in this language, the same way the ride
+    // sheet does, so the destination never reads identical to the origin.
+    if (text) {
+      const composed = geocoded ? composeAddress(firstPart(text), text, geocoded, lang) : '';
+      return composed || cleanLabel(text, lang) || text;
     }
-    if (text) return cleanLabel(text, lang) ?? text;
-    return null;
+    return geocoded || null;
   }
 
   hasDistance(trip: EarningsTrip): boolean {
