@@ -82,12 +82,12 @@ type ActionKind = 'complete' | 'cancel' | 'release';
             </h2>
             <dl class="kv">
               <dt>{{ 'admin.pickup' | t }}</dt>
-              <dd>
+              <dd class="route">
                 <span data-testid="ride-pickup-label"><app-admin-address [label]="pickupKnown() ? pickupLabel() : ''" /></span>
                 <span class="coords mono" dir="ltr" data-testid="ride-pickup-coords">{{ coords(d.ride.pickupLat, d.ride.pickupLng) }}</span>
               </dd>
               <dt>{{ 'admin.dropoff' | t }}</dt>
-              <dd>
+              <dd class="route">
                 <span data-testid="ride-dropoff-label"><app-admin-address [label]="dropoffKnown() ? dropoffLabel() : ''" /></span>
                 <span class="coords mono" dir="ltr" data-testid="ride-dropoff-coords">{{ coords(d.ride.dropoffLat, d.ride.dropoffLng) }}</span>
               </dd>
@@ -231,6 +231,8 @@ type ActionKind = 'complete' | 'cancel' | 'release';
     .line { display: flex; align-items: center; gap: 8px; }
     .coords { display: block; color: var(--text-faint); font-size: 11px; margin-top: 2px; unicode-bidi: isolate; }
     .contact { display: block; color: var(--text-dim); font-size: 12px; margin-top: 2px; unicode-bidi: isolate; }
+    .kv dd.route { text-align: start; line-height: 1.45; }
+    .kv dd.route .coords { margin-top: 4px; }
     .unknown { color: var(--warn); font-style: italic; }
     .link-btn { background: none; border: none; color: var(--brand-strong); font-size: 12px; font-weight: 600; padding: 0; margin-inline-start: 8px; }
   `],
@@ -412,7 +414,7 @@ export class AdminRideDetailComponent implements OnInit {
     const detail = this.detail();
     if (!detail) return;
     const { pickupLat, pickupLng, dropoffLat, dropoffLng } = detail.ride;
-    const pickup = await this.places.reverse(pickupLat, pickupLng);
+    const pickup = await this.places.reverse(pickupLat, pickupLng, this.i18n.lang());
     this.pickupLabel.set(pickup ?? '');
     this.pickupKnown.set(!!pickup);
     const dropoff = await this.places.reverse(dropoffLat, dropoffLng);
