@@ -78,6 +78,10 @@ export function composeAddress(place: string, stored: string, resolved: string, 
     return script === null || script === lang;
   };
   const mine = (part: string) => {
+    // An empty place matched every part, because every string contains "". That silently dropped the
+    // geocoded parts of a row whose stored label was unusable, and the row then fell back to the
+    // stored string - which for a pickup was the postcode alone.
+    if (!lower) return false;
     const p = part.toLowerCase();
     return p === lower || p.includes(lower) || lower.includes(p);
   };
