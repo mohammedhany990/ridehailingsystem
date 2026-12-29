@@ -532,6 +532,45 @@ try {
   } else {
     expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page renders (seed missing, so only rendering is checked)');
   }
+  // Non-zero is not the same as correct. A fare that reaches the hero without matching the rows, an
+  // average that disagrees with net over trips, or a breakdown that does not close are the defects
+  // that read as "the numbers look fine" until somebody adds them up.
+  if (paidSeed) {
+    const moneyOf = async (testid) => {
+      const loc = driver.locator(`[data-testid=${testid}]`);
+      if (!(await loc.count())) return null;
+      const txt = await loc.innerText().catch(() => '');
+      const m = txt.match(/-?[0-9]+(?:\.[0-9]+)?/);
+      return m ? Number(m[0]) : null;
+    };
+    const net = await moneyOf('earnings-net');
+    const gross = await moneyOf('earnings-gross');
+    const fee = Math.abs((await moneyOf('earnings-fee')) ?? 0);
+    const tips = (await moneyOf('earnings-tips')) ?? 0;
+    const bonuses = (await moneyOf('earnings-bonuses')) ?? 0;
+    const trips = await moneyOf('earnings-trips');
+    const avgTrip = await moneyOf('earnings-avg-trip');
+    const rows = await driver.locator('.trip').count();
+    const fareTexts = await driver.locator('.trip .t-money b').allInnerTexts();
+    const fareSum = fareTexts.reduce((sum, t) => sum + Number((t.match(/[0-9]+(?:\.[0-9]+)?/) ?? ['0'])[0]), 0);
+
+    expect(net !== null && net > 0, `driver: the earnings total is a figure (${net})`);
+    expect(trips === rows, `driver: the trip count (${trips}) matches the rows on screen (${rows})`);
+    if (trips) {
+      expect(avgTrip !== null && Math.abs(avgTrip - net / trips) <= 0.01,
+        `driver: average per trip (${avgTrip}) is the total ${net} over ${trips} trips`);
+    }
+    if (gross !== null) {
+      expect(Math.abs(net - (gross - fee + tips + bonuses)) <= 0.01,
+        `driver: the breakdown closes, net ${net} = gross ${gross} - fee ${fee} + tips ${tips} + bonuses ${bonuses}`);
+    }
+    if (trips && trips === rows && fareTexts.length) {
+      const allowed = [net, net + fee - tips - bonuses];
+      expect(allowed.some((e) => Math.abs(fareSum - e) <= 0.01),
+        `driver: the trip rows add up to the total, rows ${fareSum.toFixed(2)} vs total ${allowed.map((e) => e.toFixed(2)).join(' or ')}`);
+    }
+  }
+
   const enPage = await driver.locator('.page').innerText();
   const firstArabic = (enPage.match(/[\u0621-\u064A][\u0621-\u064A\s]*/) ?? [''])[0].trim();
   expect(!/[\u0621-\u064A]/.test(enPage),
