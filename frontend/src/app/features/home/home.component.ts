@@ -1299,6 +1299,13 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         'id-match=', current?.id === rideId, 'same=', current?.status === status);
       if (!status || !current || current.id !== rideId || current.status === status) return;
       this.applyRide({ ...current, status });
+      // Diagnostic, test-only: whether the state reached the DOM a tick later. This is what separates
+      // "the handler never ran" from "the state changed and the view did not re-render".
+      setTimeout(() => {
+        const sheet = (document.querySelector('.sheet')?.textContent ?? '').trim().slice(0, 60);
+        const cancel = document.querySelectorAll('[data-testid=cancel-ride]').length;
+        console.debug('[ride-socket] dom-after', n.type, 'cancelControls=', cancel, 'sheet=', sheet);
+      }, 0);
     });
   }
 

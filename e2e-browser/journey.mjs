@@ -45,6 +45,14 @@ function watch(page, label) {
     if (u.includes('/api/') && r.status() >= 500 && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
   page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));
+  // A map asked to draw a point it does not have throws and draws nothing. It reached the console 18
+  // times in one ride and no assertion noticed, so the console is asserted here, once per page.
+  let mapPointErrors = 0;
+  page.on('console', (m) => {
+    if (!/Invalid LatLng object/.test(m.text())) return;
+    mapPointErrors += 1;
+    if (mapPointErrors === 1) problem(`${label}: the map was asked to draw a point it does not have (Invalid LatLng object)`);
+  });
 }
 
 async function shot(page, name) {

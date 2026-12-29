@@ -88,6 +88,10 @@ export class NotificationService {
       webSocketFactory: () => new SockJS(`${environment.gatewayUrl}/ws/notifications`),
       connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
       reconnectDelay: 5000,
+      // The server now asks for heartbeats and sends its own, so a connection that dies silently is
+      // detected within one interval and the client reconnects instead of waiting on a dead socket.
+      heartbeatIncoming: 10000,
+      heartbeatOutgoing: 10000,
       onConnect: () => {
         this.catchUp();
         this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => {
