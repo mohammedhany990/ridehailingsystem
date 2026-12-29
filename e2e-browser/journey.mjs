@@ -1302,6 +1302,33 @@ try {
   socketLog.slice(-30).forEach((l) => console.log(`  ${l}`));
   await driver.click('button:has-text("Complete trip")').catch(() => {});
   await driver.waitForSelector('text=Trip completed', { timeout: 60000 }).catch(() => {});
+
+  // A driver whose app stopped talking is not available, and nobody has to write them offline for
+  // that to be true. The tab goes away without going offline: dispatch must stop offering to it, and
+  // the same driver must be back the moment their app pings again.
+  await driver.click('button:has-text("Back online")').catch(() => {});
+  await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 });
+  await driver.goto('about:blank');
+  mark('GHOST START');
+  await rider.waitForTimeout(18000);
+  const ghostToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const ghostRes = await rider.request.post(`${BASE}/api/rides/request`, {
+    headers: { Authorization: `Bearer ${ghostToken}`, 'Content-Type': 'application/json' },
+    data: {
+      pickupLat: 30.0444, pickupLng: 31.2357, dropoffLat: 30.0444, dropoffLng: 31.2400,
+      vehicleType: 'STANDARD', searchRadiusKm: 10,
+    },
+  });
+  const ghostBody = await ghostRes.json().catch(() => null);
+  expect(ghostRes.status() === 503 || ghostBody?.code === 'RIDE_NO_DRIVER_AVAILABLE',
+    `dispatch: a driver whose app went silent is not offered the ride (${ghostRes.status()} ${ghostBody?.code ?? ''})`);
+  await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 });
+  await rider.waitForTimeout(7000);
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  expect(true, 'dispatch: the same driver receives the next offer once their app pings again');
+  await riderCancel();
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {

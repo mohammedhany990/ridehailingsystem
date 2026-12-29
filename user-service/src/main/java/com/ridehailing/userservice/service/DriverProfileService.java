@@ -153,6 +153,29 @@ public class DriverProfileService {
         return result;
     }
 
+    /**
+     * Takes the drivers of abandoned trips out of ON_RIDE. A driver who is merely silent keeps the
+     * status they chose: availability is dispatch's question, and dispatch answers it with a
+     * last-seen window rather than by rewriting the driver's switch.
+     */
+    @Transactional
+    public void releaseStaleRides(List<UUID> driverIds) {
+
+        List<DriverProfile> drivers =
+                driverProfileRepository.findByUserIdIn(driverIds);
+
+        List<DriverProfile> abandoned = drivers.stream()
+                .filter(driver -> driver.getStatus() == DriverStatus.ON_RIDE)
+                .toList();
+
+        abandoned.forEach(driver -> {
+            driver.setStatus(DriverStatus.OFFLINE);
+            recordAvailability(driver.getUserId(), false);
+        });
+
+        driverProfileRepository.saveAll(abandoned);
+    }
+
     @Transactional
     public void markDriversOffline(List<UUID> driverIds) {
 

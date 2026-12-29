@@ -24,6 +24,12 @@ services:
       mailhog:
         condition: service_started
 
+  location-service:
+    environment:
+      # Test-only: the dispatch last-seen window is 90 s in production, which is longer than the
+      # journey should wait to prove that a silent driver stops receiving offers.
+      APP_DISPATCH_LASTSEENSECONDS: ${APP_DISPATCH_LASTSEENSECONDS:-15}
+
   notification-service:
     environment:
       # Test-only: without this the service logs nothing about a websocket request, so a handshake

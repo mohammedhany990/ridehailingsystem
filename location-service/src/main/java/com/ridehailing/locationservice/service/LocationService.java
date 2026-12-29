@@ -40,6 +40,15 @@ public class LocationService {
     private final LocationMapper locationMapper;
     private final LocationBroadcaster locationBroadcaster;
 
+    /**
+     * How recently a driver must have been seen for dispatch to treat them as available. A driver
+     * whose app stopped pinging (a closed tab, a dead battery, a backgrounded phone) is not
+     * available, and saying so here rather than writing them offline keeps their own switch theirs:
+     * the profile keeps reporting what the driver set, and the driver comes back on their next ping.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.dispatch.last-seen-seconds:90}")
+    private long dispatchLastSeenSeconds;
+
     public ApiResponse<LocationResponse> updateLocation(UpdateLocationRequest request) {
 
         String driverId = request.getDriverId();
@@ -199,6 +208,12 @@ public class LocationService {
 
             DriverSnapshot snapshot = snapshotMap.get(driverId);
             if (snapshot == null) continue;
+
+            Instant lastSeen = snapshot.getUpdatedAt();
+            if (lastSeen == null || lastSeen.isBefore(Instant.now().minusSeconds(dispatchLastSeenSeconds))) {
+                log.info("Driver {} was last seen {} and is not available for dispatch.", driverId, lastSeen);
+                continue;
+            }
 
             Double distanceKm = request.isIncludeDistance()
                     ? geoResult.getDistance().getValue()
