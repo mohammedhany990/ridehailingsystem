@@ -445,6 +445,7 @@ try {
   await driver.waitForSelector('[data-testid=driver-notice]', { timeout: 20000 });
   const cancelNotices = await driver.locator('[data-testid=driver-notice]').allInnerTexts();
   expect(/cancelled/i.test(cancelNotices.join(' ')), `driver: confirmed cancel clears the ride and shows a notice (real stack) [${cancelNotices.length} notice(s)]`);
+  expect(cancelNotices.length === 1, `driver: one cancelled ride produces exactly one notice, not two [${cancelNotices.length}]`);
   await shot(driver, 'driver-12b-you-cancelled');
   await driver.evaluate(() => {
     window.__behindClicks = 0;

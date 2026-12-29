@@ -780,9 +780,13 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  private refreshing = false;
+  private cancelledNoticeFor = '';
+
   refreshRides(): void {
     const driverId = this.auth.currentUserId();
-    if (!driverId) return;
+    if (!driverId || this.refreshing) return;
+    this.refreshing = true;
     forkJoin({
       history: this.driverService.rides(driverId),
       pending: this.driverService.pending(driverId),
@@ -799,11 +803,15 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         if (this.stage() === 'accepted' || this.stage() === 'in_progress') {
           const latest = current ? history.find((r) => r.id === current.id) : undefined;
           if (!latest || latest.status === 'CANCELLED') {
+            const cancelledId = current?.id ?? '';
             this.activeRide.set(null);
             this.stars.set(0);
             this.clearRoutes();
             this.stage.set('online');
-            this.toasts.show({ body: this.i18n.t('drv.riderCancelled'), tone: 'notice', testId: 'driver-notice', durationMs: 12000 });
+            if (cancelledId && this.cancelledNoticeFor !== cancelledId) {
+              this.cancelledNoticeFor = cancelledId;
+              this.toasts.show({ body: this.i18n.t('drv.riderCancelled'), tone: 'notice', testId: 'driver-notice', durationMs: 12000 });
+            }
           }
           return;
         }
@@ -817,6 +825,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       },
       error: () => {},
+      complete: () => { this.refreshing = false; },
     });
   }
 
