@@ -640,6 +640,14 @@ try {
   expect(/[0-9]/.test(arNet) && /EGP|ج\.م/.test(arNet),
     `driver: the Arabic earnings total is a Latin-digit figure with its currency (${arNet || 'nothing'})`);
   // A label that carries no letters is not an address: the pickup once rendered as "11513" alone.
+  // The labels resolve after the rows paint, and until they do the row shows its "no route" text,
+  // which is letters only - so wait for a label that looks like an address before asserting.
+  await settled(driver, () => {
+    const looksLikeAddress = (v) => /[A-Za-z\u0600-\u06FF]/.test(v) && /[,،\d]/.test(v);
+    const from = document.querySelector('[data-testid=trip-from]')?.textContent?.trim() ?? '';
+    const to = document.querySelector('[data-testid=trip-to]')?.textContent?.trim() ?? '';
+    return looksLikeAddress(from) && looksLikeAddress(to);
+  }, 'the trip row route labels resolved');
   const arFrom = (await driver.locator('[data-testid=trip-from]').first().innerText()).trim();
   const arTo = (await driver.locator('[data-testid=trip-to]').first().innerText()).trim();
   expect(/[A-Za-z\u0600-\u06FF]/.test(arFrom), `driver: the Arabic row's pickup reads as an address, not a postcode (${arFrom})`);

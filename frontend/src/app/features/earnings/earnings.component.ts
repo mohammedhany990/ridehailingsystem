@@ -615,7 +615,11 @@ export class EarningsComponent implements OnInit {
     lang: Lang,
   ): Promise<string | null> {
     const text = (stored ?? '').trim();
-    if (text && (languageOf(text) === lang || languageOf(text) === null)) return text;
+    // A label with no letters is not an address. A stored value of "11513" used to pass the
+    // "already in this language" test because digits carry no script, and that is how the Arabic
+    // pickup rendered as a postcode. Such a value is no label at all: the geocode carries the row.
+    const labelled = /[A-Za-z\u0600-\u06FF]/.test(text);
+    if (text && labelled && (languageOf(text) === lang || languageOf(text) === null)) return this.withoutRepeats(text, lang);
     const geocoded =
       lat !== null && lat !== undefined && lng !== null && lng !== undefined
         ? ((await this.address.label(lat, lng, lang).catch(() => null))?.text ?? '').trim()
@@ -639,6 +643,22 @@ export class EarningsComponent implements OnInit {
       return composed || readable || geocoded || text;
     }
     return geocoded || null;
+  }
+
+  /** A geocoder can answer the same part twice; a row that reads القاهرة, القاهرة looks like a bug. */
+  private withoutRepeats(text: string, lang: Lang): string {
+    const seen = new Set<string>();
+    const parts = text
+      .split(/[,،]/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .filter((part) => {
+        const key = part.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    return parts.join(lang === 'ar' ? '، ' : ', ');
   }
 
   hasDistance(trip: EarningsTrip): boolean {
