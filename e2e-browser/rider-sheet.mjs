@@ -106,6 +106,7 @@ async function main() {
     return page;
   };
 
+  const plates = {};
   const desktop = { width: 1440, height: 900 };
   const phone = { width: 390, height: 844 };
 
@@ -132,6 +133,7 @@ async function main() {
         expect(status.trim().length > 0, `${label}/${lang}/${theme}: status line "${status.trim()}"`);
         expect(name.trim() === 'Ahmed Hassan', `${label}/${lang}/${theme}: driver name "${name.trim()}"`);
         expect(plate.includes('SNP 4821'), `${label}/${lang}/${theme}: plate "${plate.trim()}"`);
+        plates[lang] = plate.trim();
         expect(/Toyota/.test(car) && /Corolla/.test(car), `${label}/${lang}/${theme}: car "${car.trim()}"`);
         expect(/4\.9/.test(rating), `${label}/${lang}/${theme}: rating "${rating.trim()}"`);
         expect(/\d/.test(trips), `${label}/${lang}/${theme}: trips "${trips.trim()}"`);
@@ -151,6 +153,8 @@ async function main() {
       }
     }
   }
+
+  expect(plates.en === plates.ar, `both languages read the plate the same way ("${plates.en}" / "${plates.ar}")`);
 
   state.noAvatar = true;
   const initialsPage = await shoot('before-en-dark-phone-initials', { lang: 'en', theme: 'dark', viewport: phone });
