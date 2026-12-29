@@ -33,12 +33,27 @@ function scriptOf(text: string): Lang | null {
 
 /** Drops the parts of a label written in the other script and keeps what the interface can show. */
 export function cleanLabel(text: string, lang: Lang): string | null {
-  const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+  const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
   const keep = parts.filter((part) => {
     const script = scriptOf(part);
     return script === null || script === lang;
   });
   return keep.length ? keep.join(lang === 'ar' ? '، ' : ', ') : null;
+}
+
+/**
+ * A rider's chosen address keeps the place name they picked exactly as they wrote it, and takes the
+ * rest of its parts in the interface language, so a sheet never shows half an address in the other script.
+ */
+export function storedLabel(text: string, lang: Lang): string {
+  const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return text;
+  const [place, ...rest] = parts;
+  const keep = rest.filter((part) => {
+    const script = scriptOf(part);
+    return script === null || script === lang;
+  });
+  return formatAddress([place, ...keep].join(', '), lang);
 }
 
 @Injectable({ providedIn: 'root' })

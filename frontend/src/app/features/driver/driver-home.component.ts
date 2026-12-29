@@ -5,7 +5,7 @@ import { Subscription, finalize, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
-import { AddressService, formatAddress } from '../../core/address.service';
+import { AddressService, formatAddress, storedLabel } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -1007,12 +1007,12 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   ): void {
     const lang = this.i18n.lang();
     if (stored && (keepStored || storedLang === lang)) {
-      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
+      text.set(storedLabel(stored, lang));
       fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
       return;
     }
     if (stored) {
-      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
+      text.set(storedLabel(stored, lang));
       fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
     } else {
       text.set('');

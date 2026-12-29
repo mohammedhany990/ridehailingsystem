@@ -163,6 +163,7 @@ try {
   const wanted = (process.env.COMBOS ?? '').split(',').filter(Boolean);
   const combos = wanted.length ? all.filter((c) => wanted.includes(c.tag)) : all;
   const norm = (v) => v.replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
+  const place = (v) => norm(v.split(/[,،]/)[0] || '');
   let firstDropoff = null;
 
 
@@ -211,8 +212,8 @@ try {
     const countdown = await page.locator('[data-testid=offer-countdown-value]').innerText();
     ok(pickup.length > 0, `${combo.tag}: pickup address shown (${pickup})`);
     ok(dropoff.length > 0, `${combo.tag}: drop-off address shown (${dropoff})`);
-    if (firstDropoff === null) firstDropoff = norm(dropoff);
-    ok(norm(dropoff) === firstDropoff, `${combo.tag}: the same trip names the same drop-off place in every language`);
+    if (firstDropoff === null) firstDropoff = place(dropoff);
+    ok(place(dropoff) === firstDropoff, `${combo.tag}: both languages name the same drop-off place as the rider picked it (${place(dropoff)})`);
     for (const [stop, value] of [['pickup', pickup], ['drop-off', dropoff]]) {
       if (combo.lang === 'en') ok(!/[\u0600-\u06FF]/.test(value), `${combo.tag}: no Arabic left in the English ${stop} (${value})`);
       else ok(/[\u0600-\u06FF]/.test(value), `${combo.tag}: the Arabic ${stop} is Arabic, marked or not (${value})`);
