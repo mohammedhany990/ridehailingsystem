@@ -34,7 +34,7 @@ const ROUTES = [
   ['كورنيش النيل، القاهرة', 'ميدان التحرير', 'Nile Corniche, Cairo', 'Tahrir Square'],
   ['شارع الجيش، شبين القناطر', 'محطة القطار', 'El Geish St, Shebin El Qanater', 'Railway Station'],
   ['مدينة نصر، عباس العقاد', 'سيتي ستارز', 'Nasr City, Abbas El Akkad', 'City Stars'],
-  ['المعادي، شارع ٩', 'كايرو فيستيفال', 'Maadi, Street 9', 'Cairo Festival City'],
+  ['المعادي، شارع 9', 'كايرو فيستيفال', 'Maadi, Street 9', 'Cairo Festival City'],
   ['الهرم، فيصل', 'الرماية', 'Haram, Faisal', 'El Remaya'],
   ['بنها، كورنيش', 'شبرا الخيمة', 'Banha Corniche', 'Shubra El Kheima'],
   ['زهراء المعادي', 'المعادي الجديدة', 'Zahraa El Maadi', 'New Maadi'],
@@ -143,6 +143,8 @@ function summary(from, to) {
   return {
     period: { from, to },
     currency: 'EGP',
+    timeZone: 'Africa/Cairo',
+    asOf: new Date().toISOString(),
     nextPayoutAt: shift(TODAY, 6).toISOString(),
     totals: {
       ...base,
@@ -175,11 +177,13 @@ const api = http.createServer((req, res) => {
     res.end(JSON.stringify(obj));
   };
   if (url.pathname === '/api/earnings/summary') {
-    return send(ok(summary(url.searchParams.get('from'), url.searchParams.get('to'))));
+    const from = url.searchParams.get('from') ?? iso(new Date(TODAY.getFullYear(), TODAY.getMonth(), 1));
+    const to = url.searchParams.get('to') ?? iso(TODAY);
+    return send(ok(summary(from, to)));
   }
   if (url.pathname === '/api/earnings/trips') {
-    const from = url.searchParams.get('from');
-    const to = url.searchParams.get('to');
+    const from = url.searchParams.get('from') ?? iso(new Date(TODAY.getFullYear(), TODAY.getMonth(), 1));
+    const to = url.searchParams.get('to') ?? iso(TODAY);
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = 12;
     const list = TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
@@ -264,7 +268,12 @@ async function open({ width, height, lang, theme }) {
     if (m.type() === 'error' && !/websocket|sockjs|ERR_|Failed to load resource|\/ws\/notifications|CORS policy|Permissions policy/i.test(m.text())) problems.push('console: ' + m.text().slice(0, 160));
   });
   await page.goto(`http://localhost:${WEB_PORT}/earnings`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('[data-testid=earnings-hero], [data-testid=earnings-empty]', { timeout: 15000 });
+  try {
+    await page.waitForSelector('[data-testid=earnings-hero], [data-testid=earnings-empty]', { timeout: 15000 });
+  } catch (e) {
+    console.log('BODY:', (await page.locator('body').innerText()).slice(0, 400));
+    throw e;
+  }
   await page.waitForTimeout(350);
   return { context, page };
 }
@@ -317,6 +326,14 @@ for (const view of views) {
       expect(dir === 'rtl', `${view.tag}: page is RTL`);
       const arabic = /[\u0600-\u06FF]/.test(await text(page, '.page'));
       expect(arabic, `${view.tag}: Arabic copy is rendered`);
+      const appDigits = [
+        await text(page, '[data-testid=earnings-range]'),
+        await text(page, '[data-testid=earnings-net]'),
+        await text(page, '.m-label'),
+        await text(page, '.d-label'),
+        await text(page, '.col-label'),
+      ].join(' ');
+      expect(!/[\u0660-\u0669]/.test(appDigits), `${view.tag}: app-rendered dates and numbers use Latin digits (${appDigits.slice(0, 60)})`);
     }
     const bars = await page.locator('.col').count();
     expect(bars > 0, `${view.tag}: chart draws ${bars} day columns`);
