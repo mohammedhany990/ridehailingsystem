@@ -33,6 +33,9 @@ public class MapService {
     private record Cached(List<PlaceResult> results, long at) {}
 
     private final ConcurrentHashMap<String, Cached> searchCache = new ConcurrentHashMap<>();
+    private record CachedPlace(Optional<PlaceResult> place, long at) {}
+
+    private final ConcurrentHashMap<String, CachedPlace> reverseCache = new ConcurrentHashMap<>();
 
     public RouteInfo calculateRoute(RouteRequest request) {
         List<RouteInfo> routes = calculateRoutes(request);
@@ -138,6 +141,24 @@ public class MapService {
     }
 
     public Optional<PlaceResult> reversePlace(double lat, double lng, String lang) {
+        // The same ride is looked at again and again (the driver opens the sheet, closes it, the poll
+        // refreshes it) and the reverse geocoder is a shared public service with a one-request-per-second
+        // policy. A throttled answer would reach the screen as a missing part, so the answer is kept per
+        // rounded coordinate and language for the same window as a search.
+        String key = String.format(Locale.ROOT, "%.4f,%.4f,%s", lat, lng, lang == null ? "" : lang.toLowerCase(Locale.ROOT));
+        CachedPlace hit = reverseCache.get(key);
+        if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_TTL_MS) {
+            return hit.place();
+        }
+        Optional<PlaceResult> resolved = resolveReverse(lat, lng, lang);
+        if (reverseCache.size() >= CACHE_MAX) {
+            reverseCache.clear();
+        }
+        reverseCache.put(key, new CachedPlace(resolved, System.currentTimeMillis()));
+        return resolved;
+    }
+
+    private Optional<PlaceResult> resolveReverse(double lat, double lng, String lang) {
         if (lang != null && !lang.isBlank()) {
             try {
                 Optional<PlaceResult> localized = nominatimClient.reverse(lat, lng, lang);

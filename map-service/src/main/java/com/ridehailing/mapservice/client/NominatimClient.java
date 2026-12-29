@@ -25,8 +25,13 @@ public class NominatimClient {
     private String userAgent;
 
     /**
-     * Administrative names come back in the requested language (Nominatim answers "Cairo", "Egypt"
-     * where Photon leaves them in the local script), which is what a sheet in one language needs.
+     * Reverse geocoding for the driver's sheet, which has to name a place in the language of the screen.
+     *
+     * <p>Nominatim is used for this because it answers the administrative parts (city, district,
+     * country) in the language asked for - "Police Academy, 11528, Egypt" versus Photon's local-script
+     * "باب اللوق". Photon remains the fallback in {@code MapService}, and search still goes through
+     * both. Nominatim is a shared public service with a one-request-per-second policy, so MapService
+     * caches each reverse by rounded coordinate and language.
      */
     public Optional<PlaceResult> reverse(double lat, double lng, String lang) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/reverse")
