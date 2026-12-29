@@ -134,7 +134,7 @@ const api = http.createServer(async (req, res) => {
         };
         const offers = list
           .filter((r) => r.status === 'REQUESTED' && r.vehicleType === myType && !(r.declinedBy ?? []).includes(m[1]))
-          .map((r) => ({ ...r, ...riderInfo(r.riderId), offerExpiresAt: new Date(new Date(r.requestedAt).getTime() + 5 * 60000).toISOString() }));
+          .map((r) => ({ ...r, ...riderInfo(r.riderId), offerExpiresAt: new Date(new Date(r.requestedAt).getTime() + Number(process.env.OFFER_TTL_MIN ?? 5) * 60000).toISOString() }));
         return send(ok(offers));
       }
       return send(ok(list.filter((r) => r.driverId === m[1])));

@@ -16,6 +16,7 @@ import { PlaceSearchComponent } from '../../shared/place-search/place-search.com
 import { PlaceResult, Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
+import { LNumPipe } from '../../shared/lnum.pipe';
 import { I18nService, Lang } from '../../core/i18n.service';
 
 type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
@@ -23,7 +24,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
 @Component({
   selector: 'app-driver-home',
   standalone: true,
-  imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
+  imports: [CurPipe, LNumPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
     <app-map #map (tapped)="onMapTap($event)" (driverMoved)="onDriverMoved($event)" />
 
@@ -96,7 +97,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
         }
         <button class="cta" type="button" data-testid="go-online" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
-          <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
+          <p class="earnings">{{ todayEarnings() | lnum: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
         }
       </div>
     }
@@ -148,12 +149,12 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
           @if (activeRide()?.proposedFare; as proposed) {
             <div class="fare-block">
               <span class="fare-label">{{ 'driver.proposedFare' | t }}</span>
-              <strong class="fare-num" data-testid="req-fare">{{ proposed | number: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
+              <strong class="fare-num" data-testid="req-fare">{{ proposed | lnum: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
             </div>
           } @else if (activeRide()?.estimatedFare; as estimate) {
             <div class="fare-block">
               <span class="fare-label">{{ 'driver.estimatedFare' | t }}</span>
-              <strong class="fare-num" data-testid="req-fare">{{ estimate | number: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
+              <strong class="fare-num" data-testid="req-fare">{{ estimate | lnum: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
             </div>
           }
           <div class="chips">
@@ -176,7 +177,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
               }
               @if (pickupKm(); as km) {
                 <span class="stop-meta" data-testid="req-pickup-distance">
-                  <bdi>{{ km | number: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
+                  <bdi>{{ km | lnum: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | lnum: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
                 </span>
               } @else {
                 <span class="stop-meta">{{ 'common.loading' | t }}…</span>
@@ -193,8 +194,8 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
               }
               @if (activeRide()?.distanceKm; as km) {
                 <span class="stop-meta" data-testid="req-distance">
-                  {{ 'driver.tripDistance' | t }}: <bdi>{{ km | number: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
-                  @if (tripMinutes(); as mins) { · <bdi>{{ mins | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> }
+                  {{ 'driver.tripDistance' | t }}: <bdi>{{ km | lnum: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
+                  @if (tripMinutes(); as mins) { · <bdi>{{ mins | lnum: '1.0-0' }} {{ 'unit.min' | t }}</bdi> }
                 </span>
               }
             </div>
@@ -207,12 +208,12 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <strong data-testid="req-rider-name">{{ riderName() }}</strong>
             <span class="rider-meta">
               @if (riderRating(); as rating) {
-                <span class="rating" data-testid="req-rider-rating"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>{{ rating | number: '1.1-1' }}</span>
+                <span class="rating" data-testid="req-rider-rating"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>{{ rating | lnum: '1.1-1' }}</span>
               } @else {
                 <span class="rating new" data-testid="req-rider-rating">{{ 'drv.newRider' | t }}</span>
               }
               @if (riderTrips(); as trips) {
-                <span class="trips" data-testid="req-rider-trips">· {{ trips | number: '1.0-0' }} {{ 'drv.trips' | t }}</span>
+                <span class="trips" data-testid="req-rider-trips">· {{ trips | lnum: '1.0-0' }} {{ 'drv.trips' | t }}</span>
               }
             </span>
           </div>
@@ -227,7 +228,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
         } @else {
           <button class="cta" type="button" data-testid="accept-request" (click)="accept()">
             {{ 'drv.accept' | t }}
-            @if (offerAmount(); as amount) { · {{ amount | number: '1.0-0' }} {{ 'unit.egp' | t }} }
+            @if (offerAmount(); as amount) { · {{ amount | lnum: '1.0-0' }} {{ 'unit.egp' | t }} }
           </button>
           <div class="counter-row">
             <input #counterInput type="number" inputmode="decimal" min="35" [placeholder]="'driver.counterPlaceholder' | t" />
@@ -279,7 +280,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
       <div class="sheet center">
         <h2>{{ 'drv.tripCompleted' | t }}</h2>
         @if (activeRide()?.fare; as fare) {
-          <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</p>
+          <p class="fare">{{ fare.totalAmount | lnum: '1.2-2' }} {{ fare.currency | cur }}</p>
         }
         @if (activeRide()?.endedEarly) {
           <p class="dim" data-testid="ended-early-note">{{ 'drv.endedEarlyNote' | t }}: {{ endReasonText() | t }}</p>

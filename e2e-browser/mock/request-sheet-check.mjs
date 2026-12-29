@@ -31,6 +31,9 @@ const watch = (page, label) => {
   });
   page.on('response', (r) => {
     if (r.url().includes('/api/') && r.status() >= 400) console.log('NET', r.status(), r.request().method(), r.url());
+    if (r.url().includes('/api/maps/reverse')) {
+      r.text().then((t) => console.log('REVERSE', r.url().split('?')[1], t.slice(0, 160).replace(/\s+/g, ' '))).catch(() => {});
+    }
   });
 };
 
@@ -162,6 +165,7 @@ try {
   const norm = (v) => v.replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
   let firstDropoff = null;
 
+
   for (const combo of combos) {
     const ctx = await context(combo.lang, combo.theme, combo.viewport, DRIVER_POS);
     await ctx.addInitScript(([lang, theme]) => {
@@ -180,9 +184,21 @@ try {
       ok(earlyTag === 1, `${combo.tag}: the fallback tag is on screen at first paint, before any lookup (${earlyDropoff})`);
       await shot(page, `${PREFIX}-${combo.tag}-first-paint`);
     }
-    await page.waitForTimeout(Number(process.env.SETTLE_MS ?? 1200));
+    await page.waitForFunction(() => {
+      const isCoords = (v) => /^[\d.]+,\s*[\d.]+$/.test((v || '').trim());
+      const p = document.querySelector('[data-testid=req-pickup-address]');
+      const d = document.querySelector('[data-testid=req-dropoff-address]');
+      const ok = (el) => el && el.textContent.trim().length > 0 && !isCoords(el.textContent);
+      return ok(p) && ok(d);
+    }, null, { timeout: 20000 }).catch(() => console.log('WARN addresses still not resolved after 20s'));
+    await page.waitForTimeout(Number(process.env.SETTLE_MS ?? 400));
 
     const text = await page.locator('[data-testid=request-card]').innerText();
+    if (combo.lang === 'ar') {
+      const arabicIndic = text.match(/[\u0660-\u0669]+/g);
+      ok(!arabicIndic, `${combo.tag}: every number stays Latin in Arabic (${arabicIndic ? arabicIndic.join(',') : 'none'})`);
+    }
+    ok(/\d/.test((await page.locator('[data-testid=req-pickup-distance]').innerText())), `${combo.tag}: distance to pickup reads as a number`);
     console.log('CARD', combo.tag, JSON.stringify(text.replace(/\s+/g, ' ').slice(0, 400)));
     const pickup = await page.locator('[data-testid=req-pickup-address]').innerText();
     const dropoff = await page.locator('[data-testid=req-dropoff-address]').innerText();
@@ -197,6 +213,14 @@ try {
     ok(dropoff.length > 0, `${combo.tag}: drop-off address shown (${dropoff})`);
     if (firstDropoff === null) firstDropoff = norm(dropoff);
     ok(norm(dropoff) === firstDropoff, `${combo.tag}: the same trip names the same drop-off place in every language`);
+    for (const [stop, value] of [['pickup', pickup], ['drop-off', dropoff]]) {
+      if (combo.lang === 'en') ok(!/[\u0600-\u06FF]/.test(value), `${combo.tag}: no Arabic left in the English ${stop} (${value})`);
+      else ok(/[\u0600-\u06FF]/.test(value), `${combo.tag}: the Arabic ${stop} is Arabic, marked or not (${value})`);
+    }
+    if (combo.lang === 'en') {
+      const segments = dropoff.split(',').map((v) => v.trim()).filter(Boolean);
+      ok(segments.length >= 2, `${combo.tag}: the English drop-off still names more than a building (${dropoff})`);
+    }
     const pickupDistanceText = pickupDistance === 1 ? await page.locator('[data-testid=req-pickup-distance]').innerText() : '';
     ok(pickupDistance === 1, `${combo.tag}: distance to pickup shown (${pickupDistanceText})`);
     ok(/km|كم/.test(tripDistance), `${combo.tag}: trip distance and duration shown (${tripDistance})`);
@@ -206,6 +230,12 @@ try {
     ok(payment.length > 0, `${combo.tag}: payment method shown (${payment})`);
     ok(/^\d+:\d\d$/.test(countdown), `${combo.tag}: countdown shown (${countdown})`);
     await shot(page, `${PREFIX}-${combo.tag}`);
+    if (process.env.EXPECT_EXPIRED) {
+      await page.waitForSelector('[data-testid=offer-expired]', { timeout: 25000 });
+      const acceptGone = await page.locator('[data-testid=accept-request]').count() === 0;
+      ok(acceptGone, `${combo.tag}: once the offer expires, Accept is gone and the sheet says so`);
+      await shot(page, `${PREFIX}-${combo.tag}-expired`);
+    }
     await ctx.close();
   }
 
