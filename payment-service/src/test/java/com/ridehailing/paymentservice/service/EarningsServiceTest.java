@@ -235,8 +235,8 @@ class EarningsServiceTest {
         assertEquals(1, trips.items().size());
         assertEquals(newer, trips.items().get(0).id());
         assertEquals("CASH", trips.items().get(0).paymentMethod());
-        assertEquals("30.0000,31.0000", trips.items().get(0).fromLabel());
-        assertEquals("30.1000,31.1000", trips.items().get(0).toLabel());
+        assertNull(trips.items().get(0).fromLabel());
+        assertNull(trips.items().get(0).toLabel());
         // The coordinates travel with the label so the client can re-label the route itself.
         assertEquals(30.0, trips.items().get(0).pickupLat());
         assertEquals(31.0, trips.items().get(0).pickupLng());
@@ -244,6 +244,23 @@ class EarningsServiceTest {
         assertEquals(31.1, trips.items().get(0).dropoffLng());
         assertNotNull(trips.items().get(0).startedAt());
         assertEquals(25L, trips.items().get(0).durationMin());
+    }
+
+    @Test
+    void theRidersOwnAddressLabelsTheTripInsteadOfItsCoordinates() {
+        UUID ride = UUID.randomUUID();
+        LocalDate day = LocalDate.of(2026, 12, 28);
+        when(rideEarningsClient.trips(DRIVER, day, day)).thenReturn(List.of(
+                factWithAddress(ride, "COMPLETED", at(2026, 12, 28, 9, 0), null,
+                        "شارع الجامع، كفر طحا", "ميدان شبرا الخيمة")));
+        when(paymentRepository.findSucceededForDriverBetween(eq(DRIVER), any(), any())).thenReturn(List.of(
+                payment(ride, "40.00", "0.00", "0.00", "CARD", at(2026, 12, 28, 9, 5))));
+        when(placeLabelClient.resolve(anyList())).thenReturn(Map.of());
+
+        EarningsTripsResponse trips = service.trips(DRIVER, day, day, 0, 20);
+
+        assertEquals("شارع الجامع، كفر طحا", trips.items().get(0).fromLabel());
+        assertEquals("ميدان شبرا الخيمة", trips.items().get(0).toLabel());
     }
 
     @Test
@@ -312,6 +329,11 @@ class EarningsServiceTest {
     }
 
     private static RideEarningsClient.TripFact fact(UUID rideId, String status, Instant completedAt, String cancelledBy) {
+        return factWithAddress(rideId, status, completedAt, cancelledBy, null, null);
+    }
+
+    private static RideEarningsClient.TripFact factWithAddress(
+            UUID rideId, String status, Instant completedAt, String cancelledBy, String from, String to) {
         return new RideEarningsClient.TripFact(
                 rideId,
                 status,
@@ -323,7 +345,9 @@ class EarningsServiceTest {
                 30.0,
                 31.0,
                 30.1,
-                31.1);
+                31.1,
+                from,
+                to);
     }
 
     private static Instant at(int year, int month, int day, int hour, int minute) {
