@@ -55,8 +55,8 @@ const SERVICES = ['RIDES', 'PEOPLE', 'MONEY'] as const;
                 <strong>{{ actionLabel(line.action) }}</strong>
                 <span class="target mono" dir="ltr">{{ line.targetType }} · {{ shortId(line.targetId) }}</span>
               </span>
-              <span class="actor">{{ line.actorEmail }}</span>
-              <span class="reason">{{ line.reason }}</span>
+              <span class="actor" dir="ltr">{{ line.actorEmail }}</span>
+              <span class="reason" dir="auto">{{ line.reason }}</span>
             </div>
           }
         </div>

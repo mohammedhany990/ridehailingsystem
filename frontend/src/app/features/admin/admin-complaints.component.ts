@@ -43,7 +43,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
                     <strong>{{ categoryLabel(row.category) }}</strong>
                     <span class="pill" [class]="'pill ' + row.status">{{ statusLabel(row.status) }}</span>
                   </div>
-                  <span>{{ row.body }}</span>
+                  <span dir="auto">{{ row.body }}</span>
                 </div>
                 <span class="when">{{ row.createdAt | ldate: 'dateTime' }}</span>
               </button>
@@ -59,7 +59,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
             <span class="pill" [class]="'pill ' + d.complaint.status" data-testid="complaint-status">{{ statusLabel(d.complaint.status) }}</span>
             <span class="pill">{{ categoryLabel(d.complaint.category) }}</span>
           </div>
-          <p class="body" data-testid="complaint-body">{{ d.complaint.body }}</p>
+          <p class="body" dir="auto" data-testid="complaint-body">{{ d.complaint.body }}</p>
           <dl class="kv">
             <dt>{{ 'admin.ride' | t }}</dt>
             <dd><a class="mono" [routerLink]="['/admin/rides', d.complaint.rideId]" data-testid="complaint-ride">{{ d.complaint.rideId }}</a></dd>
@@ -74,7 +74,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
           @if (d.complaint.resolution) {
             <div class="resolution" data-testid="complaint-resolution">
               <strong>{{ 'admin.resolution' | t }}</strong>
-              <p>{{ d.complaint.resolution }}</p>
+              <p dir="auto">{{ d.complaint.resolution }}</p>
               <span class="meta">{{ d.complaint.resolvedByEmail }} · {{ d.complaint.resolvedAt | ldate: 'dateTime' }}</span>
             </div>
           }
@@ -100,7 +100,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
                     <strong>{{ actionLabel(entry.action) }}</strong>
                     <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
                   </div>
-                  <div class="reason">{{ entry.reason }}</div>
+                  <div class="reason" dir="auto">{{ entry.reason }}</div>
                   <div class="meta">{{ entry.actorEmail }}</div>
                 </div>
               }

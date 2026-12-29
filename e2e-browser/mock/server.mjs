@@ -531,6 +531,20 @@ function ensureAdminData() {
     };
     complaints.set(complaint.id, complaint);
   };
+  const seedAudit = (action, targetType, targetId, reason, minutesAgo) => {
+    const entry = {
+      id: 'au-seed-' + (adminAudit.length + 1), actorId: admin.id, actorEmail: admin.email, actorRole: 'ADMIN',
+      action, targetType, targetId, reason, details: null, createdAt: at(minutesAgo),
+    };
+    adminAudit.push(entry);
+    return entry;
+  };
+  seedAudit('RIDE_FORCE_COMPLETE', 'RIDE', older.id, 'Driver app froze at the drop-off, ride closed from the console', 2820);
+  seedAudit('DRIVER_RELEASED', 'DRIVER', d2.id, 'Driver stuck on an accepted ride after a network drop', 210);
+  accountAudit.push({ ...seedAudit('ACCOUNT_SUSPENDED', 'DRIVER', d3.id, 'Rider reported an unsafe drop-off, suspended pending review', 1560) });
+  adminAudit.pop();
+  accountAudit.push({ ...seedAudit('ACCOUNT_REINSTATED', 'DRIVER', d3.id, 'Reviewed the trip recording, reinstated with a warning', 640) });
+  adminAudit.pop();
   seedComplaint(stuck, 'SAFETY', 'Rider says the driver was on the phone the whole way and missed the turn.', 'OPEN', null);
   seedComplaint(paid, 'FARE', 'Rider was charged more than the quote shown before the trip.', 'IN_REVIEW', null);
   seedComplaint(older, 'ROUTE', 'Driver took a long detour through the market street.', 'RESOLVED', 'Fare adjusted by 15 EGP and the driver was reminded of the route policy.');

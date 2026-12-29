@@ -131,7 +131,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
                         <strong>{{ actionLabel(entry.action) }}</strong>
                         <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
                       </div>
-                      <div class="reason">{{ entry.reason }}</div>
+                      <div class="reason" dir="auto">{{ entry.reason }}</div>
                       <div class="meta">{{ entry.actorEmail }}</div>
                     </div>
                   }
@@ -159,7 +159,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
               <li>
                 <div class="step">{{ stepLabel(step.status) }}</div>
                 <div class="meta">{{ step.at | ldate: 'dateTime' }} · {{ actorLabel(step.actor) }}</div>
-                @if (step.note) { <div class="note">{{ step.note }}</div> }
+                @if (step.note) { <div class="note" dir="auto">{{ step.note }}</div> }
               </li>
             }
           </ul>
