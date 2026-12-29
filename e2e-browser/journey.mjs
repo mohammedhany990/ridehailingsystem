@@ -1258,6 +1258,11 @@ try {
   }
   await rider.waitForSelector('.locate-btn', { timeout: 30000 });
   await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+  // The shift is the server's state, not the tab's. A driver who reloads while online must come back
+  // online, otherwise dispatch routes requests to a phone that says it is off duty and the rider sits
+  // in "Finding your driver" until the offer expires.
+  expect(await driver.locator('[data-testid=go-online]').count() === 0,
+    'driver: reloading the page keeps an online driver online, because the shift lives on the server');
 
   // Losing the service is not the same failure as losing the network: the client comes back to a
   // session that never existed, and nothing replays what happened while it was down. Restart
