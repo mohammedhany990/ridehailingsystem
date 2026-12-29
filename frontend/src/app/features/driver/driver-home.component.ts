@@ -5,7 +5,7 @@ import { Subscription, finalize, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
-import { AddressService, formatAddress, storedLabel } from '../../core/address.service';
+import { AddressService, formatAddress, placeLanguage, storedLabel } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -405,7 +405,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     .fare-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 12px 0 14px; text-align: start; }
     .fare-block { display: flex; flex-direction: column; gap: 1px; }
     .fare-label { font-size: 11.5px; color: var(--text-dim); font-weight: 600; }
-    .fare-num { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+    .fare-num { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; white-space: nowrap; }
     .fare-num small { font-size: 13px; font-weight: 700; color: var(--text-dim); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
     .chip {
@@ -427,7 +427,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     .stop-text small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); font-weight: 700; }
     .stop-text strong { font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
     .stop-meta { font-size: 12px; color: var(--text-dim); }
-    .lang-tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 7px; align-self: flex-start; margin-top: 2px; }
+    .lang-tag { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--text-dim); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; align-self: flex-start; margin-top: 2px; }
     .rider-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; text-align: start; }
     .rider-row .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 15px; }
     .rider-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -1008,12 +1008,12 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     const lang = this.i18n.lang();
     if (stored && (keepStored || storedLang === lang)) {
       text.set(storedLabel(stored, lang));
-      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
+      fallback.set(placeLanguage(stored, lang));
       return;
     }
     if (stored) {
       text.set(storedLabel(stored, lang));
-      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
+      fallback.set(placeLanguage(stored, lang));
     } else {
       text.set('');
       fallback.set(null);

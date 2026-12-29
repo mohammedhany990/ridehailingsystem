@@ -53,7 +53,14 @@ export function storedLabel(text: string, lang: Lang): string {
     const script = scriptOf(part);
     return script === null || script === lang;
   });
-  return formatAddress([place, ...keep].join(', '), lang);
+  return formatAddress([`\u2068${place}\u2069`, ...keep].join(', '), lang);
+}
+
+/** The language the rider wrote their own place name in, when it is not the interface language. */
+export function placeLanguage(text: string, lang: Lang): Lang | null {
+  const place = text.split(/[,،]/)[0]?.trim() ?? '';
+  const script = scriptOf(place);
+  return script && script !== lang ? script : null;
 }
 
 @Injectable({ providedIn: 'root' })

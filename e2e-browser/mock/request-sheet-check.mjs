@@ -162,7 +162,7 @@ try {
   ];
   const wanted = (process.env.COMBOS ?? '').split(',').filter(Boolean);
   const combos = wanted.length ? all.filter((c) => wanted.includes(c.tag)) : all;
-  const norm = (v) => v.replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
+  const norm = (v) => v.replace(/[\u2068\u2069]/g, '').replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
   const place = (v) => norm(v.split(/[,،]/)[0] || '');
   let firstDropoff = null;
 
