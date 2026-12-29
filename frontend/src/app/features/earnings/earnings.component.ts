@@ -10,7 +10,7 @@ import {
   EarningsTotals,
 } from '../../core/earnings.service';
 import { I18nService, Lang } from '../../core/i18n.service';
-import { AddressService, cleanLabel, composeAddress, firstPart, languageOf } from '../../core/address.service';
+import { AddressService, cleanLabel, composeAddress, languageOf } from '../../core/address.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { EarningsChartComponent } from './earnings-chart.component';
@@ -625,8 +625,13 @@ export class EarningsComponent implements OnInit {
     // let the geocoder contribute only the parts it answered in this language, the same way the ride
     // sheet does, so the destination never reads identical to the origin.
     if (text) {
-      const composed = geocoded ? composeAddress(firstPart(text), text, geocoded, lang) : '';
-      return composed || cleanLabel(text, lang) || text;
+      // The heading is a stored part only when it is already in this language. A stored place name in
+      // the other script would put an English run inside an Arabic row (or the reverse), so in that
+      // case the geocode carries the row and the stored parts are used only where they match.
+      const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
+      const heading = parts.find((part) => languageOf(part) === lang) ?? '';
+      const composed = geocoded ? composeAddress(heading, text, geocoded, lang) : '';
+      return composed || cleanLabel(text, lang) || geocoded || text;
     }
     return geocoded || null;
   }
