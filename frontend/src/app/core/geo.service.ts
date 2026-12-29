@@ -69,7 +69,7 @@ export class GeoService {
   async remember(p: GeoPoint, label?: string): Promise<string | undefined> {
     this.save(p, label, label ? this.i18n.lang() : undefined);
     if (label) return label;
-    const found = await this.addresses.label(p.lat, p.lng);
+    const found = await this.addresses.label(p.lat, p.lng, this.i18n.lang());
     const cur = this.saved();
     if (found && cur && cur.lat === p.lat && cur.lng === p.lng) this.save(p, found.text, found.language);
     return found?.text;

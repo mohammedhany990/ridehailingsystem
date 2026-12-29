@@ -175,7 +175,7 @@ export class LocationSetterComponent {
       this.suspect.set(r.fix.accuracy > SUSPECT_ACCURACY_M || far);
       this.state.set('confirm');
       this.previewed.emit(r.fix);
-      const found = await this.addresses.label(r.fix.lat, r.fix.lng);
+      const found = await this.addresses.label(r.fix.lat, r.fix.lng, this.i18n.lang());
       if (my === this.seq && found) this.setLabel(found);
     });
   }
@@ -198,7 +198,7 @@ export class LocationSetterComponent {
   }
 
   private async fillLabel(p: GeoPoint): Promise<void> {
-    const found = await this.addresses.label(p.lat, p.lng);
+    const found = await this.addresses.label(p.lat, p.lng, this.i18n.lang());
     if (found && this.point === p) {
       this.setLabel(found);
       this.geo.save(p, found.text, found.language);
