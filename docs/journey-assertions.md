@@ -62,6 +62,19 @@ Arabic on the real stack and asserts three things about what it shows: that it r
 that no Arabic-Indic digit appears anywhere on the page, and that the total is a Latin-digit figure
 with its currency. It restores the driver's language to English before the next step.
 
+## The English earnings list - added
+
+The defect that actually shipped was Arabic route labels on the English earnings list, and the
+Arabic check above would not catch that coming back. The journey asserts the English earnings page
+carries no Arabic character at all, naming the first one it finds.
+
+## The journey's own floor - added
+
+The mock harness fails when it runs fewer checks than the trunk. The journey, which is the suite CI
+actually runs, had no such guard, and that is how a merge deleted assertions and still reported zero
+problems. It now prints its count with the floor and fails below it: raise the number when you add
+checks, never lower it to make a merge pass.
+
 ## Text helpers must not use strict locators
 
 `locator(selector).innerText()` returns `''` when the selector matches more than one element, which

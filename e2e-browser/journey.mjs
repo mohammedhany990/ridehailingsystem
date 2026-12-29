@@ -510,6 +510,10 @@ try {
   } else {
     expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page renders (seed missing, so only rendering is checked)');
   }
+  const enPage = await driver.locator('.page').innerText();
+  const firstArabic = (enPage.match(/[\u0621-\u064A][\u0621-\u064A\s]*/) ?? [''])[0].trim();
+  expect(!/[\u0621-\u064A]/.test(enPage),
+    `driver: the English earnings screen carries no Arabic text (found "${firstArabic}")`);
   await shot(driver, 'driver-14-earnings');
 
   // The Arabic earnings screen is where a stray Arabic-Indic digit would reach the driver, and until now
@@ -826,6 +830,15 @@ try {
   }
 }
 await browser.close();
-console.log(`\nJOURNEY SUMMARY: ${passed.length} checks passed, ${problems.length} problems`);
+// This is the suite CI actually runs, so it needs the guard the mock harness already has: without it
+// a merge can delete assertions and still report zero problems, which happened twice tonight.
+// The floor is what a full run reports with the journey's own seed. Raise it when you add checks;
+// never lower it to make a merge pass.
+const MIN_CHECKS = 189;
+const ran = passed.length + problems.length;
+if (ran < MIN_CHECKS) {
+  problems.push(`the journey ran ${ran} checks but the trunk runs ${MIN_CHECKS} - assertions were lost in a merge`);
+}
+console.log(`\nJOURNEY SUMMARY: ${passed.length} checks passed, ${problems.length} problems (${ran} checks, floor ${MIN_CHECKS})`);
 problems.forEach((p) => console.log(' - ' + p));
 process.exit(problems.length ? 1 : 0);
