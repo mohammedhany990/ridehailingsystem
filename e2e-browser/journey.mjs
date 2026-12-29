@@ -19,6 +19,7 @@ const problem = (m) => { console.log('FAIL ' + m); problems.push(m); };
 const expect = (cond, m) => { if (cond) note(m); else problem(m); return cond; };
 
 let expectNoDriver = false;
+let paidSeed = false;
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -308,6 +309,7 @@ try {
   await rider.waitForSelector('.paid-ok', { timeout: 60000 });
   await rider.waitForFunction(() => /RCT-/.test(document.querySelector('.paid-ok')?.textContent ?? ''), null, { timeout: 30000 });
   expect(true, 'rider: simulated test-mode payment and receipt shown');
+  paidSeed = true;
   expect(await rider.locator('button:has-text("Pay (test mode)")').count() === 0, 'rider: the pay button is gone once the ride is paid');
   const paymentMail = await mailFor((m) => `${m.To[0].Mailbox}@${m.To[0].Domain}` === RIDER.email
     && /payment/i.test(m.Content.Headers.Subject?.[0] ?? ''));
@@ -463,9 +465,23 @@ try {
   await shot(driver, 'driver-13-bell');
   await driver.click('[data-testid=bell]');
 
+  expect(paidSeed, 'seed: the rider paid a ride before earnings is checked, so the driver has a paid trip');
   await driver.goto(`${BASE}/earnings`, { waitUntil: 'networkidle' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
-  expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page shows the paid ride');
+  await driver.waitForTimeout(1500);
+  if (paidSeed) {
+    const netText = await driver.locator('[data-testid=earnings-net]').innerText().catch(() => '');
+    const netAmount = Number((netText.match(/[0-9]+(?:\.[0-9]+)?/) ?? ['0'])[0]);
+    expect(netAmount > 0, `driver: earnings shows a non-zero amount for the paid ride (${netText.trim() || 'no amount'})`);
+    const tripRows = await driver.locator('.trip').count();
+    expect(tripRows >= 1, `driver: earnings lists at least one trip row (${tripRows})`);
+    const fareText = tripRows ? await driver.locator('.trip .t-money b').first().innerText().catch(() => '') : '';
+    const fareAmount = Number((fareText.match(/[0-9]+(?:\.[0-9]+)?/) ?? ['0'])[0]);
+    expect(fareAmount > 0, `driver: the trip row shows its fare (${fareText.trim() || 'no fare'})`);
+    expect(!/\b1 trips\b/.test(await driver.locator('.page').innerText()), 'driver: trip count is singular where it should be');
+  } else {
+    expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page renders (seed missing, so only rendering is checked)');
+  }
   await shot(driver, 'driver-14-earnings');
   await driver.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
