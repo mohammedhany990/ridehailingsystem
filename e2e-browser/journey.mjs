@@ -423,8 +423,30 @@ try {
   await riderCancel();
   expect(true, 'rider: cancels a ride that nobody accepted');
 
+  // One failed poll must not freeze the driver's feed. Drop the first history request, then require
+  // that the next refresh still reaches the server and that a new offer still reaches the screen.
+  const feedHistory = '**/api/rides/driver/*/history';
+  const feed = { hits: 0, dropped: 0 };
+  await driver.route(feedHistory, async (route) => {
+    feed.hits += 1;
+    if (feed.dropped === 0) {
+      feed.dropped += 1;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+  const dropBy = Date.now() + 30000;
+  while (feed.dropped === 0 && Date.now() < dropBy) await driver.waitForTimeout(250);
+  expect(feed.dropped === 1, 'driver: the harness dropped one poll of the ride feed');
+  const retryBy = Date.now() + 45000;
+  while (feed.hits < 2 && Date.now() < retryBy) await driver.waitForTimeout(250);
+  expect(feed.hits >= 2, `driver: a refresh after the failed poll still reached the server (${feed.hits} requests)`);
+
   await requestStandardRide();
   await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  expect(true, 'driver: a new offer still reaches the screen after a failed poll');
+  await driver.unroute(feedHistory);
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await driver.reload({ waitUntil: 'networkidle' });
@@ -647,6 +669,90 @@ try {
   await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
   expect(true, 'rider: signs in with the password set through the reset screen');
   await shot(rider, 'rider-17-reset-signed-in');
+
+  // No code path may end in a blank screen or a swallowed error. A driver must never be shown the
+  // rider home while the role is unknown, and a failed driver profile call must be a state the
+  // driver can read and retry, not an empty screen.
+  const RIDER_MARKERS = '[data-testid=rider-map],[data-testid=rider-locate],[data-testid=pickup-search],[data-testid=destination-search],[data-testid=vehicle-sheet],[data-testid=trip-sheet]';
+  const watchFirstPaint = (ctx) => ctx.addInitScript(({ markers }) => {
+    const sightings = [];
+    window.__riderSightings = sightings;
+    const scan = () => {
+      if (!document.body) return;
+      const hit = document.querySelector(markers);
+      const whereTo = (document.body.textContent || '').includes('Where to?');
+      if (hit || whereTo) sightings.push({ marker: hit ? hit.getAttribute('data-testid') : null, whereTo, at: Math.round(performance.now()) });
+    };
+    scan();
+    document.addEventListener('DOMContentLoaded', () => {
+      scan();
+      new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    });
+    const timer = setInterval(scan, 20);
+    setTimeout(() => clearInterval(timer), 40000);
+  }, { markers: RIDER_MARKERS });
+
+  const guardDriver = { name: 'Guard Driver', email: `gd_${TS}@e2e.test`, phone: '+201000000003' };
+  const guardCtx = await mk({ width: 390, height: 844 });
+  const guard = await guardCtx.newPage();
+  await register(guard, guardDriver, 'DRIVER', 'guard');
+  await guard.waitForSelector('[data-testid=driver-setup]', { timeout: 30000 });
+  expect(true, 'guard: a new driver lands on the driver setup sheet');
+
+  await watchFirstPaint(guardCtx);
+  await guard.route('**/profile/me', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await guard.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await guard.waitForSelector('[data-testid=app-loading]', { timeout: 15000 });
+  const waitStates = [];
+  for (let i = 0; i < 4; i += 1) {
+    waitStates.push(await guard.evaluate(() => ({
+      loading: document.querySelectorAll('[data-testid=app-loading]').length,
+      rider: document.querySelectorAll('[data-testid=rider-map]').length,
+      whereTo: (document.body.textContent || '').includes('Where to?'),
+    })));
+    await guard.waitForTimeout(150);
+  }
+  await shot(guard, 'guard-01-loading');
+  expect(waitStates.every((st) => st.loading === 1), `guard: the shell holds a neutral loading state while the profile is in flight (${JSON.stringify(waitStates)})`);
+  expect(waitStates.every((st) => st.rider === 0 && !st.whereTo), 'guard: no rider screen while the role is still unknown');
+  await guard.waitForSelector('[data-testid=driver-setup]', { timeout: 30000 });
+  await guard.waitForTimeout(3000);
+  const guardSightings = await guard.evaluate(() => window.__riderSightings || []);
+  expect(guardSightings.length === 0, `guard: a driver session never paints the rider home, sampled from first paint (${JSON.stringify(guardSightings.slice(0, 3))})`);
+  await guard.unroute('**/profile/me');
+  await shot(guard, 'guard-02-driver-home');
+
+  let driverMeFailed = 0;
+  await guard.route('**/api/drivers/me', async (route) => {
+    if (driverMeFailed === 0) {
+      driverMeFailed += 1;
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'driver profile unavailable' }) });
+      return;
+    }
+    await route.continue();
+  });
+  await guard.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await guard.waitForSelector('[data-testid=driver-load-error]', { timeout: 30000 });
+  const loadErrorText = ((await guard.textContent('[data-testid=driver-load-error]')) ?? '').trim();
+  expect(loadErrorText.length > 20, `guard: a failed driver profile call shows a readable error ("${loadErrorText.slice(0, 120)}")`);
+  expect(await guard.locator('[data-testid=driver-retry]').count() === 1, 'guard: the failed driver profile offers a retry');
+  await shot(guard, 'guard-03-driver-error');
+  await guard.click('[data-testid=driver-retry]');
+  await guard.waitForSelector('[data-testid=driver-setup]', { timeout: 30000 });
+  expect(true, 'guard: retry after the failed profile call reaches the driver setup sheet');
+  await guard.unroute('**/api/drivers/me');
+  await shot(guard, 'guard-04-driver-after-retry');
+
+  // Control: the same sampling does catch the rider home in a rider session, so a clean driver run means something.
+  await watchFirstPaint(riderCtx);
+  await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
+  await rider.waitForTimeout(2000);
+  const controlSightings = await rider.evaluate(() => window.__riderSightings || []);
+  expect(controlSightings.length > 0, `guard control: the same sampling catches the rider home in a rider session (${controlSightings.length} samples)`);
 
   if (process.env.SHOT_TOUR === '1') {
     try {
