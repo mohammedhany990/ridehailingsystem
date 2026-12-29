@@ -313,6 +313,10 @@ const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
           <strong class="trip-status" data-testid="trip-status">{{ statusKey() | t }}</strong>
           @if (etaMin() !== null) {
             <span class="trip-eta" data-testid="trip-eta">{{ etaMin() | number: '1.0-0' }} {{ (ride()?.status === 'IN_PROGRESS' ? 'home.minRemaining' : 'home.eta') | t }}</span>
+          } @else {
+            <!-- The driver's position has not arrived yet. The slot says so in the interface language
+                 instead of leaving a gap or a zero: the rider is owed a reason, not a blank. -->
+            <span class="trip-eta" data-testid="trip-eta">{{ 'home.locatingDriver' | t }}</span>
           }
         </div>
 
