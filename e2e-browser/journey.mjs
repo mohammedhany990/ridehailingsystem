@@ -525,6 +525,16 @@ try {
   await driver.waitForSelector('.page h1', { timeout: 20000 });
   await driver.waitForTimeout(1500);
   if (paidSeed) {
+    // The hero renders before the trips request comes back, so a row count read here can see zero rows
+    // on a ride that is there a moment later. Wait for the list to arrive, or for the screen to say
+    // itself empty, before counting.
+    await driver.waitForFunction(
+      () =>
+        document.querySelectorAll('.trip').length > 0 ||
+        !!document.querySelector('[data-testid=earnings-empty]'),
+      null,
+      { timeout: 20000 },
+    );
     const netText = await driver.locator('[data-testid=earnings-net]').innerText().catch(() => '');
     const netAmount = Number((netText.match(/[0-9]+(?:\.[0-9]+)?/) ?? ['0'])[0]);
     expect(netAmount > 0, `driver: earnings shows a non-zero amount for the paid ride (${netText.trim() || 'no amount'})`);
