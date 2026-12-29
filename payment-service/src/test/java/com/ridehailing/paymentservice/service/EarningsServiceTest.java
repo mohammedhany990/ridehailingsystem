@@ -175,6 +175,11 @@ class EarningsServiceTest {
         assertEquals(1, summary.months().get(0).days().size());
         assertEquals(0, summary.months().get(0).days().get(0).trips());
         assertEquals("EGP", summary.currency());
+        // A client reads the zone and the date from the response, so they are there even when
+        // there is nothing to report: an empty period is a page, not an error.
+        assertEquals("Africa/Cairo", summary.timeZone());
+        assertNotNull(summary.asOf());
+        LocalDate.parse(summary.asOf());
     }
 
     @Test
