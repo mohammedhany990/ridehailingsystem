@@ -2,6 +2,22 @@
 <html lang="en">
 <head>
   <script>window.global = window;</script>
+  <script>
+    // Paint the saved theme and language before the bundle loads, so the first frame is the one
+    // the person saved rather than the stylesheet's default.
+    (function () {
+      try {
+        var theme = localStorage.getItem('rh.theme');
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+        var lang = localStorage.getItem('rh.lang') === 'ar' ? 'ar' : 'en';
+        document.documentElement.setAttribute('lang', lang);
+        document.documentElement.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+      } catch (e) {}
+    })();
+  </script>
   <meta charset="utf-8">
   <title>Frontend</title>
   <base href="/">

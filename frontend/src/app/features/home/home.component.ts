@@ -10,6 +10,7 @@ const PAY_TIMEOUT_MS = 25000;
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverHomeComponent } from '../driver/driver-home.component';
 import { ProfileService } from '../../core/profile.service';
+import { AuthService } from '../../core/auth.service';
 import { RideService } from '../../core/ride.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
@@ -65,10 +66,12 @@ const TIERS: TierOption[] = [
             </div>
           }
     </ng-template>
-    @if (isDriver()) {
+    @if (!roleKnown()) {
+      <div class="role-loading" data-testid="home-loading"></div>
+    } @else if (isDriver()) {
       <app-driver-home />
     } @else {
-    <app-map #map (tapped)="onMapTap($event)" (pickupMoved)="onPickupMoved($event)" />
+    <app-map #map data-testid="rider-map" (tapped)="onMapTap($event)" (pickupMoved)="onPickupMoved($event)" />
 
     @if (stage() === 'pickup' || stage() === 'dropoff') {
       <div class="top-stack">
@@ -564,6 +567,7 @@ const TIERS: TierOption[] = [
     .lang-tag { align-self: flex-start; font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--text-dim); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-top: 2px; }
     .leg-text strong { font-size: 14px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .trip-meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; color: var(--text-dim); font-size: 12.5px; }
+    .role-loading { position: absolute; inset: 0; }
     .quiet-cancel { margin-top: 10px; align-self: center; background: none; border: none; color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
     .quiet-cancel:hover { color: var(--danger); }
     .grabber { width: 42px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto 12px; }
@@ -691,7 +695,11 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private profileService = inject(ProfileService);
   private addresses = inject(AddressService);
 
-  readonly isDriver = () => this.profileService.profile()?.role === 'DRIVER';
+  private auth = inject(AuthService);
+  /** The role is only acted on once the profile has answered; until then this screen stays neutral. */
+  readonly roleKnown = computed(() => this.profileService.roleKnown());
+  readonly role = computed(() => this.profileService.profile()?.role ?? this.auth.currentRole());
+  readonly isDriver = computed(() => this.role() === 'DRIVER');
   private api = inject(ApiService);
   private router = inject(Router);
 

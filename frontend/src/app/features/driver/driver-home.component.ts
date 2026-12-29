@@ -1,7 +1,7 @@
 import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Subscription, forkJoin, interval } from 'rxjs';
+import { Subscription, finalize, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
@@ -18,7 +18,7 @@ import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { I18nService, Lang } from '../../core/i18n.service';
 
-type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
+type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
 
 @Component({
   selector: 'app-driver-home',
@@ -26,6 +26,21 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
   imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
     <app-map #map (tapped)="onMapTap($event)" (driverMoved)="onDriverMoved($event)" />
+
+    @if (stage() === 'loading') {
+      <div class="sheet state-sheet" data-testid="driver-loading" role="status">
+        <span class="state-spinner" aria-hidden="true"></span>
+        <p class="dim">{{ 'drv.loading' | t }}</p>
+      </div>
+    }
+
+    @if (stage() === 'error') {
+      <div class="sheet state-sheet" data-testid="driver-load-error" role="alert">
+        <h2>{{ 'drv.loadFailedTitle' | t }}</h2>
+        <p class="dim" data-testid="driver-load-error-text">{{ profileErrorKey() ? (profileErrorKey() | t) : ('common.error' | t) }}</p>
+        <button class="cta" type="button" data-testid="driver-retry" (click)="loadProfile()">{{ 'common.retry' | t }}</button>
+      </div>
+    }
 
     @if (stage() === 'setup') {
       <div class="sheet setup-sheet" data-testid="driver-setup">
@@ -43,11 +58,11 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
           </div>
           @if (!hasProfile()) {
             <label for="lic">{{ 'drv.license' | t }}</label>
-            <input id="lic" formControlName="licenseNumber" />
+            <input id="lic" formControlName="licenseNumber" dir="ltr" />
           }
           @if (!editingVehicle()) {
             <label for="plate">{{ 'drv.plate' | t }}</label>
-            <input id="plate" formControlName="plateNumber" />
+            <input id="plate" formControlName="plateNumber" dir="ltr" />
           }
           <div class="two">
             <div><label for="make">{{ 'drv.make' | t }}</label><input id="make" formControlName="make" /></div>
@@ -301,6 +316,17 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
     .center { text-align: center; }
     .setup-sheet { max-height: calc(100dvh - 190px); overflow-y: auto; overscroll-behavior: contain; }
+    .state-sheet { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+    .state-sheet h2 { margin: 0; font-size: 17px; }
+    .state-sheet .dim { margin: 0; font-size: 13.5px; color: var(--text-dim); max-width: 34ch; }
+    .state-sheet .cta { width: 100%; }
+    .state-spinner {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid var(--line); border-top-color: var(--brand-strong);
+      animation: state-spin 0.8s linear infinite;
+    }
+    @keyframes state-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .state-spinner { animation-duration: 2.4s; } }
     .vt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-bottom: 14px; }
     .vt { display: flex; flex-direction: column; gap: 2px; text-align: start; padding: 10px 12px; min-height: 56px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
     .vt span { font-size: 11.5px; color: var(--text-dim); }
@@ -452,7 +478,9 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private fb = inject(FormBuilder);
   private i18n = inject(I18nService);
 
-  readonly stage = signal<DriverStage>('offline');
+  readonly stage = signal<DriverStage>('loading');
+  /** A translation key, not text: a stored string would freeze in the language it failed in. */
+  readonly profileErrorKey = signal('');
   readonly activeRide = signal<Ride | null>(null);
   readonly confirmCancel = signal(false);
   readonly confirmEndEarly = signal(false);
@@ -615,6 +643,19 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.loadProfile();
+    this.loadEarnings();
+    this.loadPaymentMethod();
+  }
+
+  /**
+   * Every terminal path of the driver's own profile call gets a state the driver can read:
+   * loading while it is in flight, setup when there is no profile yet, and a retryable error
+   * when the call fails. Never a stage that draws nothing and never a silent guess.
+   */
+  loadProfile(): void {
+    this.profileErrorKey.set('');
+    this.stage.set('loading');
     this.applySetupMode();
     this.driverService.myProfile().subscribe({
       next: (p) => {
@@ -627,11 +668,23 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       error: (err) => {
         this.hasProfile.set(false);
         this.applySetupMode();
-        this.stage.set(err?.status === 404 ? 'setup' : 'offline');
+        if (err?.status === 404) {
+          this.stage.set('setup');
+          return;
+        }
+        this.profileErrorKey.set(this.loadErrorKey(err));
+        this.stage.set('error');
       },
     });
-    this.loadEarnings();
-    this.loadPaymentMethod();
+  }
+
+  private loadErrorKey(err: unknown): string {
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 0) return 'err.network';
+    if (status === 401) return 'err.unauthorized';
+    if (status === 403) return 'err.forbidden';
+    if (status === 429) return 'err.tooMany';
+    return 'drv.loadFailed';
   }
 
   private loadPaymentMethod(): void {
@@ -790,7 +843,10 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     forkJoin({
       history: this.driverService.rides(driverId),
       pending: this.driverService.pending(driverId),
-    }).subscribe({
+    })
+      // Release the latch on every terminal path: a failed poll must not freeze the driver's feed.
+      .pipe(finalize(() => { this.refreshing = false; }))
+      .subscribe({
       next: ({ history, pending }) => {
         const active = history.find((r) => r.status === 'IN_PROGRESS' || r.status === 'ACCEPTED');
         if (active) {
@@ -825,7 +881,6 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       },
       error: () => {},
-      complete: () => { this.refreshing = false; },
     });
   }
 

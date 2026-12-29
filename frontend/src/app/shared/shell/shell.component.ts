@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TPipe } from '../t.pipe';
 import { ToastHostComponent } from '../toast/toast-host.component';
@@ -15,6 +15,12 @@ import { ProfileService } from '../../core/profile.service';
   standalone: true,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, ToastHostComponent],
   template: `
+    @if (!roleKnown()) {
+      <div class="app-loading" data-testid="app-loading" role="status" [attr.aria-label]="'common.loading' | t">
+        <span class="app-loading-spinner" aria-hidden="true"></span>
+        <span class="app-loading-label">{{ 'common.loading' | t }}</span>
+      </div>
+    } @else {
     <div class="shell">
       <header class="topbar">
         <span class="brand">{{ 'app.name' | t }}</span>
@@ -63,13 +69,13 @@ import { ProfileService } from '../../core/profile.service';
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
           <span>{{ 'nav.trips' | t }}</span>
         </a>
-        @if (auth.currentRole() === 'DRIVER') {
+        @if (role() === 'DRIVER') {
           <a routerLink="/earnings" routerLinkActive="active">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 6.5c0-2-2.2-3-5-3s-5 1-5 3 2 2.8 5 3.5 5 1.5 5 3.5-2.2 3-5 3-5-1-5-3"/></svg>
             <span>{{ 'nav.earnings' | t }}</span>
           </a>
         }
-        @if (auth.currentRole() === 'ADMIN') {
+        @if (role() === 'ADMIN') {
           <a routerLink="/admin" routerLinkActive="active">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
             <span>{{ 'nav.admin' | t }}</span>
@@ -81,9 +87,22 @@ import { ProfileService } from '../../core/profile.service';
         </a>
       </nav>
     </div>
+    }
   `,
   styles: `
     .shell { display: flex; flex-direction: column; height: 100dvh; }
+    .app-loading {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      height: 100dvh; background: var(--bg); color: var(--text-dim);
+    }
+    .app-loading-spinner {
+      width: 26px; height: 26px; border-radius: 50%;
+      border: 2px solid var(--line); border-top-color: var(--brand-strong);
+      animation: app-loading-spin 0.8s linear infinite;
+    }
+    .app-loading-label { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
+    @keyframes app-loading-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .app-loading-spinner { animation-duration: 2.4s; } }
     .topbar {
       position: absolute; top: 0; left: 0; right: 0; z-index: 500;
       display: flex; justify-content: space-between; align-items: center;
@@ -143,11 +162,16 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private profile = inject(ProfileService);
 
+  /** No layout decision until the profile has answered: a driver must never see the rider home first. */
+  readonly roleKnown = computed(() => this.profile.roleKnown());
+  /** The profile's role, with the token's claim as the fallback when the profile request failed. */
+  readonly role = computed(() => this.profile.profile()?.role ?? this.auth.currentRole());
+
   ngOnInit(): void {
     this.notifications.refreshUnread().subscribe({ error: () => {} });
     this.notifications.load().subscribe({ error: () => {} });
     this.notifications.connect();
-    this.profile.load().subscribe({ error: () => {} });
+    this.profile.ensureLoaded().subscribe({ error: () => {} });
   }
 
   ngOnDestroy(): void {
