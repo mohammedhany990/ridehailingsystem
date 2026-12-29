@@ -184,6 +184,29 @@ try {
   const riderCtx = await mk({ width: 1440, height: 800 });
   const rider = await riderCtx.newPage();
   watch(rider, 'rider');
+  // Socket diagnostics, attached before the rider's first navigation: a listener added after the page
+  // has connected sees nothing, because the socket is already open. The /ws/ request log names the
+  // SockJS transport, which frames alone do not: sockjs falls back from websocket to xhr-streaming
+  // without saying so, and the two fail in different ways.
+  const socketFrames = [];
+  const consoleLines = [];
+  const socketLog = [];
+  const sockT0 = Date.now();
+  const mark = (what, extra = '') => socketLog.push(`${((Date.now() - sockT0) / 1000).toFixed(1)}s ${what}${extra}`);
+  rider.on('websocket', (ws) => {
+    mark('WS OPEN', ` ${ws.url()}`);
+    ws.on('framereceived', (f) => {
+      mark('WS recv', ` ${String(f.payload).slice(0, 140).replace(/\s+/g, ' ')}`);
+      socketFrames.push(`recv ${String(f.payload).slice(0, 180)}`);
+    });
+    ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
+    ws.on('close', () => mark('WS CLOSE'));
+    ws.on('socketerror', (e) => mark('WS ERROR', ` ${String(e).slice(0, 120)}`));
+  });
+  rider.on('request', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-req', ` ${r.method()} ${r.url().replace(BASE, '').slice(0, 140)}`); });
+  rider.on('response', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-res', ` ${r.status()} ${r.url().replace(BASE, '').slice(0, 140)}`); });
+  rider.on('requestfailed', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-failed', ` ${r.url().replace(BASE, '').slice(0, 140)} ${r.failure()?.errorText ?? ''}`); });
+  rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
   await register(rider, RIDER, 'RIDER', 'rider');
   await rider.waitForSelector('.locate-btn', { timeout: 30000 });
   await shot(rider, 'rider-03-home');
@@ -342,7 +365,22 @@ try {
   expect(await rider.locator('[data-testid=trip-dropoff]').count() === 1, 'rider: the on-the-way sheet shows the destination');
   expect(await rider.locator('[data-testid=cancel-ride]').count() === 1, 'rider: an accepted ride offers cancel');
 
+  // Parked-rider experiment: 40 seconds with no navigation and no interaction. If the session dies on
+  // its own the log says when; if it survives, the socket was never the thing closing and the earlier
+  // sessions died with the page loads the journey does between steps.
+  const parkFrom = socketLog.length;
+  mark('PARK START');
+  await rider.waitForTimeout(40000);
+  mark('PARK END');
+  console.log(`SOCKET LOG DURING PARK (${socketLog.length - parkFrom}):`);
+  socketLog.slice(parkFrom).forEach((l) => console.log(`  ${l}`));
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 1, 'rider: parked 40 s on the live trip, the screen still shows it');
+
   await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
+    route.request().method() === 'GET' ? route.abort() : route.continue());
+  // The notification catch-up poll is also a REST read of the same event, so blocking the ride GET
+  // alone would leave a second path open and a passing assertion would prove nothing about the socket.
+  await rider.route(/\/api\/notifications\/me$/, (route) =>
     route.request().method() === 'GET' ? route.abort() : route.continue());
   // Read what the screen says before the start, in whatever language the app resolved it to, rather
   // than comparing against a literal typed here: an English-only expectation would pass in English
@@ -354,6 +392,8 @@ try {
   socketFrames.slice(-25).forEach((f) => console.log(`  ${f}`));
   console.log(`RIDER CONSOLE (${consoleLines.length}):`);
   consoleLines.slice(-25).forEach((l) => console.log(`  ${l}`));
+  console.log(`SOCKET LOG (${socketLog.length}):`);
+  socketLog.forEach((l) => console.log(`  ${l}`));
   // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.
   // The sheet has to become something else, and lose the cancel control, on the socket alone.
   await settled(rider, () => {
@@ -380,6 +420,7 @@ try {
   await shot(rider, 'rider-08b-no-cancel-when-started');
   expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
   await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
+  await rider.unroute(/\/api\/notifications\/me$/);
   // The journey aborts the rider's ride polling above to prove the socket carries the accept, so the screen
   // can only leave ACCEPTED once that polling is restored. Assert the rule where it can be observed: with the
   // screen caught up, a started trip offers no cancel control.
@@ -390,10 +431,23 @@ try {
   await shot(rider, 'rider-08c-still-on-trip');
   await driver.waitForTimeout(7000);
   await shot(rider, 'rider-08-in-progress');
+  // The case the poll is the safety net for: the socket and every REST read are down when the trip
+  // ends, so the rider cannot know until it comes back. A real rider loses the socket to a tunnel, a
+  // backgrounded tab or a dead zone, and what matters is that the screen is right afterwards.
+  await riderCtx.setOffline(true);
+  mark('OFFLINE START');
   await driver.click('button:has-text("Complete trip")');
   await driver.waitForSelector('text=Trip completed', { timeout: 30000 });
   await shot(driver, 'driver-09-completed');
   expect(true, 'driver: accept, start, complete from the UI');
+  await rider.waitForTimeout(9000);
+  const offlineSheet = (await rider.evaluate(() => document.querySelector('.sheet')?.textContent ?? '')).trim();
+  expect(!/Pay/.test(offlineSheet), 'rider: with the socket and REST both down the screen cannot already show the trip as ended');
+  await shot(rider, 'rider-08d-offline');
+  await riderCtx.setOffline(false);
+  mark('OFFLINE END');
+  await rider.waitForSelector('button:has-text("Pay (test mode)")', { timeout: 90000 });
+  expect(true, 'rider: after the outage the screen caught up on its own, so the poll is the safety net it is meant to be');
 
   await rider.waitForSelector('button:has-text("Pay (test mode)")', { timeout: 90000 });
   await shot(rider, 'rider-09-done-pay');
@@ -428,16 +482,6 @@ try {
   await driver.click('button:has-text("Back online")');
 
   await rider.click('.rate ~ .ghost, button.ghost >> text=/Back/').catch(() => {});
-  // Diagnostics for the socket question, attached before the rider's first navigation: a listener
-  // added after the page has connected sees nothing, because the socket is already open.
-  const socketFrames = [];
-  const consoleLines = [];
-  rider.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => socketFrames.push(`recv ${String(f.payload).slice(0, 180)}`));
-    ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
-  });
-  rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
-
   await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.ride-card', { timeout: 30000 });
   expect(true, 'rider: trips history lists the ride');
