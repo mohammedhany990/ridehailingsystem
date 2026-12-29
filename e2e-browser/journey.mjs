@@ -909,17 +909,20 @@ try {
     await noHScroll(rider, `profile ${tag}`);
   }
 
+  // The driver's request card is the screen a driver acts on, so it is opened on purpose and measured
+  // at every size. Measuring it only when a pending offer happened to be up meant six layout checks
+  // silently did not run on the run that merged the socket work.
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
   for (const [w, h] of VIEWPORTS) {
     const tag = `${w}x${h}`;
     await driver.setViewportSize({ width: w, height: h });
-    await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await driver.waitForSelector('.sheet, .pill', { timeout: 30000 });
     await driver.waitForTimeout(500);
     await shot(driver, `matrix-${tag}-driver-home`);
     await noHScroll(driver, `driver home ${tag}`);
-    const hasSheet = await driver.$('.sheet');
-    if (hasSheet) await noOverlapWithNav(driver, '.sheet .cta', `driver sheet ${tag}`);
+    await noOverlapWithNav(driver, '.request-card .cta', `driver request card ${tag}`);
   }
+  await riderCancel();
   await driver.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.stats', { timeout: 30000 });
   await settled(driver, () => /\d\.\d/.test(document.querySelector('.stats')?.textContent ?? ''), 'the driver rating is a figure');
@@ -1310,7 +1313,10 @@ try {
   await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 });
   await driver.goto('about:blank');
   mark('GHOST START');
-  await rider.waitForTimeout(18000);
+  // The window is the production 90 s on purpose: shortening it for the test would leave the value
+  // that actually ships unproven, and the API-level suite seeds a driver with a single location
+  // update, so a short window made that suite refuse its own ride.
+  await rider.waitForTimeout(95000);
   const ghostToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
   const ghostRes = await rider.request.post(`${BASE}/api/rides/request`, {
     headers: { Authorization: `Bearer ${ghostToken}`, 'Content-Type': 'application/json' },
