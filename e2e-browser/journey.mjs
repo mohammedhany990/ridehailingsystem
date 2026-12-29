@@ -1,3 +1,6 @@
+// Navigation waits on the load event and then on the element the next assertion reads. Never on
+// networkidle: the app holds a live notification socket and polls it, so the page can legitimately
+// never be idle, and waiting for idle turns a working screen into a 30-second timeout.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'fs';
 
@@ -78,7 +81,8 @@ async function mailFor(predicate, tries = 25) {
 }
 
 async function register(page, user, role, tag) {
-  await page.goto(`${BASE}/register`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/register`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.role-switch', { timeout: 30000 });
   await page.click(role === 'DRIVER' ? 'text=I want to drive' : 'text=I want a ride');
   await page.fill('#name', user.name);
   await page.fill('#email', user.email);
@@ -101,7 +105,8 @@ async function register(page, user, role, tag) {
 }
 
 async function login(page, user, tag) {
-  if (!/\/login/.test(page.url())) await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+  if (!/\/login/.test(page.url())) await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#email', { timeout: 30000 });
   await page.fill('#email', user.email);
   await page.fill('#password', PASS);
   await page.click('button.submit');
@@ -362,13 +367,13 @@ try {
   await driver.click('button:has-text("Back online")');
 
   await rider.click('.rate ~ .ghost, button.ghost >> text=/Back/').catch(() => {});
-  await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.ride-card', { timeout: 30000 });
   expect(true, 'rider: trips history lists the ride');
   await shot(rider, 'rider-11-trips');
 
   const requestStandardRide = async () => {
-    await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     await rider.waitForSelector('.locate-btn', { timeout: 20000 });
     await rider.click('.locate-btn');
     await rider.waitForSelector('.hint-card >> text=Dropoff', { timeout: 15000 });
@@ -405,7 +410,7 @@ try {
   expect(/Breakdown/i.test(riderNote), `rider: the receipt says why the trip ended early ("${riderNote}")`);
   await shot(rider, 'rider-11c-ended-early');
   await driver.click('button:has-text("Back online")');
-  await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.ride-card', { timeout: 30000 });
   expect(true, 'rider: the early-ended trip is in the history');
 
@@ -449,7 +454,7 @@ try {
   await driver.unroute(feedHistory);
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
-  await driver.reload({ waitUntil: 'networkidle' });
+  await driver.reload({ waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 60000 });
   expect(true, 'driver: reload during an accepted ride resumes it (Start trip still offered)');
   await rider.waitForTimeout(4000);
@@ -516,7 +521,7 @@ try {
   await driver.click('[data-testid=bell]');
 
   expect(paidSeed, 'seed: the rider paid a ride before earnings is checked, so the driver has a paid trip');
-  await driver.goto(`${BASE}/earnings`, { waitUntil: 'networkidle' });
+  await driver.goto(`${BASE}/earnings`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
   await driver.waitForTimeout(1500);
   if (paidSeed) {
@@ -581,7 +586,7 @@ try {
   // only the mock harness checked it, so main's CI proved the English list and assumed the Arabic one.
   // This asserts what the screen shows, in Arabic, on the real stack.
   await driver.evaluate(() => localStorage.setItem('rh.lang', 'ar'));
-  await driver.goto(`${BASE}/earnings`, { waitUntil: 'networkidle' });
+  await driver.goto(`${BASE}/earnings`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
   await driver.waitForTimeout(1500);
   const arPage = await driver.locator('.page').innerText();
@@ -593,12 +598,13 @@ try {
     `driver: the Arabic earnings total is a Latin-digit figure with its currency (${arNet || 'nothing'})`);
   await shot(driver, 'driver-14b-earnings-ar');
   await driver.evaluate(() => localStorage.setItem('rh.lang', 'en'));
-  await driver.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await driver.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
   expect(/COMPLETED/i.test(await driver.locator('.page').innerText()), 'driver: trips list shows the completed ride');
-  await driver.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await driver.waitForSelector('.bottom-nav', { timeout: 30000 });
 
-  await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+  await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.save', { timeout: 15000 });
   await rider.fill('input[formcontrolname=name]', 'Journey Rider Renamed');
   await rider.click('.save');
@@ -637,7 +643,7 @@ try {
     const tag = `${w}x${h}`;
     await rider.setViewportSize({ width: w, height: h });
 
-    await rider.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     await rider.waitForSelector('.locate-btn', { timeout: 20000 });
     await noHScroll(rider, `rider home ${tag}`);
     await tapTargets(rider, '.locate-btn, .bottom-nav a', `rider home ${tag}`);
@@ -660,12 +666,12 @@ try {
     const top = await rider.evaluate(() => document.querySelector('.sheet').getBoundingClientRect().top);
     expect(top >= 0, `rider sheet ${tag}: sheet top inside viewport (${Math.round(top)})`);
 
-    await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+    await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
     await rider.waitForSelector('.ride-card', { timeout: 20000 });
     await shot(rider, `matrix-${tag}-trips`);
     await noHScroll(rider, `trips ${tag}`);
 
-    await rider.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+    await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
     await rider.waitForSelector('.logout', { timeout: 20000 });
     await rider.evaluate(() => document.querySelector('.content').scrollTo(0, 99999));
     await rider.waitForTimeout(300);
@@ -677,7 +683,7 @@ try {
   for (const [w, h] of VIEWPORTS) {
     const tag = `${w}x${h}`;
     await driver.setViewportSize({ width: w, height: h });
-    await driver.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     await driver.waitForSelector('.sheet, .pill', { timeout: 30000 });
     await driver.waitForTimeout(500);
     await shot(driver, `matrix-${tag}-driver-home`);
@@ -685,7 +691,7 @@ try {
     const hasSheet = await driver.$('.sheet');
     if (hasSheet) await noOverlapWithNav(driver, '.sheet .cta', `driver sheet ${tag}`);
   }
-  await driver.goto(`${BASE}/profile`, { waitUntil: 'networkidle' });
+  await driver.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.stats', { timeout: 30000 });
   const driverStats = ((await driver.textContent('.stats').catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
   expect(/3\.0/.test(driverStats), `driver: profile shows the real rating average (${driverStats})`);
