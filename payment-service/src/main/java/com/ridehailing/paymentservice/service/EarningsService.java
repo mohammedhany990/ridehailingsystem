@@ -133,8 +133,8 @@ public class EarningsService {
             items.add(new EarningsTripRow(
                     earning.rideId(),
                     iso(earning.startedAt()),
-                    labelFor(labels, earning.pickupLat(), earning.pickupLng()),
-                    labelFor(labels, earning.dropoffLat(), earning.dropoffLng()),
+                    labelFor(labels, earning.pickupAddress(), earning.pickupLat(), earning.pickupLng()),
+                    labelFor(labels, earning.dropoffAddress(), earning.dropoffLat(), earning.dropoffLng()),
                     earning.pickupLat(),
                     earning.pickupLng(),
                     earning.dropoffLat(),
@@ -172,7 +172,9 @@ public class EarningsService {
             Double pickupLat,
             Double pickupLng,
             Double dropoffLat,
-            Double dropoffLng
+            Double dropoffLng,
+            String pickupAddress,
+            String dropoffAddress
     ) {
     }
 
@@ -245,7 +247,9 @@ public class EarningsService {
                     fact.pickupLat(),
                     fact.pickupLng(),
                     fact.dropoffLat(),
-                    fact.dropoffLng()));
+                    fact.dropoffLng(),
+                    fact.pickupAddress(),
+                    fact.dropoffAddress()));
         }
 
         earnings.sort(Comparator.comparing(Earning::at).reversed());
@@ -431,12 +435,12 @@ public class EarningsService {
         return coordinates;
     }
 
-    private String labelFor(Map<String, String> labels, Double lat, Double lng) {
-        String key = PlaceLabelClient.key(lat, lng);
-        if (key == null) {
-            return null;
+    private String labelFor(Map<String, String> labels, String stored, Double lat, Double lng) {
+        if (stored != null && !stored.isBlank()) {
+            return stored;
         }
-        return labels.getOrDefault(key, key);
+        String key = PlaceLabelClient.key(lat, lng);
+        return key == null ? null : labels.get(key);
     }
 
     private String currency() {

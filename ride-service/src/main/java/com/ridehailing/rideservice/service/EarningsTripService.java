@@ -46,7 +46,9 @@ public class EarningsTripService {
                     ride.getPickupLat(),
                     ride.getPickupLng(),
                     ride.getDropoffLat(),
-                    ride.getDropoffLng()));
+                    ride.getDropoffLng(),
+                    ride.getPickupAddress(),
+                    ride.getDropoffAddress()));
         }
         return facts;
     }
