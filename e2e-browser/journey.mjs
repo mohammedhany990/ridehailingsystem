@@ -2,6 +2,7 @@
 // networkidle: the app holds a live notification socket and polls it, so the page can legitimately
 // never be idle, and waiting for idle turns a working screen into a 30-second timeout.
 import { chromium } from 'playwright';
+import { execSync } from 'node:child_process';
 
 // A screen can render its boxes before the data that fills them arrives, so a read taken the moment a
 // selector exists can legitimately see an empty string or a zero count. Every read of fetched data
@@ -203,9 +204,32 @@ try {
     ws.on('close', () => mark('WS CLOSE'));
     ws.on('socketerror', (e) => mark('WS ERROR', ` ${String(e).slice(0, 120)}`));
   });
-  rider.on('request', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-req', ` ${r.method()} ${r.url().replace(BASE, '').slice(0, 140)}`); });
-  rider.on('response', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-res', ` ${r.status()} ${r.url().replace(BASE, '').slice(0, 140)}`); });
-  rider.on('requestfailed', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-failed', ` ${r.url().replace(BASE, '').slice(0, 140)} ${r.failure()?.errorText ?? ''}`); });
+  // The SockJS URL names the transport, and for the streaming transports the response only finishes
+  // when the session ends, so its duration is the session's life. A websocket upgrade finishes its
+  // handshake immediately, so its lifetime comes from the socket's own close event instead.
+  const wsKind = (u) => {
+    if (/\/websocket(\?|$)/.test(u)) return 'websocket';
+    if (u.includes('/xhr_streaming')) return 'xhr_streaming';
+    if (u.includes('/xhr_send')) return 'xhr_send';
+    if (/\/xhr(\?|$)/.test(u)) return 'xhr';
+    if (u.includes('/jsonp')) return 'jsonp';
+    return 'other';
+  };
+  const wsOpen = new Map();
+  const wsEnd = (url, how) => {
+    const s = wsOpen.get(url);
+    if (!s || s.kind === 'websocket') return;
+    wsOpen.delete(url);
+    mark('STREAM END', ` ${s.kind} lived ${((Date.now() - s.t) / 1000).toFixed(1)}s (${how})`);
+  };
+  rider.on('request', (r) => {
+    if (!r.url().includes('/ws/')) return;
+    wsOpen.set(r.url(), { t: Date.now(), kind: wsKind(r.url()) });
+    mark('HTTP ws-req', ` ${wsKind(r.url())} ${r.method()} ${r.url().replace(BASE, '').slice(0, 140)}`);
+  });
+  rider.on('response', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-res', ` ${wsKind(r.url())} ${r.status()}`); });
+  rider.on('requestfinished', (r) => { if (r.url().includes('/ws/')) wsEnd(r.url(), 'finished'); });
+  rider.on('requestfailed', (r) => { if (r.url().includes('/ws/')) wsEnd(r.url(), `failed ${r.failure()?.errorText ?? ''}`); });
   rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
   await register(rider, RIDER, 'RIDER', 'rider');
   await rider.waitForSelector('.locate-btn', { timeout: 30000 });
@@ -1185,6 +1209,57 @@ try {
       await rider.screenshot({ path: `${SHOTS}/ABORT-tour.png` }).catch(() => {});
     }
   }
+
+  // The screenshot tour leaves both pages in whatever language and theme it finished on, so put them
+  // back to English and light before a flow whose controls are matched by their English labels.
+  for (const p of [rider, driver]) {
+    await p.evaluate(() => {
+      localStorage.setItem('rh.lang', 'en');
+      localStorage.setItem('rh.theme', 'light');
+    });
+    await p.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  }
+  await rider.waitForSelector('.locate-btn', { timeout: 30000 });
+  await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+
+  // Losing the service is not the same failure as losing the network: the client comes back to a
+  // session that never existed, and nothing replays what happened while it was down. Restart
+  // notification-service under a live rider, make a state change happen while it is down, and require
+  // the rider's screen to be right afterwards.
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 60000 });
+  expect(true, 'restart: the rider is on an accepted ride before the service goes down');
+  mark('RESTART START');
+  const restartAt = Date.now();
+  let restartOk = true;
+  try {
+    execSync('docker compose -f ../docker-compose.yml -f ../docker-compose.e2e.yml restart notification-service',
+      { stdio: 'inherit', timeout: 240000 });
+  } catch (e) {
+    restartOk = false;
+    problem('restart: the harness could not restart notification-service: ' + e.message);
+  }
+  mark('RESTART DONE');
+  expect(restartOk, 'restart: notification-service was restarted under a live rider');
+  await driver.click('button:has-text("Start trip")');
+  await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
+  expect(true, 'restart: the trip started while the rider was cut off from the notification service');
+  const restartDeadline = Date.now() + 150000;
+  let caughtUp = false;
+  while (Date.now() < restartDeadline && !caughtUp) {
+    caughtUp = await rider.evaluate(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0);
+    if (!caughtUp) await rider.waitForTimeout(2000);
+  }
+  expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
+  await shot(rider, 'rider-13-after-restart');
+  mark('RESTART CAUGHT UP');
+  console.log(`SOCKET LOG (restart, last 30 of ${socketLog.length}):`);
+  socketLog.slice(-30).forEach((l) => console.log(`  ${l}`));
+  await driver.click('button:has-text("Complete trip")').catch(() => {});
+  await driver.waitForSelector('text=Trip completed', { timeout: 60000 }).catch(() => {});
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {
