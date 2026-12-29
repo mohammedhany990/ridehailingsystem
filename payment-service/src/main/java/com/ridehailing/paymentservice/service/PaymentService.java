@@ -112,6 +112,13 @@ public class PaymentService {
     @Transactional
     public ChargeResult initiateCharge(UUID paymentId, UUID riderId) {
         Payment payment = findOwned(paymentId, riderId);
+        if (payment.getStatus() == PaymentStatus.REQUIRES_CONFIRMATION) {
+            ChargeResult resumed = resumeCharge(payment);
+            if (resumed != null) {
+                return resumed;
+            }
+            payment = repository.findById(paymentId).orElseThrow();
+        }
         if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
             throw new IllegalStateException("Payment is not chargeable in state " + payment.getStatus());
         }
@@ -131,6 +138,34 @@ public class PaymentService {
         Payment current = repository.findById(paymentId).orElseThrow();
         current.setStripePaymentIntentId(intent.id());
         return new ChargeResult(repository.save(current), intent.clientSecret(), stripeGateway.enabled());
+    }
+
+    private ChargeResult resumeCharge(Payment payment) {
+        if (!stripeGateway.enabled()) {
+            return new ChargeResult(payment, null, false);
+        }
+        String intentId = payment.getStripePaymentIntentId();
+        if (intentId == null || intentId.isBlank()) {
+            return null;
+        }
+        Payment synced = syncStatus(intentId, stripeGateway.retrieveStatus(intentId));
+        if (synced.getStatus() == PaymentStatus.SUCCEEDED) {
+            return new ChargeResult(synced, null, true);
+        }
+        String clientSecret = stripeGateway.resumeClientSecret(intentId);
+        if (clientSecret == null || clientSecret.isBlank()) {
+            return null;
+        }
+        return new ChargeResult(synced, clientSecret, true);
+    }
+
+    public java.util.List<PaymentResponse> unsettledForRider(UUID riderId) {
+        return repository.findByRiderIdAndStatusInOrderByCreatedAtDesc(
+                        riderId,
+                        java.util.List.of(PaymentStatus.PENDING, PaymentStatus.REQUIRES_CONFIRMATION, PaymentStatus.FAILED))
+                .stream()
+                .map(PaymentResponse::from)
+                .toList();
     }
 
     public record ChargeResult(Payment payment, String clientSecret, boolean liveGateway) {

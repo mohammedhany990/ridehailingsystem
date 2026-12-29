@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { formatNumber } from '@angular/common';
 import { codeText } from './api-codes';
 
 export type Lang = 'en' | 'ar';
@@ -78,6 +79,9 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'loc.change': 'Change',
     'loc.set': 'Set my location',
     'loc.notSet': 'Location not set',
+    'drv.loading': 'Loading your driver profile',
+    'drv.loadFailedTitle': "We couldn't load your driver profile",
+    'drv.loadFailed': "We couldn't reach your driver profile. Check your connection and try again.",
     'drv.setup': 'Driver setup',
     'drv.setupHint': 'One-time: add your license and vehicle. Riders are matched to you by vehicle type.',
     'drv.license': 'License number',
@@ -126,6 +130,21 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'drv.riderCancelled': 'The rider cancelled the ride.',
     'driver.estimatedFare': 'Estimated fare',
     'driver.tripDistance': 'Trip distance',
+    'addr.fallbackAr': 'The rider wrote this place in Arabic',
+    'addr.fallbackEn': 'The rider wrote this place in English',
+    'drv.pickup': 'Pickup',
+    'drv.dropoff': 'Drop-off',
+    'drv.toPickup': 'to pickup',
+    'drv.rider': 'Rider',
+    'drv.trips': 'trips',
+    'drv.newRider': 'New rider',
+    'drv.payment': 'Payment',
+    'pay.methodCard': 'Card in app',
+    'pay.methodCardTest': 'Card in app (test)',
+    'drv.offerExpires': 'Offer expires in',
+    'drv.offerExpired': 'This offer expired',
+    'drv.offerExpiredHint': 'The rider\'s request timed out. New requests arrive while you are online.',
+    'drv.refreshOffers': 'Look for requests',
     'drv.headToPickup': 'Head to pickup',
     'drv.tripInProgress': 'Trip in progress',
     'drv.startTrip': 'Start trip',
@@ -158,6 +177,21 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'driver.sendOffer': 'Send offer',
     'driver.offerSent': 'Offer sent to rider',
     'home.driverOnWay': 'Driver on the way',
+    'home.driverArriving': 'Your driver is arriving',
+    'home.headingToDestination': 'On the way to your destination',
+    'home.minRemaining': 'min left',
+    'home.driver': 'Your driver',
+    'home.trips': 'trips',
+    'home.driverLoading': 'Loading driver details…',
+    'home.callDriver': 'Call',
+    'home.messageDriver': 'Message',
+    'home.qmAtPickup': 'I am at the pickup point',
+    'home.qmWait': 'Please wait a moment, I am coming',
+    'home.qmWhere': 'Where are you?',
+    'home.openSms': 'Open SMS',
+    'home.openWhatsapp': 'WhatsApp',
+    'home.tripPickup': 'Pickup',
+    'home.tripDropoff': 'Destination',
     'home.onTrip': 'On trip',
     'home.cancelRide': 'Cancel ride',
     'home.cancelFailed': 'Could not cancel the ride. Please try again.',
@@ -381,6 +415,16 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'admin.action.PAYOUT_MARKED_PAID': 'Payout marked paid',
     'nav.logout': 'Log out',
     'pay.testPay': 'Pay (test mode)',
+    'unpaid.badge': 'Unpaid trip',
+    'unpaid.owe': 'You still owe',
+    'unpaid.payNow': 'Pay now',
+    'unpaid.retry': 'Try again',
+    'unpaid.finish': 'Finish paying',
+    'unpaid.inProgress': 'Your card payment was started but not finished. Finish it here.',
+    'unpaid.failedNote': 'The last payment did not go through. You can try again.',
+    'unpaid.paid': 'Trip paid',
+    'unpaid.notCreated': 'The payment for this trip is still being prepared. Open it again in a moment.',
+    'unpaid.viewTrip': 'View trip',
     'pay.timeout': 'The payment service did not answer in time. If Stripe is enabled, check that the payment service can reach api.stripe.com and the keys are valid, then try again.',
     'pay.notReady': 'Your payment is not ready yet. Wait a few seconds and tap Pay again.',
     'pay.title': 'Card payment',
@@ -630,6 +674,9 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'loc.change': 'تغيير',
     'loc.set': 'حدد موقعي',
     'loc.notSet': 'الموقع غير محدد',
+    'drv.loading': 'جاري تحميل ملف السائق',
+    'drv.loadFailedTitle': 'تعذّر تحميل ملف السائق',
+    'drv.loadFailed': 'تعذّر الوصول إلى ملف السائق. تحقّق من الاتصال ثم حاول مرة أخرى.',
     'drv.setup': 'إعداد السائق',
     'drv.setupHint': 'مرة واحدة: أضف رخصتك ومركبتك. يتم ربطك بالركاب حسب نوع المركبة.',
     'drv.license': 'رقم الرخصة',
@@ -678,6 +725,21 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'drv.riderCancelled': 'ألغى الراكب الرحلة.',
     'driver.estimatedFare': 'الأجرة التقديرية',
     'driver.tripDistance': 'مسافة الرحلة',
+    'addr.fallbackAr': 'كتب الراكب هذا المكان بالعربية',
+    'addr.fallbackEn': 'كتب الراكب هذا المكان بالإنجليزية',
+    'drv.pickup': 'مكان الركوب',
+    'drv.dropoff': 'مكان النزول',
+    'drv.toPickup': 'للوصول للراكب',
+    'drv.rider': 'الراكب',
+    'drv.trips': 'رحلة',
+    'drv.newRider': 'راكب جديد',
+    'drv.payment': 'الدفع',
+    'pay.methodCard': 'بطاقة داخل التطبيق',
+    'pay.methodCardTest': 'بطاقة داخل التطبيق (تجريبي)',
+    'drv.offerExpires': 'ينتهي العرض خلال',
+    'drv.offerExpired': 'انتهت صلاحية العرض',
+    'drv.offerExpiredHint': 'انتهى وقت طلب الراكب. ستستقبل طلبات جديدة طالما أنت متصل.',
+    'drv.refreshOffers': 'ابحث عن طلبات',
     'drv.headToPickup': 'اتجه إلى نقطة الاستلام',
     'drv.tripInProgress': 'الرحلة جارية',
     'drv.startTrip': 'ابدأ الرحلة',
@@ -710,6 +772,21 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'driver.sendOffer': 'أرسل العرض',
     'driver.offerSent': 'تم إرسال العرض للراكب',
     'home.driverOnWay': 'السائق في الطريق',
+    'home.driverArriving': 'السائق على وشك الوصول',
+    'home.headingToDestination': 'في الطريق إلى وجهتك',
+    'home.minRemaining': 'دقيقة متبقية',
+    'home.driver': 'السائق',
+    'home.trips': 'رحلة',
+    'home.driverLoading': 'جارٍ تحميل بيانات السائق…',
+    'home.callDriver': 'اتصال',
+    'home.messageDriver': 'رسالة',
+    'home.qmAtPickup': 'أنا في نقطة الانطلاق',
+    'home.qmWait': 'لحظة من فضلك، أنا قادم',
+    'home.qmWhere': 'أنت فين؟',
+    'home.openSms': 'رسالة نصية',
+    'home.openWhatsapp': 'واتساب',
+    'home.tripPickup': 'الانطلاق',
+    'home.tripDropoff': 'الوجهة',
     'home.onTrip': 'في الرحلة',
     'home.cancelRide': 'إلغاء الرحلة',
     'home.cancelFailed': 'تعذر إلغاء الرحلة. حاول مرة أخرى',
@@ -933,6 +1010,16 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     'admin.action.PAYOUT_MARKED_PAID': 'تسجيل دفع مستحقات',
     'nav.logout': 'تسجيل الخروج',
     'pay.testPay': 'ادفع (وضع تجريبي)',
+    'unpaid.badge': 'رحلة غير مدفوعة',
+    'unpaid.owe': 'لسه عليك',
+    'unpaid.payNow': 'ادفع دلوقتي',
+    'unpaid.retry': 'حاول تاني',
+    'unpaid.finish': 'كمّل الدفع',
+    'unpaid.inProgress': 'الدفع بالبطاقة اتفتح وما اتكمّلش. كمّله من هنا.',
+    'unpaid.failedNote': 'آخر محاولة دفع ما نجحتش. تقدر تجرّب تاني.',
+    'unpaid.paid': 'الرحلة مدفوعة',
+    'unpaid.notCreated': 'دفعة الرحلة لسه بتتجهز. افتحها تاني بعد لحظة.',
+    'unpaid.viewTrip': 'اعرض الرحلة',
     'pay.timeout': 'خدمة الدفع لم ترد في الوقت المناسب. لو Stripe مفعّل تأكد إن خدمة الدفع توصل لـ api.stripe.com وإن المفاتيح صحيحة، وبعدها حاول تاني.',
     'pay.notReady': 'الدفع لسه مش جاهز. استنى كام ثانية واضغط ادفع تاني.',
     'pay.title': 'الدفع بالبطاقة',
@@ -1123,9 +1210,19 @@ export class I18nService {
     return typeof navigator !== 'undefined' && (navigator.language ?? '').toLowerCase().startsWith('ar') ? 'ar' : 'en';
   }
 
+  currencyWord(code: string | null | undefined): string {
+    if (!code) return '';
+    return code.toUpperCase() === 'EGP' ? this.t('unit.egp') : code;
+  }
+
+  money(amount: number | null | undefined, currency: string | null | undefined): string {
+    if (amount === null || amount === undefined) return '';
+    return `${formatNumber(amount, 'en-US', '1.2-2')} ${this.currencyWord(currency)}`.trim();
+  }
+
   receiptLine(r: { receiptNumber: string; amount: number; currency: string; status: string }): string {
     const state = this.t(r.status === 'SUCCEEDED' ? 'receipt.paid' : 'receipt.unpaid');
-    return `${state} · ${r.amount} ${r.currency} · ${this.t('receipt.no')} ${r.receiptNumber}`;
+    return `${state} · ${this.money(r.amount, r.currency)} · ${this.t('receipt.no')} ${r.receiptNumber}`;
   }
 
   api(err: unknown, fallbackKey = 'common.error'): string {

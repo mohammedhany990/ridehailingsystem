@@ -9,6 +9,7 @@ public interface StripeGateway {
     String retrieveStatus(String paymentIntentId);
 
     String refund(String paymentIntentId, BigDecimal amount, String idempotencyKey);
+    String resumeClientSecret(String paymentIntentId);
 
     boolean enabled();
 }

@@ -3,7 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AdminActionOutcome, AdminMoneyAuditRow, AdminPayment, AdminRideDetail, AdminService, AdminUserRow } from '../../core/admin.service';
 import { I18nService } from '../../core/i18n.service';
-import { PlaceService } from '../../core/place.service';
+import { AddressService } from '../../core/address.service';
 import { ToastService } from '../../core/toast.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
@@ -239,7 +239,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
 })
 export class AdminRideDetailComponent implements OnInit {
   private admin = inject(AdminService);
-  private places = inject(PlaceService);
+  private addresses = inject(AddressService);
   private route = inject(ActivatedRoute);
   private i18n = inject(I18nService);
   private toast = inject(ToastService);
@@ -414,11 +414,11 @@ export class AdminRideDetailComponent implements OnInit {
     const detail = this.detail();
     if (!detail) return;
     const { pickupLat, pickupLng, dropoffLat, dropoffLng } = detail.ride;
-    const pickup = await this.places.reverse(pickupLat, pickupLng, this.i18n.lang());
-    this.pickupLabel.set(pickup ?? '');
+    const pickup = await this.addresses.label(pickupLat, pickupLng);
+    this.pickupLabel.set(pickup?.text ?? '');
     this.pickupKnown.set(!!pickup);
-    const dropoff = await this.places.reverse(dropoffLat, dropoffLng, this.i18n.lang());
-    this.dropoffLabel.set(dropoff ?? '');
+    const dropoff = await this.addresses.label(dropoffLat, dropoffLng);
+    this.dropoffLabel.set(dropoff?.text ?? '');
     this.dropoffKnown.set(!!dropoff);
   }
 

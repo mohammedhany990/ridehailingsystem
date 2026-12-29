@@ -31,11 +31,11 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
           </div>
           <div class="field">
             <label for="email">{{ 'auth.email' | t }}</label>
-            <input id="email" type="email" formControlName="email" autocomplete="email" />
+            <input id="email" type="email" formControlName="email" autocomplete="email" dir="ltr" />
           </div>
           <div class="field">
             <label for="phone">{{ 'auth.phone' | t }}</label>
-            <input id="phone" formControlName="phone" autocomplete="tel" inputmode="tel" />
+            <input id="phone" formControlName="phone" autocomplete="tel" inputmode="tel" dir="ltr" />
           </div>
           <div class="field">
             <label for="password">{{ 'auth.password' | t }}</label>

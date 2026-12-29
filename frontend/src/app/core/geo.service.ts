@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { PlaceService } from './place.service';
+import { AddressService } from './address.service';
+import { I18nService } from './i18n.service';
 
 export interface GeoPoint { lat: number; lng: number }
-export interface SavedPoint extends GeoPoint { label?: string }
+export interface SavedPoint extends GeoPoint { label?: string; labelLang?: 'en' | 'ar' }
 export interface GeoFix extends GeoPoint { accuracy: number }
 export type GeoResult =
   | { ok: true; fix: GeoFix }
@@ -30,7 +31,8 @@ export const GOOD_ACCURACY_M = 300;
 @Injectable({ providedIn: 'root' })
 export class GeoService {
   private readonly key = 'ryde.manualLocation';
-  private places = inject(PlaceService);
+  private addresses = inject(AddressService);
+  private i18n = inject(I18nService);
 
   constructor() {
     this.applyUrlOverride();
@@ -52,25 +54,25 @@ export class GeoService {
     try {
       const v = JSON.parse(localStorage.getItem(this.key) ?? 'null');
       return v && Number.isFinite(v.lat) && Number.isFinite(v.lng)
-        ? { lat: v.lat, lng: v.lng, label: typeof v.label === 'string' ? v.label : undefined }
+        ? { lat: v.lat, lng: v.lng, label: typeof v.label === 'string' ? v.label : undefined, labelLang: v.labelLang }
         : null;
     } catch {
       return null;
     }
   }
 
-  save(p: GeoPoint, label?: string): void {
-    try { localStorage.setItem(this.key, JSON.stringify({ lat: p.lat, lng: p.lng, label })); } catch { /* private mode */ }
+  save(p: GeoPoint, label?: string, labelLang?: 'en' | 'ar'): void {
+    try { localStorage.setItem(this.key, JSON.stringify({ lat: p.lat, lng: p.lng, label, labelLang })); } catch { /* private mode */ }
   }
 
   /** Save now, then look up a readable name for the point and attach it if the saved point is still this one. */
   async remember(p: GeoPoint, label?: string): Promise<string | undefined> {
-    this.save(p, label);
+    this.save(p, label, label ? this.i18n.lang() : undefined);
     if (label) return label;
-    const name = await this.places.reverse(p.lat, p.lng);
+    const found = await this.addresses.label(p.lat, p.lng, this.i18n.lang());
     const cur = this.saved();
-    if (name && cur && cur.lat === p.lat && cur.lng === p.lng) this.save(p, name);
-    return name ?? undefined;
+    if (found && cur && cur.lat === p.lat && cur.lng === p.lng) this.save(p, found.text, found.language);
+    return found?.text;
   }
 
   clear(): void {

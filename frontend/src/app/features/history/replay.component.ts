@@ -7,11 +7,12 @@ import { Ride, Trail } from '../../core/models';
 import { I18nService } from '../../core/i18n.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
+import { PayRideComponent } from '../pay/pay-ride.component';
 
 @Component({
   selector: 'app-replay',
   standalone: true,
-  imports: [CurPipe, MapComponent, TPipe, RouterLink, DecimalPipe],
+  imports: [CurPipe, MapComponent, TPipe, RouterLink, DecimalPipe, PayRideComponent],
   template: `
     <app-map #map />
     <a class="back" routerLink="/trips">← {{ 'common.back' | t }}</a>
@@ -34,8 +35,16 @@ import { CurPipe } from '../../shared/cur.pipe';
           <p class="meta">{{ 'replay.noTrail' | t }}</p>
         }
       }
-      @if (receiptText()) {
-        <p class="receipt">{{ receiptText() }}</p>
+      @if (ride()?.status === 'COMPLETED') {
+        @if (payment(); as p) {
+          @if (p.status === 'SUCCEEDED' || p.status === 'REFUNDED') {
+            <p class="receipt" data-testid="trip-paid">{{ receiptText() }}</p>
+          } @else {
+            <app-pay-ride [paymentId]="p.paymentId" [status]="p.status" (paid)="onPaid()" />
+          }
+        } @else if (noPayment()) {
+          <p class="meta" data-testid="trip-no-payment">{{ 'unpaid.notCreated' | t }}</p>
+        }
       }
     </div>
   `,
@@ -66,6 +75,7 @@ import { CurPipe } from '../../shared/cur.pipe';
     }
     .play:active { transform: scale(0.92); }
     .receipt { color: var(--accent); font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+    app-pay-ride { display: block; max-width: 420px; margin: 10px auto 0; }
   `,
 })
 export class ReplayComponent implements OnInit, OnDestroy {
@@ -80,6 +90,8 @@ export class ReplayComponent implements OnInit, OnDestroy {
   readonly progress = signal(0);
   readonly playing = signal(false);
   readonly receiptText = signal('');
+  readonly payment = signal<{ paymentId: string; status: string } | null>(null);
+  readonly noPayment = signal(false);
 
   private timer?: ReturnType<typeof setInterval>;
 
@@ -113,7 +125,24 @@ export class ReplayComponent implements OnInit, OnDestroy {
       error: () => {},
     });
     this.rideService.receipt(id).subscribe({
-      next: (r) => this.receiptText.set(this.i18n.receiptLine(r)),
+      next: (r) => {
+        this.receiptText.set(this.i18n.receiptLine(r));
+        this.payment.set({ paymentId: r.paymentId, status: r.status });
+        this.noPayment.set(false);
+      },
+      error: () => this.noPayment.set(true),
+    });
+  }
+
+  onPaid(): void {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (!id) return;
+    this.rideService.receipt(id).subscribe({
+      next: (r) => {
+        this.receiptText.set(this.i18n.receiptLine(r));
+        this.payment.set({ paymentId: r.paymentId, status: r.status });
+        this.noPayment.set(false);
+      },
       error: () => {},
     });
   }

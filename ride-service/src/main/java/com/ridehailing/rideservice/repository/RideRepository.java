@@ -26,6 +26,7 @@ public interface RideRepository extends JpaRepository<Ride, UUID>, org.springfra
 
     List<Ride> findByStatus(RideStatus status);
     long countByStatus(RideStatus status);
+    long countByRiderIdAndStatus(UUID riderId, RideStatus status);
     long countByRequestedAtAfter(Instant from);
 
     @Query("SELECT r FROM Ride r LEFT JOIN FETCH r.fare LEFT JOIN FETCH r.cancellation WHERE r.id = :id")

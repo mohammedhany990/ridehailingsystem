@@ -14,7 +14,8 @@ const OPTIONS: Record<LDateKind, Intl.DateTimeFormatOptions> = {
 export class LDatePipe implements PipeTransform {
   private i18n = inject(I18nService);
 
-  transform(value: string | number | Date | null | undefined, kind: LDateKind, latinDigits = false): string {
+  /** Arabic renders Latin digits app-wide; the flag is an opt-out for a context that genuinely needs Arabic-Indic. */
+  transform(value: string | number | Date | null | undefined, kind: LDateKind, latinDigits = true): string {
     if (value === null || value === undefined || value === '') return '';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return '';

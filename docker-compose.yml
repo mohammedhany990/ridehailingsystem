@@ -377,6 +377,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       LOCATION_SERVICE_URL: http://location-service:8084
       USER_SERVICE_URL: http://user-service:8082
+      AUTH_SERVICE_URL: http://auth-service:8081
       MAP_SERVICE_URL: http://map-service:8089
       PRICING_SERVICE_URL: http://pricing-service:8085
 

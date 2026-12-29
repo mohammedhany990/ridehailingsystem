@@ -37,6 +37,15 @@ export interface Ride {
   pickupLng: number;
   dropoffLat: number;
   dropoffLng: number;
+  pickupAddress?: string | null;
+  dropoffAddress?: string | null;
+  pickupAddressLanguage?: string | null;
+  dropoffAddressLanguage?: string | null;
+  tripDurationMinutes?: number | null;
+  offerExpiresAt?: string | null;
+  riderName?: string | null;
+  riderRating?: number | null;
+  riderTrips?: number | null;
   requestedAt: string;
   acceptedAt: string | null;
   startedAt: string | null;
@@ -47,6 +56,22 @@ export interface Ride {
   proposedFare: number | null;
   negotiatedAmount: number | null;
   cancellation: { reason: string; cancelledBy: string; cancelledAt: string; cancellationFee: number | null } | null;
+}
+
+export interface DriverCard {
+  driverId: string;
+  name: string | null;
+  phone: string | null;
+  hasAvatar: boolean;
+  rating: number | null;
+  totalRatings: number | null;
+  totalRides: number | null;
+  vehicleType: string | null;
+  plateNumber: string | null;
+  make: string | null;
+  model: string | null;
+  color: string | null;
+  year: number | null;
 }
 
 export interface Fare {

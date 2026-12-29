@@ -64,6 +64,9 @@
 
 * { box-sizing: border-box; }
 
+/* An identifier is a left-to-right run, but it still sits at the reading edge of an RTL form. */
+[dir='rtl'] input[dir='ltr'] { text-align: right; }
+
 html, body {
   margin: 0;
   height: 100%;

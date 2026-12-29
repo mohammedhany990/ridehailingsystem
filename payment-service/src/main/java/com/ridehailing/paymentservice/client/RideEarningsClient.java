@@ -57,7 +57,9 @@ public class RideEarningsClient {
             Double pickupLat,
             Double pickupLng,
             Double dropoffLat,
-            Double dropoffLng
+            Double dropoffLng,
+            String pickupAddress,
+            String dropoffAddress
     ) {
     }
 
@@ -93,7 +95,9 @@ public class RideEarningsClient {
                         number(node, "pickupLat"),
                         number(node, "pickupLng"),
                         number(node, "dropoffLat"),
-                        number(node, "dropoffLng")));
+                        number(node, "dropoffLng"),
+                        text(node, "pickupAddress"),
+                        text(node, "dropoffAddress")));
             }
             return facts;
         } catch (ResponseStatusException e) {

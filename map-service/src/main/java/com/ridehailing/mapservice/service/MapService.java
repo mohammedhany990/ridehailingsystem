@@ -33,6 +33,9 @@ public class MapService {
     private record Cached(List<PlaceResult> results, long at) {}
 
     private final ConcurrentHashMap<String, Cached> searchCache = new ConcurrentHashMap<>();
+    private record CachedPlace(Optional<PlaceResult> place, long at) {}
+
+    private final ConcurrentHashMap<String, CachedPlace> reverseCache = new ConcurrentHashMap<>();
 
     public RouteInfo calculateRoute(RouteRequest request) {
         List<RouteInfo> routes = calculateRoutes(request);
@@ -134,15 +137,62 @@ public class MapService {
 
     /** Name of the place at a point (for "is this where you are?"); empty when no provider knows it. */
     public Optional<PlaceResult> reversePlace(double lat, double lng) {
-        try {
-            return photonClient.reverse(lat, lng);
-        } catch (Exception e) {
-            log.warn("Photon reverse failed for {},{}: {}", lat, lng, e.toString());
-            return Optional.empty();
-        }
+        return reversePlace(lat, lng, null);
     }
 
     public Optional<PlaceResult> reversePlace(double lat, double lng, String lang) {
+        // The same ride is looked at again and again (the driver opens the sheet, closes it, the poll
+        // refreshes it) and the reverse geocoder is a shared public service with a one-request-per-second
+        // policy. A throttled answer would reach the screen as a missing part, so the answer is kept per
+        // rounded coordinate and language for the same window as a search.
+        String key = String.format(Locale.ROOT, "%.4f,%.4f,%s", lat, lng, lang == null ? "" : lang.toLowerCase(Locale.ROOT));
+        CachedPlace hit = reverseCache.get(key);
+        if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_TTL_MS) {
+            return hit.place();
+        }
+        Optional<PlaceResult> resolved = resolveReverse(lat, lng, lang);
+        // only a real answer is kept: caching a failure would pin "no address" on that coordinate for
+        // the whole window, so a throttled lookup would outlive the throttle on the driver's screen
+        if (resolved.isPresent()) {
+            if (reverseCache.size() >= CACHE_MAX) {
+                evictOldestReverse();
+            }
+            reverseCache.put(key, new CachedPlace(resolved, System.currentTimeMillis()));
+        }
+        return resolved;
+    }
+
+    /** Drops expired entries first, then the single oldest, so the next requests do not all miss at once. */
+    private void evictOldestReverse() {
+        long now = System.currentTimeMillis();
+        reverseCache.entrySet().removeIf((entry) -> now - entry.getValue().at() >= CACHE_TTL_MS);
+        if (reverseCache.size() < CACHE_MAX) {
+            return;
+        }
+        String oldestKey = null;
+        long oldest = Long.MAX_VALUE;
+        for (var entry : reverseCache.entrySet()) {
+            if (entry.getValue().at() < oldest) {
+                oldest = entry.getValue().at();
+                oldestKey = entry.getKey();
+            }
+        }
+        if (oldestKey != null) {
+            reverseCache.remove(oldestKey);
+        }
+    }
+
+    private Optional<PlaceResult> resolveReverse(double lat, double lng, String lang) {
+        if (lang != null && !lang.isBlank()) {
+            try {
+                Optional<PlaceResult> localized = nominatimClient.reverse(lat, lng, lang);
+                if (localized.isPresent()) {
+                    return localized;
+                }
+            } catch (Exception e) {
+                log.warn("Nominatim reverse failed for {},{}: {}", lat, lng, e.toString());
+            }
+        }
         try {
             return photonClient.reverse(lat, lng, lang);
         } catch (Exception e) {

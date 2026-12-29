@@ -36,6 +36,7 @@ public class RideService {
     private final DispatchService dispatchService;
     private final FareCalculationService fareCalculationService;
     private final RideMapper rideMapper;
+    private final RideOfferDetailsService rideOfferDetailsService;
     private final RideEventPublisher rideEventPublisher;
     private final RideEventOutboxRepository rideEventOutboxRepository;
     private final TripBreadcrumbRepository tripBreadcrumbRepository;
@@ -73,6 +74,11 @@ public class RideService {
                 .pickupLng(request.getPickupLng())
                 .dropoffLat(request.getDropoffLat())
                 .dropoffLng(request.getDropoffLng())
+                .pickupAddress(request.getPickupAddress())
+                .dropoffAddress(request.getDropoffAddress())
+                .tripDurationMinutes(request.getTripDurationMinutes())
+                .pickupAddressLanguage(languageOf(request.getPickupAddressLanguage()))
+                .dropoffAddressLanguage(languageOf(request.getDropoffAddressLanguage()))
                 .status(RideStatus.REQUESTED)
                 .vehicleType(vehicleTypeOf(request))
                 .proposedFare(request.getProposedFare() == null ? null : request.getProposedFare().max(minimumFare))
@@ -102,6 +108,10 @@ public class RideService {
         if (suspensionGuard != null) {
             suspensionGuard.requireActive(role, userId);
         }
+    }
+
+    private static String languageOf(String language) {
+        return language == null || language.isBlank() ? null : language.toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String vehicleTypeOf(RideRequest request) {
@@ -393,6 +403,44 @@ public class RideService {
             org.springframework.data.domain.PageRequest.of(0, 100,
                     org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "requestedAt"));
 
+    public ApiResponse<RideDriverCardResponse> getDriverCard(UUID rideId, UUID callerId) {
+
+        Ride ride = rideRepository.findByIdWithDetails(rideId)
+                .orElseThrow(() -> new RideNotFoundException("Ride not found"));
+
+        if (!callerId.equals(ride.getRiderId()) && !callerId.equals(ride.getDriverId())) {
+            throw new RideNotFoundException("Ride not found");
+        }
+
+        UUID driverId = ride.getDriverId();
+        if (driverId == null) {
+            throw new InvalidRideStateException("No driver has accepted this ride yet");
+        }
+
+        var driver = rideRemoteService.driverCard(driverId);
+        var user = rideRemoteService.userCard(driverId);
+        var vehicle = driver == null ? null : driver.getVehicle();
+        boolean contactable = ride.getStatus() == RideStatus.ACCEPTED || ride.getStatus() == RideStatus.IN_PROGRESS;
+
+        RideDriverCardResponse card = RideDriverCardResponse.builder()
+                .driverId(driverId)
+                .name(user == null ? null : user.getName())
+                .phone(contactable && user != null ? user.getPhone() : null)
+                .hasAvatar(user != null && user.isHasAvatar())
+                .rating(driver == null ? null : driver.getRating())
+                .totalRatings(driver == null ? null : driver.getTotalRatings())
+                .totalRides(driver == null ? null : driver.getTotalRides())
+                .vehicleType(vehicle == null || vehicle.getVehicleType() == null ? ride.getVehicleType() : vehicle.getVehicleType())
+                .plateNumber(vehicle == null ? null : vehicle.getPlateNumber())
+                .make(vehicle == null ? null : vehicle.getMake())
+                .model(vehicle == null ? null : vehicle.getModel())
+                .color(vehicle == null ? null : vehicle.getColor())
+                .year(vehicle == null ? null : vehicle.getYear())
+                .build();
+
+        return ApiResponse.success(RideCode.RIDE_FOUND, "Driver card", card);
+    }
+
     public ApiResponse<List<RideResponse>> getRiderHistory(UUID riderId) {
 
         List<RideResponse> rides = rideRepository.findByRiderId(riderId, HISTORY_PAGE)
@@ -417,7 +465,7 @@ public class RideService {
 
         List<RideResponse> rides = dispatchOfferRepository.findPendingRidesForDriver(driverId)
                 .stream()
-                .map(rideMapper::toResponse)
+                .map(ride -> rideOfferDetailsService.withOfferDetails(ride, rideMapper.toResponse(ride)))
                 .toList();
 
         return ApiResponse.success(RideCode.PENDING_OFFERS, "Pending ride offers", rides);

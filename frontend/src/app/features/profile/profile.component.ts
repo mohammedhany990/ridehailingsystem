@@ -52,9 +52,9 @@ import { I18nService } from '../../core/i18n.service';
         <label>{{ 'auth.name' | t }}</label>
         <input formControlName="name" />
         <label>{{ 'auth.phone' | t }}</label>
-        <input formControlName="phone" inputmode="tel" />
+        <input formControlName="phone" inputmode="tel" dir="ltr" data-testid="profile-phone" />
         <label>{{ 'auth.email' | t }}</label>
-        <input [value]="profile()?.email" disabled />
+        <input [value]="profile()?.email" disabled dir="ltr" data-testid="profile-email" />
         <button class="save" type="submit" [disabled]="form.invalid || saving()">
           {{ saving() ? ('common.loading' | t) + '…' : ('profile.save' | t) }}
         </button>

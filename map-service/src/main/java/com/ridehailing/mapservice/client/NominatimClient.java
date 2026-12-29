@@ -10,6 +10,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -22,6 +23,49 @@ public class NominatimClient {
 
     @Value("${nominatim.user-agent:ridehailing-system/1.0 (portfolio project)}")
     private String userAgent;
+
+    /**
+     * Reverse geocoding for the driver's sheet, which has to name a place in the language of the screen.
+     *
+     * <p>Nominatim is used for this because it answers the administrative parts (city, district,
+     * country) in the language asked for - "Police Academy, 11528, Egypt" versus Photon's local-script
+     * "باب اللوق". Photon remains the fallback in {@code MapService}, and search still goes through
+     * both. Nominatim is a shared public service with a one-request-per-second policy, so MapService
+     * caches each reverse by rounded coordinate and language.
+     */
+    public Optional<PlaceResult> reverse(double lat, double lng, String lang) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/reverse")
+                .queryParam("format", "jsonv2")
+                .queryParam("lat", lat)
+                .queryParam("lon", lng)
+                .queryParam("zoom", 14)
+                .queryParam("addressdetails", 0);
+        if (lang != null && !lang.isBlank()) {
+            builder.queryParam("accept-language", lang);
+        }
+        JsonNode node = restClient.get()
+                .uri(builder.build().toUriString())
+                .header("User-Agent", userAgent)
+                .header("Accept-Language", lang == null || lang.isBlank() ? "en,ar" : lang)
+                .retrieve()
+                .body(JsonNode.class);
+        if (node == null) {
+            return Optional.empty();
+        }
+        String displayName = node.path("display_name").asText("");
+        double placeLat = node.path("lat").asDouble(lat);
+        double placeLng = node.path("lon").asDouble(lng);
+        if (displayName.isBlank()) {
+            return Optional.empty();
+        }
+        String name = node.path("name").asText("");
+        return Optional.of(PlaceResult.builder()
+                .name(name.isBlank() ? displayName.split(",")[0].trim() : name)
+                .displayName(displayName)
+                .lat(placeLat)
+                .lng(placeLng)
+                .build());
+    }
 
     public List<PlaceResult> search(String query, int limit) {
         return search(query, limit, null, null);

@@ -23,7 +23,7 @@ import { AUTH_STYLES } from './auth.styles';
         <form [formGroup]="form" (ngSubmit)="submit()">
           <div class="field">
             <label for="email">{{ 'auth.email' | t }}</label>
-            <input id="email" type="email" formControlName="email" autocomplete="email" />
+            <input id="email" type="email" formControlName="email" autocomplete="email" dir="ltr" />
           </div>
           <button class="submit" type="submit" [disabled]="form.invalid || loading()">
             {{ loading() ? ('common.loading' | t) + '…' : ('auth.sendCode' | t) }}

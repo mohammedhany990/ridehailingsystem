@@ -151,7 +151,7 @@ export class EarningsChartComponent {
   labelFor(day: EarningsDay): string {
     const date = this.parse(day.key);
     if (!date) return day.label ?? day.key;
-    const locale = this.i18n.lang() === 'ar' ? 'ar-EG' : 'en-GB';
+    const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     const options: Intl.DateTimeFormatOptions =
       this.days().length > 8 ? { day: 'numeric' } : { weekday: 'short', day: 'numeric' };
     return new Intl.DateTimeFormat(locale, options).format(date);

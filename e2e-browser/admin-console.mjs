@@ -25,7 +25,7 @@ const clearToasts = async (page) => {
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
 async function login(page, email, password, nextPassword) {
-  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
   await page.fill('#email', email);
   await page.fill('#password', password);
   await page.click('button.submit');
@@ -46,7 +46,8 @@ page.on('pageerror', (e) => ok(false, `page error: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error' && !/tile|ERR_|Failed to load resource|stomp|ws|sockjs/i.test(m.text())) console.log('CONSOLE', m.text().slice(0, 200)); });
 
 await login(page, 'ops@ryde.local', 'RydeAdmin!2026', 'Ryde-Ops-2026!');
-await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 20000 });
 ok(await page.locator('text=Operations').first().isVisible(), 'admin console header renders');
 await shot(page, '01-overview-desktop');
 
@@ -97,7 +98,7 @@ ok(!/IN_PROGRESS|COMPLETED|CANCELLED/.test(await page.locator('[data-testid=ride
 ok(await page.locator('text=Passenger left, driver stayed on the trip').first().isVisible(), 'the operator reason is in the audit trail on the ride');
 await shot(page, '05-after-force-complete');
 
-await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/rides`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.locator('[data-testid=rides-list] a.row', { hasText: 'Accepted' }).first().click();
 await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
@@ -111,7 +112,7 @@ const cancelSteps = await page.locator('[data-testid=ride-timeline] li').filter(
 ok(cancelSteps === 1, `an operator cancel is one timeline entry, not two (${cancelSteps})`);
 await shot(page, '06-after-force-cancel');
 
-await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/rides`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.locator('[data-testid=rides-list] a.row', { hasText: 'In progress' }).first().click();
 await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
@@ -122,7 +123,7 @@ await page.waitForSelector('[data-testid=release-notice]', { timeout: 15000 });
 ok(await page.locator('[data-testid=release-notice] a').count() === 1, 'release reports the ride that still holds the driver');
 await shot(page, '07-after-release');
 
-await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/rides`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.fill('[data-testid=filter-search]', 'ride-2-0f3a');
 await page.click('[data-testid=filter-apply]');
@@ -204,7 +205,7 @@ await page.waitForTimeout(500);
 await shot(page, '23b-money-activity');
 await page.locator('.content').evaluate((el) => el.scrollTo(0, 0));
 
-await page.goto(`${BASE}/admin/rides/ride-2-0f3a`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/rides/ride-2-0f3a`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
 ok(await page.locator('[data-testid=ride-payment]').innerText().then((t) => /SUCCEEDED/.test(t)), 'the ride payment panel shows a succeeded payment');
 const rideHeader = await page.locator('[data-testid=no-driver-held]').innerText();
@@ -224,7 +225,7 @@ ok(await page.locator('.content').innerText().then((t) => /Driver took a detour,
 await clearToasts(page);
 await shot(page, '26-refund-desktop');
 
-await page.goto(`${BASE}/admin/complaints`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/complaints`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=complaints-list]', { timeout: 15000 });
 ok(await page.locator('[data-testid=complaints-list] .complaint').count() === 3, 'the complaint list shows the seeded complaints');
 ok(await page.locator('.bottom-nav').count() === 0, 'the console carries no consumer tab bar');
@@ -268,7 +269,7 @@ ok(await page.locator('[data-testid=complaints-list] .complaint').count() === 4,
 await clearToasts(page);
 await shot(page, '31-complaint-logged');
 
-await page.goto(`${BASE}/admin/audit`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/audit`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=audit-list]', { timeout: 15000 });
 const auditLines = await page.locator('[data-testid=audit-list] .audit-line').count();
 ok(auditLines >= 6, `the audit page merges the operator actions from every area (${auditLines} entries)`);
@@ -322,7 +323,7 @@ const arabicAccount = await page.locator('.content').innerText();
 ok(!/Online state|Trips|Licence|Vehicle|Suspend|Reinstate|Rating|Joined/.test(arabicAccount), 'no English labels left on the Arabic account screen');
 ok(/ملف السائق|الحساب/.test(arabicAccount), 'the Arabic account screen shows its Arabic sections');
 await shot(page, '19-driver-detail-arabic');
-await page.goto(`${BASE}/admin/money`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/money`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=money-payouts]', { timeout: 15000 });
 const arabicMoney = await page.locator('.content').innerText();
 ok(!/Mark paid|Net to driver|Money activity|Current rate|Save rate|No succeeded payments|Driver payouts/.test(arabicMoney), 'no English labels left on the Arabic money screen');
@@ -332,18 +333,18 @@ const arabicDigits = (await page.locator('[data-testid=money-payouts]').innerTex
 ok(!/[\u0660-\u0669\u06F0-\u06F9]/.test(arabicDigits), 'the Arabic money rows use one numeral system (Latin digits, like the amounts)');
 await clearToasts(page);
 await shot(page, '24-money-arabic');
-await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(900);
 const arabicOverview = await page.locator('.content').innerText();
 ok(!/REQUESTED|ACCEPTED|IN_PROGRESS|COMPLETED|CANCELLED|EGP/.test(arabicOverview), 'the Arabic overview translates the status breakdown');
 await shot(page, '32-overview-arabic');
-await page.goto(`${BASE}/admin/complaints`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/complaints`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=complaints-list]', { timeout: 15000 });
 const arabicComplaints = await page.locator('.content').innerText();
 ok(!/Complaint|Resolve|Dismiss|Logged|Category|Resolution|Open|In review/.test(arabicComplaints), 'no English labels left on the Arabic complaints screen');
 ok(/الشكاوى|الشكوى/.test(arabicComplaints), 'the Arabic complaints screen shows its Arabic sections');
 await shot(page, '33-complaints-arabic');
-await page.goto(`${BASE}/admin/audit`, { waitUntil: 'networkidle' });
+await page.goto(`${BASE}/admin/audit`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=audit-list]', { timeout: 15000 });
 const arabicAudit = await page.locator('.content').innerText();
 ok(!/Action|Operator|Reason|Rides|People|Money|When|entries/.test(arabicAudit), 'no English labels left on the Arabic audit page');
@@ -359,19 +360,19 @@ await page.waitForTimeout(500);
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 const mp = await phone.newPage();
 await login(mp, 'ops@ryde.local', 'Ryde-Ops-2026!');
-await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'domcontentloaded' });
 await mp.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await shot(mp, '10-rides-phone');
 await mp.locator('[data-testid=rides-list] a.row').first().click();
 await mp.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
 await shot(mp, '11-detail-phone');
-await mp.goto(`${BASE}/admin/drivers`, { waitUntil: 'networkidle' });
+await mp.goto(`${BASE}/admin/drivers`, { waitUntil: 'domcontentloaded' });
 await mp.waitForSelector('[data-testid=people-list]', { timeout: 15000 });
 await shot(mp, '20-drivers-phone');
 await mp.locator('[data-testid=people-list] a.row').first().click();
 await mp.waitForSelector('[data-testid=account-name]', { timeout: 15000 });
 await shot(mp, '21-driver-detail-phone');
-await mp.goto(`${BASE}/admin/money`, { waitUntil: 'networkidle' });
+await mp.goto(`${BASE}/admin/money`, { waitUntil: 'domcontentloaded' });
 await mp.waitForSelector('[data-testid=money-commission]', { timeout: 15000 });
 await mp.waitForSelector('[data-testid=money-payouts]', { timeout: 15000 });
 ok(await mp.locator('.bottom-nav').count() === 0, 'the console has no consumer tab bar on a phone either');
@@ -384,7 +385,7 @@ const tabVisible = await mp.locator('[data-testid=admin-tab-money]').evaluate((e
 ok(tabVisible, 'the active admin tab is scrolled into view on a phone');
 await clearToasts(mp);
 await shot(mp, '25-money-phone');
-await mp.goto(`${BASE}/admin/complaints`, { waitUntil: 'networkidle' });
+await mp.goto(`${BASE}/admin/complaints`, { waitUntil: 'domcontentloaded' });
 await mp.waitForSelector('[data-testid=complaints-list]', { timeout: 15000 });
 await mp.locator('[data-testid=complaints-list] .complaint').first().click();
 await mp.waitForSelector('[data-testid=complaint-body]', { timeout: 10000 });
@@ -399,7 +400,7 @@ ok(await mp.locator('[data-testid=admin-tab-money]').evaluate((el) => {
 await shot(mp, '28-money-phone-arabic');
 await mp.click('[data-testid=lang-toggle]');
 await mp.waitForTimeout(500);
-await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
+await mp.goto(`${BASE}/admin/rides`, { waitUntil: 'domcontentloaded' });
 await mp.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await mp.locator('[data-testid=rides-list] a.row').first().click();
 await mp.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
@@ -412,7 +413,7 @@ if (await mp.locator('[data-testid=action-cancel]').count()) {
 const rider = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const rp = await rider.newPage();
 await login(rp, 'mariam@t.test', 'RydeAdmin!2026');
-await rp.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+await rp.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
 await rp.waitForTimeout(1200);
 ok(!/\/admin/.test(rp.url()), `a rider is kept out of /admin (landed on ${rp.url()})`);
 ok(await rp.locator('[data-testid=admin-tab-rides]').count() === 0, 'a rider never sees the admin tabs');

@@ -281,18 +281,44 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
+  const cardName = (await rider.textContent('[data-testid=driver-name]').catch(() => '')) ?? '';
+  const cardPlate = (await rider.textContent('[data-testid=driver-plate]').catch(() => '')) ?? '';
+  const cardCar = (await rider.textContent('[data-testid=driver-car]').catch(() => '')) ?? '';
+  const callHref = (await rider.getAttribute('[data-testid=call-driver]', 'href').catch(() => '')) ?? '';
+  expect(cardName.trim().length > 0, 'rider: the on-the-way sheet shows the driver name');
+  expect(cardPlate.includes('PL-'), 'rider: the on-the-way sheet shows the vehicle plate');
+  expect(cardCar.trim().length > 0, 'rider: the on-the-way sheet shows the car make and model');
+  expect(/^tel:\+?\d+/.test(callHref), 'rider: the call action dials the driver number');
+  expect(await rider.locator('[data-testid=trip-dropoff]').count() === 1, 'rider: the on-the-way sheet shows the destination');
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 1, 'rider: an accepted ride offers cancel');
+
   await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
     route.request().method() === 'GET' ? route.abort() : route.continue());
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   await shot(driver, 'driver-08-in-progress');
-  await rider.click('.sheet .ghost.danger');
-  await rider.waitForSelector('[data-testid=cancel-error]', { timeout: 30000 });
-  const refusal = ((await rider.textContent('[data-testid=cancel-error]')) ?? '').trim();
-  expect(/already started/i.test(refusal), `rider: cancelling a started trip is refused with the reason on screen ("${refusal}")`);
-  await shot(rider, 'rider-08b-cancel-refused');
+  // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
+  // the refusal is asserted against the API below instead of through a control the rider should not have.
+  const riderToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const historyRes = await rider.request.get(`${BASE}/api/rides/rider/history`, { headers: { Authorization: `Bearer ${riderToken}` } });
+  const historyBody = await historyRes.json().catch(() => null);
+  const liveRide = (historyBody?.data ?? []).find((x) => x.status === 'IN_PROGRESS');
+  expect(!!liveRide?.id, `rider API: the rider's history reports the live trip (${liveRide?.id ?? 'none'})`);
+  const refusalRes = await rider.request.put(`${BASE}/api/rides/${liveRide.id}/cancel`, {
+    headers: { Authorization: `Bearer ${riderToken}` },
+    data: { cancelledBy: 'RIDER', reason: 'Changed my mind' },
+  });
+  const refusalBody = await refusalRes.text();
+  expect(refusalRes.status() >= 400 && /already started/i.test(refusalBody),
+    `ride API: cancelling a started trip is refused (${refusalRes.status()} ${refusalBody.slice(0, 200)})`);
+  await shot(rider, 'rider-08b-no-cancel-when-started');
   expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
   await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
+  // The journey aborts the rider's ride polling above to prove the socket carries the accept, so the screen
+  // can only leave ACCEPTED once that polling is restored. Assert the rule where it can be observed: with the
+  // screen caught up, a started trip offers no cancel control.
+  await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 30000 }).catch(() => {});
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 0, 'rider: no cancel control once the trip is IN_PROGRESS');
   await rider.waitForTimeout(6000);
   expect(await rider.locator('text=Where to?').count() === 0, 'rider: still on the live trip after the refused cancel, not sent home');
   await shot(rider, 'rider-08c-still-on-trip');
@@ -353,9 +379,9 @@ try {
     await rider.click('.sheet .cta');
   };
   const riderCancel = async () => {
-    await rider.waitForSelector('button.ghost.danger', { timeout: 30000 });
-    await rider.locator('button.ghost.danger').first().click();
-    await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 30000 });
+    await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 30000 });
+    await rider.locator('[data-testid=cancel-ride]').first().click();
+    await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 30000 });
   };
 
   await requestStandardRide();
@@ -397,8 +423,30 @@ try {
   await riderCancel();
   expect(true, 'rider: cancels a ride that nobody accepted');
 
+  // One failed poll must not freeze the driver's feed. Drop the first history request, then require
+  // that the next refresh still reaches the server and that a new offer still reaches the screen.
+  const feedHistory = '**/api/rides/driver/*/history';
+  const feed = { hits: 0, dropped: 0 };
+  await driver.route(feedHistory, async (route) => {
+    feed.hits += 1;
+    if (feed.dropped === 0) {
+      feed.dropped += 1;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+  const dropBy = Date.now() + 30000;
+  while (feed.dropped === 0 && Date.now() < dropBy) await driver.waitForTimeout(250);
+  expect(feed.dropped === 1, 'driver: the harness dropped one poll of the ride feed');
+  const retryBy = Date.now() + 45000;
+  while (feed.hits < 2 && Date.now() < retryBy) await driver.waitForTimeout(250);
+  expect(feed.hits >= 2, `driver: a refresh after the failed poll still reached the server (${feed.hits} requests)`);
+
   await requestStandardRide();
   await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  expect(true, 'driver: a new offer still reaches the screen after a failed poll');
+  await driver.unroute(feedHistory);
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await driver.reload({ waitUntil: 'networkidle' });
@@ -433,7 +481,9 @@ try {
   await driver.click('[data-testid=cancel-ride]');
   await driver.click('[data-testid=cancel-ride-yes]');
   await driver.waitForSelector('[data-testid=driver-notice]', { timeout: 20000 });
-  expect(/cancelled/i.test(await driver.locator('[data-testid=driver-notice]').innerText()), 'driver: confirmed cancel clears the ride and shows a notice (real stack)');
+  const cancelNotices = await driver.locator('[data-testid=driver-notice]').allInnerTexts();
+  expect(/cancelled/i.test(cancelNotices.join(' ')), `driver: confirmed cancel clears the ride and shows a notice (real stack) [${cancelNotices.length} notice(s)]`);
+  expect(cancelNotices.length === 1, `driver: one cancelled ride produces exactly one notice, not two [${cancelNotices.length}]`);
   await shot(driver, 'driver-12b-you-cancelled');
   await driver.evaluate(() => {
     window.__behindClicks = 0;
@@ -442,7 +492,7 @@ try {
       if (!(t instanceof Element) || !t.closest('.toast')) window.__behindClicks++;
     }, true);
   });
-  const noticeBox = await driver.locator('[data-testid=driver-notice]').boundingBox();
+  const noticeBox = await driver.locator('[data-testid=driver-notice]').first().boundingBox();
   const noticeY = noticeBox.y + noticeBox.height / 2;
   const noticeX = noticeBox.x + noticeBox.width / 2;
   await driver.mouse.move(noticeX, noticeY);
@@ -453,7 +503,7 @@ try {
   expect(true, 'driver: swiping the notice toast away dismisses it');
   expect(await driver.evaluate(() => window.__behindClicks) === 0, 'driver: the swipe does not fire the action behind the toast');
   await shot(driver, 'driver-12c-toast-swiped');
-  await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 45000 });
+  await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 45000 });
   expect(true, 'rider: screen clears after the driver cancelled (real stack)');
   await shot(rider, 'rider-12b-driver-cancelled');
 
@@ -482,7 +532,28 @@ try {
   } else {
     expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page renders (seed missing, so only rendering is checked)');
   }
+  const enPage = await driver.locator('.page').innerText();
+  const firstArabic = (enPage.match(/[\u0621-\u064A][\u0621-\u064A\s]*/) ?? [''])[0].trim();
+  expect(!/[\u0621-\u064A]/.test(enPage),
+    `driver: the English earnings screen carries no Arabic text (found "${firstArabic}")`);
   await shot(driver, 'driver-14-earnings');
+
+  // The Arabic earnings screen is where a stray Arabic-Indic digit would reach the driver, and until now
+  // only the mock harness checked it, so main's CI proved the English list and assumed the Arabic one.
+  // This asserts what the screen shows, in Arabic, on the real stack.
+  await driver.evaluate(() => localStorage.setItem('rh.lang', 'ar'));
+  await driver.goto(`${BASE}/earnings`, { waitUntil: 'networkidle' });
+  await driver.waitForSelector('.page h1', { timeout: 20000 });
+  await driver.waitForTimeout(1500);
+  const arPage = await driver.locator('.page').innerText();
+  expect(/[\u0621-\u064A]/.test(arPage), 'driver: the earnings screen renders in Arabic');
+  expect(!/[\u0660-\u0669\u06F0-\u06F9]/.test(arPage),
+    `driver: the Arabic earnings screen uses Latin digits (${arPage.replace(/\s+/g, ' ').slice(0, 140)})`);
+  const arNet = (await driver.locator('[data-testid=earnings-net]').innerText().catch(() => '')).trim();
+  expect(/[0-9]/.test(arNet) && /EGP|ج\.م/.test(arNet),
+    `driver: the Arabic earnings total is a Latin-digit figure with its currency (${arNet || 'nothing'})`);
+  await shot(driver, 'driver-14b-earnings-ar');
+  await driver.evaluate(() => localStorage.setItem('rh.lang', 'en'));
   await driver.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
   expect(/COMPLETED/i.test(await driver.locator('.page').innerText()), 'driver: trips list shows the completed ride');
@@ -620,6 +691,114 @@ try {
   expect(true, 'rider: signs in with the password set through the reset screen');
   await shot(rider, 'rider-17-reset-signed-in');
 
+  // No code path may end in a blank screen or a swallowed error. A driver must never be shown the
+  // rider home while the role is unknown, and a failed driver profile call must be a state the
+  // driver can read and retry, not an empty screen.
+  const RIDER_MARKERS = '[data-testid=rider-map],[data-testid=rider-locate],[data-testid=pickup-search],[data-testid=destination-search],[data-testid=vehicle-sheet],[data-testid=trip-sheet]';
+  const watchFirstPaint = (ctx) => ctx.addInitScript(({ markers }) => {
+    const sightings = [];
+    window.__riderSightings = sightings;
+    const scan = () => {
+      if (!document.body) return;
+      const hit = document.querySelector(markers);
+      const whereTo = (document.body.textContent || '').includes('Where to?');
+      if (hit || whereTo) sightings.push({ marker: hit ? hit.getAttribute('data-testid') : null, whereTo, at: Math.round(performance.now()) });
+    };
+    scan();
+    document.addEventListener('DOMContentLoaded', () => {
+      scan();
+      new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    });
+    const timer = setInterval(scan, 20);
+    setTimeout(() => clearInterval(timer), 40000);
+  }, { markers: RIDER_MARKERS });
+
+  const guardDriver = { name: 'Guard Driver', email: `gd_${TS}@e2e.test`, phone: '+201000000003' };
+  const guardCtx = await mk({ width: 390, height: 844 });
+  const guard = await guardCtx.newPage();
+  await register(guard, guardDriver, 'DRIVER', 'guard');
+  await guard.waitForSelector('[data-testid=driver-setup]', { timeout: 30000 });
+  expect(true, 'guard: a new driver lands on the driver setup sheet');
+
+  await watchFirstPaint(guardCtx);
+  await guard.route('**/profile/me', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await guard.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await guard.waitForSelector('[data-testid=app-loading]', { timeout: 15000 });
+  const waitStates = [];
+  for (let i = 0; i < 4; i += 1) {
+    waitStates.push(await guard.evaluate(() => ({
+      loading: document.querySelectorAll('[data-testid=app-loading]').length,
+      rider: document.querySelectorAll('[data-testid=rider-map]').length,
+      whereTo: (document.body.textContent || '').includes('Where to?'),
+    })));
+    await guard.waitForTimeout(150);
+  }
+  await shot(guard, 'guard-01-loading');
+  expect(waitStates.every((st) => st.loading === 1), `guard: the shell holds a neutral loading state while the profile is in flight (${JSON.stringify(waitStates)})`);
+  expect(waitStates.every((st) => st.rider === 0 && !st.whereTo), 'guard: no rider screen while the role is still unknown');
+  await guard.waitForSelector('[data-testid=driver-setup]', { timeout: 30000 });
+  await guard.waitForTimeout(3000);
+  const guardSightings = await guard.evaluate(() => window.__riderSightings || []);
+  expect(guardSightings.length === 0, `guard: a driver session never paints the rider home, sampled from first paint (${JSON.stringify(guardSightings.slice(0, 3))})`);
+  await guard.unroute('**/profile/me');
+  await shot(guard, 'guard-02-driver-home');
+
+  let driverMeFailed = 0;
+  await guard.route('**/api/drivers/me', async (route) => {
+    if (driverMeFailed === 0) {
+      driverMeFailed += 1;
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'driver profile unavailable' }) });
+      return;
+    }
+    await route.continue();
+  });
+  await guard.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await guard.waitForSelector('[data-testid=driver-load-error]', { timeout: 30000 });
+  const loadErrorText = ((await guard.textContent('[data-testid=driver-load-error]')) ?? '').trim();
+  expect(loadErrorText.length > 20, `guard: a failed driver profile call shows a readable error ("${loadErrorText.slice(0, 120)}")`);
+  expect(await guard.locator('[data-testid=driver-retry]').count() === 1, 'guard: the failed driver profile offers a retry');
+  await shot(guard, 'guard-03-driver-error');
+  await guard.click('[data-testid=driver-retry]');
+  await guard.waitForSelector('[data-testid=driver-setup]', { timeout: 30000 });
+  expect(true, 'guard: retry after the failed profile call reaches the driver setup sheet');
+  await guard.unroute('**/api/drivers/me');
+  await shot(guard, 'guard-04-driver-after-retry');
+
+  // Control: the same sampling does catch the rider home in a rider session, so a clean driver run means something.
+  await watchFirstPaint(riderCtx);
+  await rider.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await rider.waitForSelector('.bottom-nav', { timeout: 30000 });
+  await rider.waitForTimeout(2000);
+  const controlSightings = await rider.evaluate(() => window.__riderSightings || []);
+  expect(controlSightings.length > 0, `guard control: the same sampling catches the rider home in a rider session (${controlSightings.length} samples)`);
+
+  // An identifier is a left-to-right run wherever it appears, in both languages. A phone number
+  // with its plus, an email, a plate: the paragraph direction must not move the prefix.
+  await rider.click('[data-testid=lang-toggle]');
+  await rider.waitForTimeout(600);
+  await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
+  await rider.waitForSelector('[data-testid=profile-phone]', { timeout: 30000 });
+  const ident = await rider.evaluate(() => {
+    const phone = document.querySelector('[data-testid=profile-phone]');
+    const email = document.querySelector('[data-testid=profile-email]');
+    return {
+      htmlDir: getComputedStyle(document.documentElement).direction,
+      phoneDir: getComputedStyle(phone).direction,
+      phoneValue: phone.value,
+      emailDir: email ? getComputedStyle(email).direction : '',
+    };
+  });
+  expect(ident.htmlDir === 'rtl', `identifiers: the profile page is Arabic and right-to-left (${ident.htmlDir})`);
+  expect(ident.phoneDir === 'ltr', `identifiers: the phone field is a left-to-right run in Arabic (${ident.phoneDir})`);
+  expect(ident.phoneValue === RIDER.phone, `identifiers: the phone keeps its prefix and digits in place ("${ident.phoneValue}")`);
+  expect(ident.emailDir === 'ltr', 'identifiers: the email field is a left-to-right run in Arabic');
+  await shot(rider, 'rider-18-profile-ar-identifiers');
+  await rider.click('[data-testid=lang-toggle]');
+  await rider.waitForTimeout(400);
+
   if (process.env.SHOT_TOUR === '1') {
     try {
       await rider.setViewportSize({ width: 1440, height: 800 });
@@ -725,6 +904,14 @@ try {
 
         await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('.stats', { timeout: 30000 });
+        // The member-since month goes through the ldate pipe with no digit argument, so this is the
+        // check that the pipe's default is Latin digits in Arabic rather than the locale's own.
+        const memberSince = (await rider.locator('.stats .stat').nth(1).locator('strong').innerText()).trim();
+        if (combo.lang === 'ar') {
+          expect(!/[\u0660-\u0669\u06F0-\u06F9]/.test(memberSince), `tour ${combo.tag}: the member-since date renders Latin digits in Arabic (${memberSince})`);
+        } else {
+          expect(memberSince.length > 0, `tour ${combo.tag}: the profile shows the member-since month (${memberSince})`);
+        }
         await rider.evaluate(() => document.querySelector('.content')?.scrollTo(0, 99999));
         await rider.waitForTimeout(800);
         await shot(rider, label('profile'));
@@ -773,6 +960,15 @@ try {
   }
 }
 await browser.close();
-console.log(`\nJOURNEY SUMMARY: ${passed.length} checks passed, ${problems.length} problems`);
+// This is the suite CI actually runs, so it needs the guard the mock harness already has: without it
+// a merge can delete assertions and still report zero problems, which happened twice tonight.
+// The floor is what a full run reports with the journey's own seed. Raise it when you add checks;
+// never lower it to make a merge pass.
+const MIN_CHECKS = 189;
+const ran = passed.length + problems.length;
+if (ran < MIN_CHECKS) {
+  problems.push(`the journey ran ${ran} checks but the trunk runs ${MIN_CHECKS} - assertions were lost in a merge`);
+}
+console.log(`\nJOURNEY SUMMARY: ${passed.length} checks passed, ${problems.length} problems (${ran} checks, floor ${MIN_CHECKS})`);
 problems.forEach((p) => console.log(' - ' + p));
 process.exit(problems.length ? 1 : 0);

@@ -1,7 +1,7 @@
 import { I18nService } from '../../core/i18n.service';
 import { Component, inject, output, signal } from '@angular/core';
 import { GeoFix, GeoPoint, SavedPoint, GeoService, describeGeo, isBrave, GOOD_ACCURACY_M } from '../../core/geo.service';
-import { PlaceService } from '../../core/place.service';
+import { AddressService, AddressText } from '../../core/address.service';
 import { TPipe } from '../t.pipe';
 
 export interface ChosenLocation extends GeoPoint {
@@ -96,7 +96,8 @@ export class LocationSetterComponent {
 
   private geo = inject(GeoService);
   private i18n = inject(I18nService);
-  private places = inject(PlaceService);
+  private addresses = inject(AddressService);
+  private labelLang = signal<'en' | 'ar' | undefined>(undefined);
 
   readonly state = signal<State>('idle');
   readonly label = signal('');
@@ -174,8 +175,8 @@ export class LocationSetterComponent {
       this.suspect.set(r.fix.accuracy > SUSPECT_ACCURACY_M || far);
       this.state.set('confirm');
       this.previewed.emit(r.fix);
-      const name = await this.places.reverse(r.fix.lat, r.fix.lng);
-      if (my === this.seq && name) this.label.set(name);
+      const found = await this.addresses.label(r.fix.lat, r.fix.lng, this.i18n.lang());
+      if (my === this.seq && found) this.setLabel(found);
     });
   }
 
@@ -183,7 +184,7 @@ export class LocationSetterComponent {
     const f = this.fix;
     if (!f) return;
     const label = this.label() || undefined;
-    this.geo.save({ lat: f.lat, lng: f.lng }, label);
+    this.geo.save({ lat: f.lat, lng: f.lng }, label, this.labelLang());
     this.point = { lat: f.lat, lng: f.lng };
     this.fix = null;
     this.state.set('saved');
@@ -197,10 +198,15 @@ export class LocationSetterComponent {
   }
 
   private async fillLabel(p: GeoPoint): Promise<void> {
-    const name = await this.places.reverse(p.lat, p.lng);
-    if (name && this.point === p) {
-      this.label.set(name);
-      this.geo.save(p, name);
+    const found = await this.addresses.label(p.lat, p.lng, this.i18n.lang());
+    if (found && this.point === p) {
+      this.setLabel(found);
+      this.geo.save(p, found.text, found.language);
     }
+  }
+
+  private setLabel(found: AddressText): void {
+    this.label.set(found.text);
+    this.labelLang.set(found.language);
   }
 }

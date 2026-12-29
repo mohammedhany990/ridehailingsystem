@@ -14,13 +14,6 @@ interface PhotonFeature {
   properties?: Record<string, unknown>;
 }
 
-const ARABIC = /[\u0600-\u06FF]/;
-
-/** Whether a label is written in the language the caller wants, judged by its script. */
-export function inLanguage(text: string, lang: 'en' | 'ar'): boolean {
-  return lang === 'ar' ? ARABIC.test(text) : !ARABIC.test(text);
-}
-
 /** Same shape the backend builds, for the case where the browser has to ask Photon directly. */
 export function photonToPlaces(root: { features?: PhotonFeature[] } | null | undefined): PlaceResult[] {
   const out: PlaceResult[] = [];
@@ -50,40 +43,16 @@ export class PlaceService {
     try {
       const res = await firstValueFrom(
         this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/search', {
-          q: query, limit, ...(bias ? { lat: bias.lat, lng: bias.lng } : {}),
+          q: query, limit, lang: this.i18n.lang(), ...(bias ? { lat: bias.lat, lng: bias.lng } : {}),
         }).pipe(timeout(9000)),
       );
       return res?.results ?? [];
     } catch {
-      const lang = this.i18n.lang() === 'en' ? '&lang=en' : '';
+      const lang = `&lang=${this.i18n.lang()}`;
       const b = bias ? `&lat=${bias.lat}&lon=${bias.lng}` : '';
       const r = await this.fetchJson(`https://photon.komoot.io/api/?limit=${limit}${lang}${b}&q=${encodeURIComponent(query)}`);
       return photonToPlaces(r);
     }
-  }
-
-  /**
-   * A readable name for a point in the language the caller asks for, or null when nothing could be found.
-   * The backend answer is used when it is already in that language; otherwise the geocoder is asked again
-   * for a translated name, and the untranslated one is returned only when that fails, so the caller can say so.
-   */
-  async reverse(lat: number, lng: number, lang?: 'en' | 'ar'): Promise<string | null> {
-    const wanted = lang ?? this.i18n.lang();
-    let label: string | null = null;
-    try {
-      const res = await firstValueFrom(
-        this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/reverse', { lat, lng, lang: wanted }).pipe(timeout(6000)),
-      );
-      const hit = res?.results?.[0];
-      label = hit ? hit.displayName || hit.name : null;
-      if (label && inLanguage(label, wanted)) return label;
-    } catch { /* fall through to the direct call */ }
-    try {
-      const r = await this.fetchJson(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1&lang=${wanted}`);
-      const hit = photonToPlaces(r)[0];
-      if (hit && inLanguage(hit.displayName, wanted)) return hit.displayName;
-    } catch { /* keep what the backend gave */ }
-    return label;
   }
 
   private async fetchJson(url: string): Promise<{ features?: PhotonFeature[] }> {

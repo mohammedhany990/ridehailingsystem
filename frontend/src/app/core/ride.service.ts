@@ -1,13 +1,18 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
 import { Observable } from 'rxjs';
-import { ChargeResponse, FareEstimate, FareOffer, Payment, PaymentConfig, Receipt, Ride, RouteInfo, Trail } from './models';
+import { ChargeResponse, DriverCard, FareEstimate, FareOffer, Payment, PaymentConfig, Receipt, Ride, RouteInfo, Trail } from './models';
 
 export interface RideRequestBody {
   pickupLat: number;
   pickupLng: number;
   dropoffLat: number;
   dropoffLng: number;
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  pickupAddressLanguage?: string;
+  dropoffAddressLanguage?: string;
+  tripDurationMinutes?: number;
   vehicleType: string;
   searchRadiusKm?: number;
   proposedFare?: number;
@@ -48,6 +53,10 @@ export class RideService {
     return this.api.get(`/api/rides/${rideId}`);
   }
 
+  driverCard(rideId: string): Observable<DriverCard> {
+    return this.api.get(`/api/rides/${rideId}/driver`);
+  }
+
   riderHistory(): Observable<Ride[]> {
     return this.api.get('/api/rides/rider/history');
   }
@@ -78,6 +87,10 @@ export class RideService {
 
   myPayments(): Observable<{ content: { id: string; rideId: string }[] }> {
     return this.api.get('/api/payments/me', { page: 0, size: 50 });
+  }
+
+  unsettledPayments(): Observable<Payment[]> {
+    return this.api.get<Payment[]>('/api/payments/me/unsettled');
   }
 
   charge(paymentId: string): Observable<ChargeResponse> {

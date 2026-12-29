@@ -56,6 +56,16 @@ public class PaymentController {
                 paymentService.historyForRider(userId, PageRequest.of(page, size))));
     }
 
+    @GetMapping("/me/unsettled")
+    public ResponseEntity<ApiResponse<java.util.List<PaymentResponse>>> unsettledPayments(
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getClaim("userId"));
+        return ResponseEntity.ok(ApiResponse.success(
+                PaymentCode.UNSETTLED_RETRIEVED,
+                "Unsettled payments retrieved",
+                paymentService.unsettledForRider(userId)));
+    }
+
     @GetMapping("/driver/me")
     public ResponseEntity<ApiResponse<Page<PaymentResponse>>> driverPayments(
             @AuthenticationPrincipal Jwt jwt,

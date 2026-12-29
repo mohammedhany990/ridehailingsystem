@@ -8,6 +8,7 @@ const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser',
 const SHOTS = process.env.SHOTS ?? '/tmp/shots-earnings';
 const SCENARIO = process.env.SCENARIO ?? 'many';
 const FUTURE_CONTRACT = process.env.FUTURE_CONTRACT === '1';
+const SMALL_ONLINE = process.env.SMALL_ONLINE === '1';
 const TIPS = process.env.TIPS !== '0';
 const API_PORT = Number(process.env.API_PORT ?? 8888);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8090);
@@ -34,7 +35,7 @@ const ROUTES = [
   ['كورنيش النيل، القاهرة', 'ميدان التحرير', 'Nile Corniche, Cairo', 'Tahrir Square'],
   ['شارع الجيش، شبين القناطر', 'محطة القطار', 'El Geish St, Shebin El Qanater', 'Railway Station'],
   ['مدينة نصر، عباس العقاد', 'سيتي ستارز', 'Nasr City, Abbas El Akkad', 'City Stars'],
-  ['المعادي، شارع ٩', 'كايرو فيستيفال', 'Maadi, Street 9', 'Cairo Festival City'],
+  ['المعادي، شارع 9', 'كايرو فيستيفال', 'Maadi, Street 9', 'Cairo Festival City'],
   ['الهرم، فيصل', 'الرماية', 'Haram, Faisal', 'El Remaya'],
   ['بنها، كورنيش', 'شبرا الخيمة', 'Banha Corniche', 'Shubra El Kheima'],
   ['زهراء المعادي', 'المعادي الجديدة', 'Zahraa El Maadi', 'New Maadi'],
@@ -66,6 +67,10 @@ function buildTrips() {
       const startedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0);
       trips.push({
         id: `trip-${iso(day)}-${i}`,
+        pickupLat: round2(30.02 + rnd() * 0.14),
+        pickupLng: round2(31.2 + rnd() * 0.16),
+        dropoffLat: round2(30.02 + rnd() * 0.14),
+        dropoffLng: round2(31.2 + rnd() * 0.16),
         startedAt: startedAt.toISOString(),
         dayKey: iso(day),
         fromLabel: route[0],
@@ -138,11 +143,13 @@ function summary(from, to) {
       const agg = bucket(list);
       return { key, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings, days: dayList };
     });
-  const onlineMinutes = inRange.reduce((sum, t) => sum + (t.durationMin ?? 0) + 6, 0);
+  const onlineMinutes = SMALL_ONLINE ? 4 : inRange.reduce((sum, t) => sum + (t.durationMin ?? 0) + 6, 0);
   const owedToDriver = round2(base.netEarnings - base.cashCollected);
   return {
     period: { from, to },
     currency: 'EGP',
+    timeZone: 'Africa/Cairo',
+    asOf: new Date().toISOString(),
     nextPayoutAt: shift(TODAY, 6).toISOString(),
     totals: {
       ...base,
@@ -175,11 +182,13 @@ const api = http.createServer((req, res) => {
     res.end(JSON.stringify(obj));
   };
   if (url.pathname === '/api/earnings/summary') {
-    return send(ok(summary(url.searchParams.get('from'), url.searchParams.get('to'))));
+    const from = url.searchParams.get('from') ?? iso(new Date(TODAY.getFullYear(), TODAY.getMonth(), 1));
+    const to = url.searchParams.get('to') ?? iso(TODAY);
+    return send(ok(summary(from, to)));
   }
   if (url.pathname === '/api/earnings/trips') {
-    const from = url.searchParams.get('from');
-    const to = url.searchParams.get('to');
+    const from = url.searchParams.get('from') ?? iso(new Date(TODAY.getFullYear(), TODAY.getMonth(), 1));
+    const to = url.searchParams.get('to') ?? iso(TODAY);
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = 12;
     const list = TRIPS.filter((t) => t.dayKey >= from && t.dayKey <= to).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
@@ -196,8 +205,19 @@ const api = http.createServer((req, res) => {
       net: t.net,
       paymentMethod: t.paymentMethod,
       currency: 'EGP',
+      pickupLat: t.pickupLat,
+      pickupLng: t.pickupLng,
+      dropoffLat: t.dropoffLat,
+      dropoffLng: t.dropoffLng,
     }));
     return send(ok({ items: slice, page, size, total: list.length, currency: 'EGP' }));
+  }
+  if (url.pathname === '/api/maps/reverse') {
+    const lang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
+    const lat = Number(url.searchParams.get('lat') ?? 0).toFixed(3);
+    const lng = Number(url.searchParams.get('lng') ?? 0).toFixed(3);
+    const name = lang === 'ar' ? `شارع ${lat}، ${lng}` : `Street ${lat}, ${lng}`;
+    return send({ success: true, message: 'ok', data: { results: [{ name, displayName: name }] } });
   }
   if (url.pathname === '/api/auth/profile/me') {
     return send(ok({ id: DRIVER_ID, name: 'Mohamed Hany', email: 'driver@ryde.test', phone: '+201000000002', rating: 4.9, role: 'DRIVER', avatarUrl: null, createdAt: '2026-01-04T10:00:00Z' }));
@@ -264,7 +284,12 @@ async function open({ width, height, lang, theme }) {
     if (m.type() === 'error' && !/websocket|sockjs|ERR_|Failed to load resource|\/ws\/notifications|CORS policy|Permissions policy/i.test(m.text())) problems.push('console: ' + m.text().slice(0, 160));
   });
   await page.goto(`http://localhost:${WEB_PORT}/earnings`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('[data-testid=earnings-hero], [data-testid=earnings-empty]', { timeout: 15000 });
+  try {
+    await page.waitForSelector('[data-testid=earnings-hero], [data-testid=earnings-empty]', { timeout: 15000 });
+  } catch (e) {
+    console.log('BODY:', (await page.locator('body').innerText()).slice(0, 400));
+    throw e;
+  }
   await page.waitForTimeout(350);
   return { context, page };
 }
@@ -274,7 +299,7 @@ const shot = async (page, name) => {
   console.log('shot ' + name);
 };
 
-const text = (page, sel) => page.locator(sel).innerText().catch(() => '');
+const text = (page, sel) => page.locator(sel).first().innerText().catch(() => '');
 
 const views = [
   { tag: 'desktop-en-light', width: 1280, height: 1500, lang: 'en', theme: 'light' },
@@ -304,6 +329,12 @@ for (const view of views) {
       expect(!/\bCash\b|كاش/.test(bodyText), `${view.tag}: no cash figure or cash chip, because the API has no cash payments`);
       expect(!/\bService fee\b|عمولة التطبيق/.test(bodyText), `${view.tag}: no service fee row while the platform takes no commission`);
     }
+    const hourlyText = (await text(page, '[data-testid=earnings-avg-hour]')).trim();
+    if (SMALL_ONLINE) {
+      expect(hourlyText === '—', `${view.tag}: average per hour is a dash under the online floor (${hourlyText})`);
+    } else {
+      expect(/[0-9]/.test(hourlyText), `${view.tag}: average per hour is a real figure above the online floor (${hourlyText})`);
+    }
     const tripsText = await text(page, '[data-testid=earnings-trips]');
     if (SCENARIO === 'one') {
       expect(/1 (trip|رحلة)/.test(tripsText) && !/1 trips/.test(tripsText), `${view.tag}: singular trip count reads correctly (${tripsText})`);
@@ -317,6 +348,38 @@ for (const view of views) {
       expect(dir === 'rtl', `${view.tag}: page is RTL`);
       const arabic = /[\u0600-\u06FF]/.test(await text(page, '.page'));
       expect(arabic, `${view.tag}: Arabic copy is rendered`);
+      const appDigits = [
+        await text(page, '[data-testid=earnings-range]'),
+        await text(page, '[data-testid=earnings-net]'),
+        await text(page, '.m-label'),
+        await text(page, '.d-label'),
+        await text(page, '.col-label'),
+      ].join(' ');
+      expect(!/[\u0660-\u0669]/.test(appDigits), `${view.tag}: app-rendered dates and numbers use Latin digits (${appDigits.slice(0, 60)})`);
+      await page
+        .waitForFunction(
+          () => {
+            const el = document.querySelector('[data-testid=trip-from]');
+            return !!el && (el.textContent ?? '').trim().length > 0;
+          },
+          null,
+          { timeout: 8000 },
+        )
+        .catch(() => {});
+      const fromLabel = await text(page, '[data-testid=trip-from]');
+      if (!fromLabel.length) {
+        const count = await page.locator('.trip').count();
+        const sample = await page.locator('.trip').first().innerText().catch(() => 'none');
+        console.log('DEBUG', view.tag, 'rows', count, 'sample', sample.replace(/\s+/g, ' ').slice(0, 120));
+      }
+      expect(fromLabel.length > 0, `${view.tag}: the trip route has a label`);
+      const toLabel = await text(page, '[data-testid=trip-to]');
+      expect(toLabel.length > 0 && toLabel !== fromLabel, `${view.tag}: pickup and dropoff are labelled separately (${fromLabel.slice(0, 24)} vs ${toLabel.slice(0, 24)})`);
+      if (view.lang === 'ar') {
+        expect(!/[A-Za-z]/.test(fromLabel), `${view.tag}: the route label is Arabic in the Arabic interface (${fromLabel.slice(0, 40)})`);
+      } else {
+        expect(!/[\u0600-\u06FF]/.test(fromLabel), `${view.tag}: the route label is English in the English interface (${fromLabel.slice(0, 40)})`);
+      }
     }
     const bars = await page.locator('.col').count();
     expect(bars > 0, `${view.tag}: chart draws ${bars} day columns`);
@@ -374,7 +437,17 @@ if (SCENARIO !== 'empty') {
 }
 
 
-console.log(`\n${passes.length} passed, ${problems.length} problems`);
+// A merge that silently drops assertions leaves a suite that still says "0 problems" while
+// checking less, which is how three checks vanished from this file once already. The floor is the
+// number of checks the trunk runs for each scenario; raise it when you add assertions, and never
+// lower it to make a merge pass.
+const MIN_CHECKS_BY_SCENARIO = { many: 37, one: 34, empty: 8 };
+const MIN_CHECKS = MIN_CHECKS_BY_SCENARIO[SCENARIO] ?? 0;
+const ran = passes.length + problems.length;
+if (ran < MIN_CHECKS) {
+  problems.push(`the suite ran ${ran} checks for scenario ${SCENARIO} but the trunk runs ${MIN_CHECKS} - assertions were lost in a merge`);
+}
+console.log(`\n${passes.length} passed, ${problems.length} problems (${ran} checks, floor ${MIN_CHECKS})`);
 for (const p of problems) console.log('  ! ' + p);
 await browser.close();
 api.close();

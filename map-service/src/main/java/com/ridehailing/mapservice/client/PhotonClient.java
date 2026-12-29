@@ -18,9 +18,6 @@ import java.util.StringJoiner;
 @RequiredArgsConstructor
 public class PhotonClient {
 
-    /** Photon answers only these language codes; anything else is rejected, so the default (local names) is asked for. */
-    private static final java.util.Set<String> SUPPORTED_LANGUAGES = java.util.Set.of("de", "en", "fr");
-
     private final RestClient restClient;
 
     @Value("${photon.base-url:https://photon.komoot.io}")
@@ -32,6 +29,8 @@ public class PhotonClient {
     public List<PlaceResult> search(String query, int limit) {
         return search(query, limit, null, null);
     }
+
+    private static final java.util.Set<String> SUPPORTED_LANGUAGES = java.util.Set.of("en", "de", "fr", "it");
 
     public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/api/")
@@ -56,14 +55,13 @@ public class PhotonClient {
         return reverse(lat, lng, null);
     }
 
-    /** The same label, asked for in a language the provider speaks when one is given. */
     public Optional<PlaceResult> reverse(double lat, double lng, String lang) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
                 .queryParam("lat", lat)
                 .queryParam("lon", lng)
                 .queryParam("limit", 1);
-        if (lang != null && SUPPORTED_LANGUAGES.contains(lang)) {
-            builder.queryParam("lang", lang);
+        if (lang != null && SUPPORTED_LANGUAGES.contains(lang.toLowerCase(java.util.Locale.ROOT))) {
+            builder.queryParam("lang", lang.toLowerCase(java.util.Locale.ROOT));
         }
         String url = builder.build().toUriString();
         JsonNode root = restClient.get()
