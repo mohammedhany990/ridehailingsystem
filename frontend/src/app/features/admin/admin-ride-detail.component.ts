@@ -9,13 +9,14 @@ import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { LDatePipe } from '../../shared/ldate.pipe';
 import { ADMIN_STYLES } from './admin.styles';
+import { AdminAddressComponent } from './admin-address.component';
 
 type ActionKind = 'complete' | 'cancel' | 'release';
 
 @Component({
   selector: 'app-admin-ride-detail',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, TPipe, CurPipe, LDatePipe],
+  imports: [DecimalPipe, RouterLink, TPipe, CurPipe, LDatePipe, AdminAddressComponent],
   template: `
     <a class="back" routerLink="/admin/rides" data-testid="ride-back">‹ {{ 'admin.tabRides' | t }}</a>
     @if (loading()) {
@@ -82,12 +83,12 @@ type ActionKind = 'complete' | 'cancel' | 'release';
             <dl class="kv">
               <dt>{{ 'admin.pickup' | t }}</dt>
               <dd>
-                <span data-testid="ride-pickup-label" [class.unknown]="!pickupKnown()">{{ pickupKnown() ? pickupLabel() : ('admin.unknownPlace' | t) }}</span>
+                <span data-testid="ride-pickup-label"><app-admin-address [label]="pickupKnown() ? pickupLabel() : ''" /></span>
                 <span class="coords mono" dir="ltr" data-testid="ride-pickup-coords">{{ coords(d.ride.pickupLat, d.ride.pickupLng) }}</span>
               </dd>
               <dt>{{ 'admin.dropoff' | t }}</dt>
               <dd>
-                <span data-testid="ride-dropoff-label" [class.unknown]="!dropoffKnown()">{{ dropoffKnown() ? dropoffLabel() : ('admin.unknownPlace' | t) }}</span>
+                <span data-testid="ride-dropoff-label"><app-admin-address [label]="dropoffKnown() ? dropoffLabel() : ''" /></span>
                 <span class="coords mono" dir="ltr" data-testid="ride-dropoff-coords">{{ coords(d.ride.dropoffLat, d.ride.dropoffLng) }}</span>
               </dd>
               <dt>{{ 'admin.distance' | t }}</dt>

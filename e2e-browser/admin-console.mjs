@@ -73,6 +73,10 @@ const pickupCoords = await page.locator('[data-testid=ride-pickup-coords]').inne
 ok(/^30\.3125, 31\.3176$/.test(pickupCoords.trim()), `pickup coordinates read lat, lon in order (${pickupCoords})`);
 const dropLabel = await page.locator('[data-testid=ride-dropoff-label]').innerText();
 ok(!/^[\d.,\s]+$/.test(dropLabel.trim()), `the destination is never a bare coordinate (${dropLabel})`);
+await page.waitForSelector('[data-testid=ride-dropoff-label] .addr', { timeout: 12000 });
+ok(await page.locator('[data-testid=address-tag-ar]').count() >= 1, 'an Arabic address on the English screen is tagged as Arabic');
+const taggedAddress = await page.locator('[data-testid=ride-dropoff-label] .addr').getAttribute('dir');
+ok(taggedAddress === 'rtl', `the Arabic address renders right to left (${taggedAddress})`);
 const riderCell = await page.locator('[data-testid=ride-rider]').innerText();
 ok(!/id-\d/.test(riderCell), 'the rider row shows a contact, not an internal row id');
 ok(await page.locator('[data-testid=ride-rider]').innerText().then((t) => t.includes('Mariam')), 'rider name resolves');
@@ -230,6 +234,7 @@ ok(!/Pickup|Drop-off|Rider|Driver|Fare|Payment|Timeline|RIDER|DRIVER|ADMIN|Unnam
 const arabicPickupCoords = await page.locator('[data-testid=ride-pickup-coords]').innerText();
 ok(/^30\.3125, 31\.3176$/.test(arabicPickupCoords.trim()), 'coordinates keep lat, lon order in Arabic');
 ok(/الراكب|السائق/.test(arabicDetail), 'timeline actors are translated in Arabic');
+ok(await page.locator('[data-testid=address-tag-ar]').count() === 0, 'an Arabic address needs no tag on the Arabic screen');
 ok(arabicDetail.includes('الالتقاط'), 'Arabic ride detail shows the Arabic route labels');
 await shot(page, '08b-detail-arabic');
 await page.goBack();

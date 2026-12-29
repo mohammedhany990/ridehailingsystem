@@ -36,6 +36,10 @@ public class AuthService {
             throw new UserAlreadyExistsException("Email is already in use");
         }
 
+        if (request.getRole() != Role.RIDER && request.getRole() != Role.DRIVER) {
+            throw new InvalidRoleException("Sign-up can only create a rider or a driver");
+        }
+
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
