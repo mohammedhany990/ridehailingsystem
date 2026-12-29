@@ -51,6 +51,14 @@ const TIERS: TierOption[] = [
   { type: 'PREMIUM', label: 'Premium', blurb: 'High-end cars', capacity: 4 },
 ];
 
+/** The ride state each socket event means for the rider's screen. */
+const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
+  RIDE_ACCEPTED: 'ACCEPTED',
+  RIDE_STARTED: 'IN_PROGRESS',
+  RIDE_COMPLETED: 'COMPLETED',
+  RIDE_CANCELLED: 'CANCELLED',
+};
+
 @Component({
   selector: 'app-home',
   standalone: true,
@@ -1277,11 +1285,15 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       .pipe(switchMap(() => this.rideService.get(rideId)))
       .subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
     // The poll is the safety net, not the carrier: the server already sends the rider a notification
-    // for every ride transition, so the screen should follow the trip the moment the event arrives
-    // rather than up to three seconds later.
+    // for every ride transition, so the screen follows the trip the moment the event arrives. The
+    // event itself carries the new state - re-reading the ride over REST here would put the screen
+    // back behind the network, which is the very thing this replaces - and the poll reconciles
+    // anything the event did not carry (a driver id, a fare) on its next tick.
     this.socketSub = this.notifications.incoming$.subscribe((n) => {
-      if (!['RIDE_ACCEPTED', 'RIDE_STARTED', 'RIDE_COMPLETED', 'RIDE_CANCELLED'].includes(n.type)) return;
-      this.rideService.get(rideId).subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
+      const status = STATUS_FROM_EVENT[n.type];
+      const current = this.ride();
+      if (!status || !current || current.id !== rideId || current.status === status) return;
+      this.applyRide({ ...current, status });
     });
   }
 
