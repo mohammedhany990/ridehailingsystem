@@ -69,4 +69,15 @@ class MapServiceReverseTest {
         when(photon.reverse(anyDouble(), anyDouble(), anyString())).thenReturn(Optional.empty());
         assertThat(service.reversePlace(30.05, 31.24, "en")).isEmpty();
     }
+
+    @Test
+    void doesNotCacheAFailedLookupSoItCanRecover() {
+        when(nominatim.reverse(anyDouble(), anyDouble(), anyString()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(place("Police Academy")));
+        when(photon.reverse(anyDouble(), anyDouble(), anyString())).thenReturn(Optional.empty());
+        assertThat(service.reversePlace(30.07, 31.26, "en")).isEmpty();
+        assertThat(service.reversePlace(30.07, 31.26, "en")).isPresent();
+        verify(nominatim, times(2)).reverse(30.07, 31.26, "en");
+    }
 }

@@ -151,11 +151,35 @@ public class MapService {
             return hit.place();
         }
         Optional<PlaceResult> resolved = resolveReverse(lat, lng, lang);
-        if (reverseCache.size() >= CACHE_MAX) {
-            reverseCache.clear();
+        // only a real answer is kept: caching a failure would pin "no address" on that coordinate for
+        // the whole window, so a throttled lookup would outlive the throttle on the driver's screen
+        if (resolved.isPresent()) {
+            if (reverseCache.size() >= CACHE_MAX) {
+                evictOldestReverse();
+            }
+            reverseCache.put(key, new CachedPlace(resolved, System.currentTimeMillis()));
         }
-        reverseCache.put(key, new CachedPlace(resolved, System.currentTimeMillis()));
         return resolved;
+    }
+
+    /** Drops expired entries first, then the single oldest, so the next requests do not all miss at once. */
+    private void evictOldestReverse() {
+        long now = System.currentTimeMillis();
+        reverseCache.entrySet().removeIf((entry) -> now - entry.getValue().at() >= CACHE_TTL_MS);
+        if (reverseCache.size() < CACHE_MAX) {
+            return;
+        }
+        String oldestKey = null;
+        long oldest = Long.MAX_VALUE;
+        for (var entry : reverseCache.entrySet()) {
+            if (entry.getValue().at() < oldest) {
+                oldest = entry.getValue().at();
+                oldestKey = entry.getKey();
+            }
+        }
+        if (oldestKey != null) {
+            reverseCache.remove(oldestKey);
+        }
     }
 
     private Optional<PlaceResult> resolveReverse(double lat, double lng, String lang) {
