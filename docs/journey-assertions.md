@@ -54,6 +54,14 @@ Arabic-Indic numerals. The check reads the profile's member-since value with no 
 all four language and theme combinations, asserting Latin digits in Arabic and a non-empty value in
 English. The English half is there so the Arabic half cannot pass on an empty element.
 
+## The Arabic earnings screen - added
+
+The no-Arabic-Indic-digit rule for the earnings list lived only in the mock harness, so main's CI
+proved the English list and assumed the Arabic one. The journey now opens the earnings screen in
+Arabic on the real stack and asserts three things about what it shows: that it renders in Arabic,
+that no Arabic-Indic digit appears anywhere on the page, and that the total is a Latin-digit figure
+with its currency. It restores the driver's language to English before the next step.
+
 ## Text helpers must not use strict locators
 
 `locator(selector).innerText()` returns `''` when the selector matches more than one element, which

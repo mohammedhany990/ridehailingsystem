@@ -511,6 +511,23 @@ try {
     expect(/EGP|ج\.م/.test(await driver.locator('.page').innerText()), 'driver: earnings page renders (seed missing, so only rendering is checked)');
   }
   await shot(driver, 'driver-14-earnings');
+
+  // The Arabic earnings screen is where a stray Arabic-Indic digit would reach the driver, and until now
+  // only the mock harness checked it, so main's CI proved the English list and assumed the Arabic one.
+  // This asserts what the screen shows, in Arabic, on the real stack.
+  await driver.evaluate(() => localStorage.setItem('rh.lang', 'ar'));
+  await driver.goto(`${BASE}/earnings`, { waitUntil: 'networkidle' });
+  await driver.waitForSelector('.page h1', { timeout: 20000 });
+  await driver.waitForTimeout(1500);
+  const arPage = await driver.locator('.page').innerText();
+  expect(/[\u0621-\u064A]/.test(arPage), 'driver: the earnings screen renders in Arabic');
+  expect(!/[\u0660-\u0669\u06F0-\u06F9]/.test(arPage),
+    `driver: the Arabic earnings screen uses Latin digits (${arPage.replace(/\s+/g, ' ').slice(0, 140)})`);
+  const arNet = (await driver.locator('[data-testid=earnings-net]').innerText().catch(() => '')).trim();
+  expect(/[0-9]/.test(arNet) && /EGP|ج\.م/.test(arNet),
+    `driver: the Arabic earnings total is a Latin-digit figure with its currency (${arNet || 'nothing'})`);
+  await shot(driver, 'driver-14b-earnings-ar');
+  await driver.evaluate(() => localStorage.setItem('rh.lang', 'en'));
   await driver.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
   await driver.waitForSelector('.page h1', { timeout: 20000 });
   expect(/COMPLETED/i.test(await driver.locator('.page').innerText()), 'driver: trips list shows the completed ride');
