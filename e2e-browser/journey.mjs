@@ -299,6 +299,9 @@ try {
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
+  // The rider's screen follows the ride over the socket, so give it the moment it needs to leave ACCEPTED
+  // before asserting the control is gone; the API is already IN_PROGRESS by then.
+  await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 30000 }).catch(() => {});
   expect(await rider.locator('[data-testid=cancel-ride]').count() === 0, 'rider: no cancel control once the trip is IN_PROGRESS');
   const riderToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
   const historyRes = await rider.request.get(`${BASE}/api/rides/rider/history`, { headers: { Authorization: `Bearer ${riderToken}` } });
