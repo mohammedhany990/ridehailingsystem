@@ -33,12 +33,68 @@ function scriptOf(text: string): Lang | null {
 
 /** Drops the parts of a label written in the other script and keeps what the interface can show. */
 export function cleanLabel(text: string, lang: Lang): string | null {
-  const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+  const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
   const keep = parts.filter((part) => {
     const script = scriptOf(part);
     return script === null || script === lang;
   });
   return keep.length ? keep.join(lang === 'ar' ? '، ' : ', ') : null;
+}
+
+/**
+ * A rider's chosen address keeps the place name they picked exactly as they wrote it, and takes the
+ * rest of its parts in the interface language, so a sheet never shows half an address in the other script.
+ */
+export function storedLabel(text: string, lang: Lang): string {
+  const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return text;
+  const [place, ...rest] = parts;
+  const keep = rest.filter((part) => {
+    const script = scriptOf(part);
+    return script === null || script === lang;
+  });
+  return formatAddress([`\u2068${place}\u2069`, ...keep].join(', '), lang);
+}
+
+/** The rider's own part of an address: the place they picked, as they wrote it. */
+export function firstPart(text: string): string {
+  return (text.split(/[,،]/)[0] ?? '').trim();
+}
+
+/** Wraps a run of text so it stays one bidi unit inside the other direction. */
+export function isolate(text: string): string {
+  return text ? `\u2068${text}\u2069` : text;
+}
+
+/**
+ * The rider's place name as they wrote it, then the parts the geocoder resolved in the interface
+ * language, so both languages carry the same address rather than one of them carrying less.
+ */
+export function composeAddress(place: string, stored: string, resolved: string, lang: Lang): string {
+  const split = (text: string) => text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
+  const lower = place.toLowerCase();
+  const inLanguage = (part: string) => {
+    const script = scriptOf(part);
+    return script === null || script === lang;
+  };
+  const mine = (part: string) => {
+    const p = part.toLowerCase();
+    return p === lower || p.includes(lower) || lower.includes(p);
+  };
+  // The sheet speaks one language: a part the geocoder could not answer in this language is left
+  // out rather than shown in the other script. The rider's own place name is the exception, because
+  // it is the name they picked and it does not get translated.
+  const resolvedRest = split(resolved).filter((part) => !mine(part) && inLanguage(part));
+  const storedRest = split(stored).slice(1).filter(inLanguage);
+  const parts = resolvedRest.length ? resolvedRest : storedRest;
+  return formatAddress([place ? isolate(place) : '', ...parts].filter(Boolean).join(', '), lang);
+}
+
+/** The language the rider wrote their own place name in, when it is not the interface language. */
+export function placeLanguage(text: string, lang: Lang): Lang | null {
+  const place = text.split(/[,،]/)[0]?.trim() ?? '';
+  const script = scriptOf(place);
+  return script && script !== lang ? script : null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -82,7 +138,7 @@ export class AddressService {
         this.api.getUnwrapped<{ results: { name: string; displayName: string }[] }>('/api/maps/reverse', { lat, lng, lang }).pipe(timeout(6000)),
       );
       const hit = res?.results?.[0];
-      if (hit) return cleanLabel(hit.displayName || hit.name || '', lang);
+      if (hit) return hit.displayName || hit.name || '';
     } catch {
       return this.direct(lat, lng, lang);
     }

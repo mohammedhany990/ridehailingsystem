@@ -5,7 +5,7 @@ import { Subscription, finalize, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
-import { AddressService, formatAddress } from '../../core/address.service';
+import { AddressService, composeAddress, firstPart, formatAddress, isolate, placeLanguage, storedLabel } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -16,6 +16,7 @@ import { PlaceSearchComponent } from '../../shared/place-search/place-search.com
 import { PlaceResult, Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
+import { LNumPipe } from '../../shared/lnum.pipe';
 import { I18nService, Lang } from '../../core/i18n.service';
 
 type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
@@ -23,7 +24,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
 @Component({
   selector: 'app-driver-home',
   standalone: true,
-  imports: [CurPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
+  imports: [CurPipe, LNumPipe, MapComponent, PlaceSearchComponent, LocationSetterComponent, ReactiveFormsModule, DecimalPipe, TPipe],
   template: `
     <app-map #map (tapped)="onMapTap($event)" (driverMoved)="onDriverMoved($event)" />
 
@@ -96,7 +97,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
         }
         <button class="cta" type="button" data-testid="go-online" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
-          <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
+          <p class="earnings">{{ todayEarnings() | lnum: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
         }
       </div>
     }
@@ -148,12 +149,12 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
           @if (activeRide()?.proposedFare; as proposed) {
             <div class="fare-block">
               <span class="fare-label">{{ 'driver.proposedFare' | t }}</span>
-              <strong class="fare-num" data-testid="req-fare">{{ proposed | number: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
+              <strong class="fare-num" data-testid="req-fare">{{ proposed | lnum: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
             </div>
           } @else if (activeRide()?.estimatedFare; as estimate) {
             <div class="fare-block">
               <span class="fare-label">{{ 'driver.estimatedFare' | t }}</span>
-              <strong class="fare-num" data-testid="req-fare">{{ estimate | number: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
+              <strong class="fare-num" data-testid="req-fare">{{ estimate | lnum: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
             </div>
           }
           <div class="chips">
@@ -170,13 +171,12 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <span class="marker" aria-hidden="true"></span>
             <div class="stop-text">
               <small>{{ 'drv.pickup' | t }}</small>
-              <strong data-testid="req-pickup-address">{{ pickupAddress() }}</strong>
-              @if (pickupFallback(); as fb) {
-                <em class="lang-tag" data-testid="req-pickup-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
-              }
+              <span class="addr-row">
+                <strong data-testid="req-pickup-address">{{ pickupAddress() }}</strong>
+              </span>
               @if (pickupKm(); as km) {
                 <span class="stop-meta" data-testid="req-pickup-distance">
-                  <bdi>{{ km | number: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
+                  <bdi>{{ km | lnum: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | lnum: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
                 </span>
               } @else {
                 <span class="stop-meta">{{ 'common.loading' | t }}…</span>
@@ -187,14 +187,13 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <span class="marker" aria-hidden="true"></span>
             <div class="stop-text">
               <small>{{ 'drv.dropoff' | t }}</small>
-              <strong data-testid="req-dropoff-address">{{ dropoffAddress() }}</strong>
-              @if (dropoffFallback(); as fb) {
-                <em class="lang-tag" data-testid="req-dropoff-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
-              }
+              <span class="addr-row">
+                <strong data-testid="req-dropoff-address">{{ dropoffAddress() }}</strong>
+              </span>
               @if (activeRide()?.distanceKm; as km) {
                 <span class="stop-meta" data-testid="req-distance">
-                  {{ 'driver.tripDistance' | t }}: <bdi>{{ km | number: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
-                  @if (tripMinutes(); as mins) { · <bdi>{{ mins | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> }
+                  {{ 'driver.tripDistance' | t }}: <bdi>{{ km | lnum: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
+                  @if (tripMinutes(); as mins) { · <bdi>{{ mins | lnum: '1.0-0' }} {{ 'unit.min' | t }}</bdi> }
                 </span>
               }
             </div>
@@ -207,12 +206,12 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <strong data-testid="req-rider-name">{{ riderName() }}</strong>
             <span class="rider-meta">
               @if (riderRating(); as rating) {
-                <span class="rating" data-testid="req-rider-rating"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>{{ rating | number: '1.1-1' }}</span>
+                <span class="rating" data-testid="req-rider-rating"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>{{ rating | lnum: '1.1-1' }}</span>
               } @else {
                 <span class="rating new" data-testid="req-rider-rating">{{ 'drv.newRider' | t }}</span>
               }
               @if (riderTrips(); as trips) {
-                <span class="trips" data-testid="req-rider-trips">· {{ trips | number: '1.0-0' }} {{ 'drv.trips' | t }}</span>
+                <span class="trips" data-testid="req-rider-trips">· {{ trips | lnum: '1.0-0' }} {{ 'drv.trips' | t }}</span>
               }
             </span>
           </div>
@@ -227,7 +226,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
         } @else {
           <button class="cta" type="button" data-testid="accept-request" (click)="accept()">
             {{ 'drv.accept' | t }}
-            @if (offerAmount(); as amount) { · {{ amount | number: '1.0-0' }} {{ 'unit.egp' | t }} }
+            @if (offerAmount(); as amount) { · {{ amount | lnum: '1.0-0' }} {{ 'unit.egp' | t }} }
           </button>
           <div class="counter-row">
             <input #counterInput type="number" inputmode="decimal" min="35" [placeholder]="'driver.counterPlaceholder' | t" />
@@ -279,7 +278,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
       <div class="sheet center">
         <h2>{{ 'drv.tripCompleted' | t }}</h2>
         @if (activeRide()?.fare; as fare) {
-          <p class="fare">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</p>
+          <p class="fare">{{ fare.totalAmount | lnum: '1.2-2' }} {{ fare.currency | cur }}</p>
         }
         @if (activeRide()?.endedEarly) {
           <p class="dim" data-testid="ended-early-note">{{ 'drv.endedEarlyNote' | t }}: {{ endReasonText() | t }}</p>
@@ -404,7 +403,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     .fare-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 12px 0 14px; text-align: start; }
     .fare-block { display: flex; flex-direction: column; gap: 1px; }
     .fare-label { font-size: 11.5px; color: var(--text-dim); font-weight: 600; }
-    .fare-num { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+    .fare-num { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; white-space: nowrap; }
     .fare-num small { font-size: 13px; font-weight: 700; color: var(--text-dim); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
     .chip {
@@ -426,7 +425,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     .stop-text small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); font-weight: 700; }
     .stop-text strong { font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
     .stop-meta { font-size: 12px; color: var(--text-dim); }
-    .lang-tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 7px; align-self: flex-start; margin-top: 2px; }
+    .addr-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
     .rider-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; text-align: start; }
     .rider-row .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 15px; }
     .rider-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -996,34 +995,26 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resolveAddresses(ride: Ride): void {
-    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback, false);
-    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback, true);
+    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback);
+    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback);
   }
 
   private resolveAddress(
     lat: number, lng: number, stored: string | null | undefined, storedLang: string | null | undefined,
-    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void }, keepStored: boolean,
+    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void },
   ): void {
     const lang = this.i18n.lang();
-    if (stored && (keepStored || storedLang === lang)) {
-      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
-      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
-      return;
-    }
-    if (stored) {
-      text.set(formatAddress(stored, storedLang === 'ar' ? 'ar' : lang));
-      fallback.set(storedLang && storedLang !== lang ? (storedLang as Lang) : null);
-    } else {
-      text.set('');
-      fallback.set(null);
-    }
+    const place = stored ? firstPart(stored) : '';
+    text.set(place ? formatAddress(isolate(place), lang) : '');
+    fallback.set(stored ? placeLanguage(stored, lang) : null);
     void this.addresses.label(lat, lng, lang).then((found) => {
       if (!found) {
-        if (!stored) text.set(this.coords(lat, lng));
+        if (stored) text.set(storedLabel(stored, lang));
+        else text.set(this.coords(lat, lng));
         return;
       }
-      text.set(formatAddress(found.text, found.language));
-      fallback.set(found.fallback ? found.language : null);
+      text.set(composeAddress(place, stored ?? '', found.text, lang));
+      fallback.set(stored ? placeLanguage(stored, lang) : null);
     });
   }
 

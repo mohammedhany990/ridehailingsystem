@@ -31,6 +31,9 @@ const watch = (page, label) => {
   });
   page.on('response', (r) => {
     if (r.url().includes('/api/') && r.status() >= 400) console.log('NET', r.status(), r.request().method(), r.url());
+    if (r.url().includes('/api/maps/reverse')) {
+      r.text().then((t) => console.log('REVERSE', r.url().split('?')[1], t.slice(0, 160).replace(/\s+/g, ' '))).catch(() => {});
+    }
   });
 };
 
@@ -159,8 +162,10 @@ try {
   ];
   const wanted = (process.env.COMBOS ?? '').split(',').filter(Boolean);
   const combos = wanted.length ? all.filter((c) => wanted.includes(c.tag)) : all;
-  const norm = (v) => v.replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
+  const norm = (v) => v.replace(/[\u2068\u2069]/g, '').replace(/[\u060C,]/g, ',').replace(/\s+/g, ' ').trim();
+  const place = (v) => norm(v.split(/[,،]/)[0] || '');
   let firstDropoff = null;
+
 
   for (const combo of combos) {
     const ctx = await context(combo.lang, combo.theme, combo.viewport, DRIVER_POS);
@@ -175,14 +180,26 @@ try {
     await page.waitForSelector('[data-testid=request-card]', { timeout: 45000 });
     if (process.env.SHOT_IMMEDIATE) {
       await page.waitForTimeout(150);
-      const earlyTag = await page.locator('[data-testid=req-dropoff-lang]').count();
       const earlyDropoff = await page.locator('[data-testid=req-dropoff-address]').innerText();
-      ok(earlyTag === 1, `${combo.tag}: the fallback tag is on screen at first paint, before any lookup (${earlyDropoff})`);
+      ok(earlyDropoff.trim().length > 0 && !/^[\d.]+,\s*[\d.]+$/.test(earlyDropoff.trim()), `${combo.tag}: the rider's own place is on screen at first paint, before any lookup (${earlyDropoff})`);
       await shot(page, `${PREFIX}-${combo.tag}-first-paint`);
     }
-    await page.waitForTimeout(Number(process.env.SETTLE_MS ?? 1200));
+    await page.waitForFunction(() => {
+      const isCoords = (v) => /^[\d.]+,\s*[\d.]+$/.test((v || '').trim());
+      const p = document.querySelector('[data-testid=req-pickup-address]');
+      const d = document.querySelector('[data-testid=req-dropoff-address]');
+      const parts = (v) => (v || '').split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+      const ok = (el) => el && parts(el.textContent).length >= 2 && !isCoords(el.textContent);
+      return ok(p) && ok(d);
+    }, null, { timeout: 20000 }).catch(() => console.log('WARN addresses still not resolved after 20s'));
+    await page.waitForTimeout(Number(process.env.SETTLE_MS ?? 400));
 
     const text = await page.locator('[data-testid=request-card]').innerText();
+    if (combo.lang === 'ar') {
+      const arabicIndic = text.match(/[\u0660-\u0669]+/g);
+      ok(!arabicIndic, `${combo.tag}: every number stays Latin in Arabic (${arabicIndic ? arabicIndic.join(',') : 'none'})`);
+    }
+    ok(/\d/.test((await page.locator('[data-testid=req-pickup-distance]').innerText())), `${combo.tag}: distance to pickup reads as a number`);
     console.log('CARD', combo.tag, JSON.stringify(text.replace(/\s+/g, ' ').slice(0, 400)));
     const pickup = await page.locator('[data-testid=req-pickup-address]').innerText();
     const dropoff = await page.locator('[data-testid=req-dropoff-address]').innerText();
@@ -195,8 +212,15 @@ try {
     const countdown = await page.locator('[data-testid=offer-countdown-value]').innerText();
     ok(pickup.length > 0, `${combo.tag}: pickup address shown (${pickup})`);
     ok(dropoff.length > 0, `${combo.tag}: drop-off address shown (${dropoff})`);
-    if (firstDropoff === null) firstDropoff = norm(dropoff);
-    ok(norm(dropoff) === firstDropoff, `${combo.tag}: the same trip names the same drop-off place in every language`);
+    if (firstDropoff === null) firstDropoff = place(dropoff);
+    ok(place(dropoff) === firstDropoff, `${combo.tag}: both languages name the same drop-off place as the rider picked it (${place(dropoff)})`);
+    const parts = (v) => v.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+    for (const [stop, value] of [['pickup', pickup], ['drop-off', dropoff]]) {
+      const rest = parts(value).slice(1);
+      const wrong = rest.filter((part) => (combo.lang === 'en' ? /[\u0600-\u06FF]/ : /[A-Za-z]/).test(part));
+      ok(wrong.length === 0, `${combo.tag}: every part of the ${stop} is in ${combo.lang} (${value})`);
+      ok(rest.length >= 1, `${combo.tag}: the ${stop} names more than the place alone (${value})`);
+    }
     const pickupDistanceText = pickupDistance === 1 ? await page.locator('[data-testid=req-pickup-distance]').innerText() : '';
     ok(pickupDistance === 1, `${combo.tag}: distance to pickup shown (${pickupDistanceText})`);
     ok(/km|كم/.test(tripDistance), `${combo.tag}: trip distance and duration shown (${tripDistance})`);
@@ -206,6 +230,12 @@ try {
     ok(payment.length > 0, `${combo.tag}: payment method shown (${payment})`);
     ok(/^\d+:\d\d$/.test(countdown), `${combo.tag}: countdown shown (${countdown})`);
     await shot(page, `${PREFIX}-${combo.tag}`);
+    if (process.env.EXPECT_EXPIRED) {
+      await page.waitForSelector('[data-testid=offer-expired]', { timeout: 25000 });
+      const acceptGone = await page.locator('[data-testid=accept-request]').count() === 0;
+      ok(acceptGone, `${combo.tag}: once the offer expires, Accept is gone and the sheet says so`);
+      await shot(page, `${PREFIX}-${combo.tag}-expired`);
+    }
     await ctx.close();
   }
 
