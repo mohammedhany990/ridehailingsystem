@@ -72,7 +72,7 @@ export class PlaceService {
     let label: string | null = null;
     try {
       const res = await firstValueFrom(
-        this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/reverse', { lat, lng }).pipe(timeout(6000)),
+        this.api.getUnwrapped<{ results: PlaceResult[] }>('/api/maps/reverse', { lat, lng, lang: wanted }).pipe(timeout(6000)),
       );
       const hit = res?.results?.[0];
       label = hit ? hit.displayName || hit.name : null;

@@ -49,12 +49,15 @@ public class PhotonClient {
     }
 
     /** Human readable label for a point, or empty when nothing is known there. */
-    public Optional<PlaceResult> reverse(double lat, double lng) {
-        String url = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
+    public Optional<PlaceResult> reverse(double lat, double lng, String lang) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/reverse")
                 .queryParam("lat", lat)
                 .queryParam("lon", lng)
-                .queryParam("limit", 1)
-                .build().toUriString();
+                .queryParam("limit", 1);
+        if (lang != null && !lang.isBlank()) {
+            builder.queryParam("lang", lang);
+        }
+        String url = builder.build().toUriString();
         JsonNode root = restClient.get()
                 .uri(url)
                 .header("User-Agent", userAgent)

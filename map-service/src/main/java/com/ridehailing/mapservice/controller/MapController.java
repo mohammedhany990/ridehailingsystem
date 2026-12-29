@@ -56,11 +56,12 @@ public class MapController {
     @GetMapping("/reverse")
     public ApiResponse<PlaceSearchResponse> reverse(
             @RequestParam @Min(-90) @Max(90) double lat,
-            @RequestParam @Min(-180) @Max(180) double lng
+            @RequestParam @Min(-180) @Max(180) double lng,
+            @RequestParam(required = false) String lang
     ) {
 
         return ApiResponse.success(MapCode.PLACE_FOUND, "Place found", PlaceSearchResponse.builder()
-                .results(mapService.reversePlace(lat, lng).map(List::of).orElse(List.of()))
+                .results(mapService.reversePlace(lat, lng, lang).map(List::of).orElse(List.of()))
                 .build());
     }
 }

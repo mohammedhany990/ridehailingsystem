@@ -417,7 +417,7 @@ export class AdminRideDetailComponent implements OnInit {
     const pickup = await this.places.reverse(pickupLat, pickupLng, this.i18n.lang());
     this.pickupLabel.set(pickup ?? '');
     this.pickupKnown.set(!!pickup);
-    const dropoff = await this.places.reverse(dropoffLat, dropoffLng);
+    const dropoff = await this.places.reverse(dropoffLat, dropoffLng, this.i18n.lang());
     this.dropoffLabel.set(dropoff ?? '');
     this.dropoffKnown.set(!!dropoff);
   }
