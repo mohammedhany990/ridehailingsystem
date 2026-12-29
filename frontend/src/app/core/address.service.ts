@@ -126,20 +126,33 @@ function hasLettersIn(text: string, lang: Lang): boolean {
  * language carries that end. When the stored label is usable, the geocoder still contributes the
  * parts it answered in this language: a stored label is never a reason to throw the geocode away.</p>
  */
+/** Which end of a route is being printed. The two ends are not the same kind of thing. */
+export type AddressRole = 'pickup' | 'destination';
+
 export function resolveEndText(
   stored: string | null | undefined,
   geocoded: string | null | undefined,
   lang: Lang,
+  role: AddressRole = 'pickup',
 ): string {
   const text = (stored ?? '').trim();
   const geo = (geocoded ?? '').trim();
   const usable = !!text && /[A-Za-z\u0600-\u06FF]/.test(text) && (languageOf(text) === lang || languageOf(text) === null);
   const fromGeo = geo ? dedupeParts(cleanLabel(geo, lang) || geo, lang) : '';
+  const place = firstPart(text);
   if (usable) {
-    const composed = geo ? composeAddress(firstPart(text), text, geo, lang) : '';
+    const composed = geo ? composeAddress(place, text, geo, lang) : '';
     return dedupeParts(composed || text, lang);
   }
-  if (fromGeo) return fromGeo;
+  if (fromGeo) {
+    // A pickup is whatever the device produced, so it follows the interface language. A destination
+    // is a place a person chose, and the name they chose is the address however it is written - it is
+    // never thrown away for being in the other script. The geocoded parts still follow in the
+    // interface language, so nothing is dressed up as something it is not.
+    const chosen = role === 'destination' && place && /[A-Za-z\u0600-\u06FF]/.test(place) && languageOf(place) !== lang;
+    if (chosen) return dedupeParts([isolate(place), fromGeo].join(lang === 'ar' ? '، ' : ', '), lang);
+    return fromGeo;
+  }
   const cleaned = cleanLabel(text, lang) ?? '';
   return dedupeParts(hasLettersIn(cleaned, lang) ? cleaned : text, lang);
 }
@@ -159,8 +172,8 @@ export function resolveRouteEnds(
   toGeocoded: string | null | undefined,
   lang: Lang,
 ): { from: string; to: string } {
-  const from = resolveEndText(fromStored, fromGeocoded, lang);
-  let to = resolveEndText(toStored, toGeocoded, lang);
+  const from = resolveEndText(fromStored, fromGeocoded, lang, 'pickup');
+  let to = resolveEndText(toStored, toGeocoded, lang, 'destination');
   if (from && from === to) {
     const geoTo = (toGeocoded ?? '').trim();
     const onlyGeo = geoTo ? dedupeParts(cleanLabel(geoTo, lang) || geoTo, lang) : '';
