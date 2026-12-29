@@ -29,7 +29,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
           <div>
             <span class="pill" [class]="'pill ' + d.ride.status" data-testid="ride-status">{{ 'status.' + d.ride.status | t }}</span>
             <h1 class="mono" data-testid="ride-id">{{ d.ride.id }}</h1>
-            <p class="sub">{{ d.ride.requestedAt | ldate: 'dateTime' }} · {{ vehicleLabel(d.ride.vehicleType) }}</p>
+            <p class="sub">{{ d.ride.requestedAt | ldate: 'dateTime': true }} · {{ vehicleLabel(d.ride.vehicleType) }}</p>
           </div>
         </header>
 
@@ -121,7 +121,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
                 <dt>{{ 'admin.amount' | t }}</dt>
                 <dd>{{ p.amount | number: '1.2-2' }} {{ p.currency | cur }}</dd>
                 <dt>{{ 'admin.paidAt' | t }}</dt>
-                <dd>{{ p.createdAt | ldate: 'dateTime' }}</dd>
+                <dd>{{ p.createdAt | ldate: 'dateTime': true }}</dd>
               </dl>
               @if (paymentAudit().length > 0) {
                 <div style="margin-top: 10px;" data-testid="ride-payment-audit">
@@ -129,7 +129,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
                     <div class="audit-item">
                       <div class="top">
                         <strong>{{ actionLabel(entry.action) }}</strong>
-                        <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                        <span class="meta">{{ entry.createdAt | ldate: 'dateTime': true }}</span>
                       </div>
                       <div class="reason" dir="auto">{{ entry.reason }}</div>
                       <div class="meta">{{ entry.actorEmail }}</div>
@@ -158,7 +158,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
             @for (step of d.timeline; track $index) {
               <li>
                 <div class="step">{{ stepLabel(step.status) }}</div>
-                <div class="meta">{{ step.at | ldate: 'dateTime' }} · {{ actorLabel(step.actor) }}</div>
+                <div class="meta">{{ step.at | ldate: 'dateTime': true }} · {{ actorLabel(step.actor) }}</div>
                 @if (step.note) { <div class="note" dir="auto">{{ step.note }}</div> }
               </li>
             }
@@ -174,7 +174,7 @@ type ActionKind = 'complete' | 'cancel' | 'release';
               <div class="audit-item">
                 <div class="top">
                   <strong>{{ actionLabel(entry.action) }}</strong>
-                  <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                  <span class="meta">{{ entry.createdAt | ldate: 'dateTime': true }}</span>
                 </div>
                 <div class="reason">{{ entry.reason }}</div>
                 <div class="meta">{{ entry.actorEmail }}</div>

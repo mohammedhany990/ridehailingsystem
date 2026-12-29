@@ -4,6 +4,8 @@ import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
 
+const PAYMENT_WAIT_ATTEMPTS = 10;
+const PAYMENT_WAIT_MS = 1000;
 const PAY_TIMEOUT_MS = 25000;
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverHomeComponent } from '../driver/driver-home.component';
@@ -270,7 +272,7 @@ const TIERS: TierOption[] = [
         }
         <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
         @if (cancelError()) {
-          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
+          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
       </div>
     }
@@ -284,7 +286,7 @@ const TIERS: TierOption[] = [
         @if (ride()?.status === 'ACCEPTED') {
           <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
         @if (cancelError()) {
-          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() | t }}</span>
+          <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
         }
       </div>
@@ -296,10 +298,16 @@ const TIERS: TierOption[] = [
         @if (ride()?.fare; as fare) {
           <div class="fare-total">{{ fare.totalAmount | number: '1.2-2' }} {{ fare.currency | cur }}</div>
         }
+        @if (ride()?.endedEarly) {
+          <p class="dim" data-testid="ended-early-rider">{{ 'home.endedEarly' | t }}: {{ endedReasonKey() | t }}</p>
+        }
         @if (!paid()) {
           <button type="button" class="cta" [disabled]="paying()" (click)="pay()">
             {{ paying() ? ('common.loading' | t) + '…' : ('pay.testPay' | t) }}
           </button>
+        }
+        @if (preparingPayment()) {
+          <p class="dim" data-testid="preparing-payment">{{ 'pay.preparing' | t }}</p>
         }
         @if (payError()) {
           <p class="pay-error" role="alert">{{ payError() }}</p>
@@ -373,11 +381,11 @@ const TIERS: TierOption[] = [
     .locate-btn:active { transform: scale(0.92); }
     .locate-btn.busy { opacity: 0.6; }
 
-    .rate { margin: 12px 0 4px; }
-    .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+    .rate { margin: 14px 0 6px; flex: none; }
+    .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; flex: none; }
       .star { background: none; border: none; font-size: 36px; color: var(--text-dim); opacity: 0.55; padding: 4px 5px; line-height: 1; min-width: 44px; min-height: 44px; }
     .star.on { color: #f5b301; opacity: 1; }
-    .rate-submit { padding: 9px 22px; }
+    .rate-submit { padding: 10px 22px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .hint-card span { color: var(--text-dim); font-size: 13px; }
     .sheet {
       position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); left: 0; right: 0; z-index: 400;
@@ -485,6 +493,7 @@ const TIERS: TierOption[] = [
       transition: transform var(--dur-fast) var(--ease-spring);
     }
     .chip:active { transform: scale(0.95); }
+    .chip.rate-submit { padding: 10px 22px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; }
     .your-offer { color: var(--text-dim); font-size: 13px; margin: 0 0 8px; }
     .counter-row { margin-top: 6px; }
     .offers { text-align: start; margin-top: 10px; }
@@ -541,6 +550,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly paying = signal(false);
   readonly payError = signal('');
   readonly cancelError = signal('');
+  readonly preparingPayment = signal(false);
   readonly stripeSession = signal<{ clientSecret: string; publishableKey: string; paymentId: string; amount: number; currency: string } | null>(null);
   readonly paid = signal(false);
   readonly receipt = signal('');
@@ -1011,8 +1021,16 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     this.cancelError.set('');
     this.rideService.cancel(ride.id, 'Changed my mind').subscribe({
       next: () => this.reset(),
-      error: () => this.cancelError.set('home.cancelFailed'),
+      error: (e) => this.cancelError.set(this.i18n.api(e, 'home.cancelFailed')),
     });
+  }
+
+  endedReasonKey(): string {
+    const reason = this.ride()?.endReason;
+    return reason === 'BREAKDOWN' ? 'drv.endBreakdown'
+      : reason === 'ROAD_CLOSED' ? 'drv.endRoadClosed'
+      : reason === 'RIDER_REQUESTED' ? 'drv.endRiderAsked'
+      : 'drv.endOther';
   }
 
   pay(): void {
@@ -1020,43 +1038,68 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     if (!ride || this.paying() || this.paid()) return;
     this.paying.set(true);
     this.payError.set('');
+    this.waitForPayment(ride.id, PAYMENT_WAIT_ATTEMPTS);
+  }
+
+  private waitForPayment(rideId: string, attemptsLeft: number): void {
+    this.rideService.myPayments().pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
+      next: (page) => {
+        const payment = page.content.find((p) => p.rideId === rideId);
+        if (payment) {
+          this.preparingPayment.set(false);
+          this.chargePayment(payment);
+          return;
+        }
+        if (attemptsLeft > 0) {
+          this.preparingPayment.set(true);
+          setTimeout(() => this.waitForPayment(rideId, attemptsLeft - 1), PAYMENT_WAIT_MS);
+          return;
+        }
+        this.preparingPayment.set(false);
+        this.paying.set(false);
+        this.payError.set(this.i18n.t('pay.notReady'));
+      },
+      error: (e) => {
+        if (attemptsLeft > 0) {
+          this.preparingPayment.set(true);
+          setTimeout(() => this.waitForPayment(rideId, attemptsLeft - 1), PAYMENT_WAIT_MS);
+          return;
+        }
+        this.preparingPayment.set(false);
+        this.paying.set(false);
+        this.payError.set(this.payMessage(e, 'pay.failed'));
+      },
+    });
+  }
+
+  private chargePayment(payment: { id: string }): void {
     const fail = (err?: unknown, key = 'pay.failed') => {
       this.paying.set(false);
       this.payError.set(this.payMessage(err, key));
     };
-    this.rideService.myPayments().pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
-      next: (page) => {
-        const payment = page.content.find((p) => p.rideId === ride.id);
-        if (!payment) {
-          fail(undefined, 'pay.notReady');
-          return;
+    this.rideService.charge(payment.id).pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
+      next: (chargeRes) => {
+        if (chargeRes.gateway === 'stripe' && chargeRes.clientSecret) {
+          this.rideService.paymentConfig().pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
+            next: (cfg) => {
+              this.paying.set(false);
+              if (cfg.publishableKey) {
+                this.stripeSession.set({
+                  clientSecret: chargeRes.clientSecret!,
+                  publishableKey: cfg.publishableKey,
+                  paymentId: payment.id,
+                  amount: chargeRes.amount,
+                  currency: chargeRes.currency,
+                });
+              } else {
+                this.payError.set(this.i18n.t('pay.noKey'));
+              }
+            },
+            error: (e) => fail(e),
+          });
+        } else {
+          this.confirm(payment.id);
         }
-        this.rideService.charge(payment.id).pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
-          next: (chargeRes) => {
-            if (chargeRes.gateway === 'stripe' && chargeRes.clientSecret) {
-              this.rideService.paymentConfig().pipe(timeout(PAY_TIMEOUT_MS)).subscribe({
-                next: (cfg) => {
-                  this.paying.set(false);
-                  if (cfg.publishableKey) {
-                    this.stripeSession.set({
-                      clientSecret: chargeRes.clientSecret!,
-                      publishableKey: cfg.publishableKey,
-                      paymentId: payment.id,
-                      amount: chargeRes.amount,
-                      currency: chargeRes.currency,
-                    });
-                  } else {
-                    this.payError.set(this.i18n.t('pay.noKey'));
-                  }
-                },
-                error: (e) => fail(e),
-              });
-            } else {
-              this.confirm(payment.id);
-            }
-          },
-          error: (e) => fail(e),
-        });
       },
       error: (e) => fail(e),
     });

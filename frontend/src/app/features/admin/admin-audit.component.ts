@@ -49,7 +49,7 @@ const SERVICES = ['RIDES', 'PEOPLE', 'MONEY'] as const;
           </div>
           @for (line of lines(); track line.service + line.id) {
             <div class="audit-line" [attr.data-testid]="'audit-line-' + line.id">
-              <span class="when">{{ line.createdAt | ldate: 'dateTime' }}</span>
+              <span class="when">{{ line.createdAt | ldate: 'dateTime': true }}</span>
               <span class="svc"><span class="pill" [class]="'pill svc-' + line.service">{{ serviceLabel(line.service) | t }}</span></span>
               <span class="act">
                 <strong>{{ actionLabel(line.action) }}</strong>

@@ -77,6 +77,15 @@ public class RideController {
     }
 
 
+    @PutMapping("/{rideId}/end-early")
+    public ResponseEntity<ApiResponse<RideResponse>> endEarly(
+            @PathVariable UUID rideId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestBody(required = false) EndEarlyRequest request
+    ) {
+        return ResponseEntity.ok(rideService.endEarly(rideId, jwtUtils.getUserId(jwt), request));
+    }
+
     @PutMapping("/{rideId}/cancel")
     public ResponseEntity<ApiResponse<RideResponse>> cancelRide(
             @PathVariable UUID rideId,

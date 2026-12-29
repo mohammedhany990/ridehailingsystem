@@ -42,7 +42,7 @@ import { ADMIN_STYLES } from './admin.styles';
         </label>
         <button type="button" class="btn" (click)="loadPayouts()" data-testid="money-period-apply">{{ 'admin.apply' | t }}</button>
       </div>
-      <p class="sub" style="margin-top: 8px;" data-testid="money-period">{{ 'admin.period' | t }}: {{ from() | ldate: 'dayMonth' }} — {{ to() | ldate: 'dayMonth' }}</p>
+      <p class="sub" style="margin-top: 8px;" data-testid="money-period">{{ 'admin.period' | t }}: {{ from() | ldate: 'dayMonth': true }} — {{ to() | ldate: 'dayMonth': true }}</p>
 
       @if (loadingPayouts()) {
         <p class="empty">{{ 'common.loading' | t }}…</p>
@@ -75,7 +75,7 @@ import { ADMIN_STYLES } from './admin.styles';
               <span class="state">
                 @if (row.paid) {
                   <span class="pill PAID" [attr.data-testid]="'payout-paid-' + row.driverId">{{ 'admin.paid' | t }}</span>
-                  <span class="meta">{{ 'admin.markedBy' | t }} {{ row.markedByEmail }} · {{ row.markedAt | ldate: 'dateTime' }}</span>
+                  <span class="meta">{{ 'admin.markedBy' | t }} {{ row.markedByEmail }} · {{ row.markedAt | ldate: 'dateTime': true }}</span>
                 } @else {
                   <button type="button" class="btn" (click)="ask(row)" [attr.data-testid]="'payout-mark-' + row.driverId">{{ 'admin.markPaid' | t }}</button>
                 }
@@ -96,7 +96,7 @@ import { ADMIN_STYLES } from './admin.styles';
             <div class="audit-item">
               <div class="top">
                 <strong>{{ actionLabel(entry.action) }}</strong>
-                <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                <span class="meta">{{ entry.createdAt | ldate: 'dateTime': true }}</span>
               </div>
               <div class="reason">{{ entry.reason }}</div>
               <div class="meta">{{ entry.actorEmail }}</div>

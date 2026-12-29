@@ -38,7 +38,7 @@ import { ADMIN_STYLES } from './admin.styles';
               </div>
               <span>{{ person.email }} · <span dir="ltr">{{ person.phone }}</span></span>
             </div>
-            <span class="when">{{ person.createdAt | ldate: 'dateTime' }}</span>
+            <span class="when">{{ person.createdAt | ldate: 'dateTime': true }}</span>
             <span class="money">
               @if (person.rating !== null) { ★ {{ person.rating | number: '1.1-1' }} } @else { — }
             </span>

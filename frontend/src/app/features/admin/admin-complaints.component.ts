@@ -45,7 +45,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
                   </div>
                   <span dir="auto">{{ row.body }}</span>
                 </div>
-                <span class="when">{{ row.createdAt | ldate: 'dateTime' }}</span>
+                <span class="when">{{ row.createdAt | ldate: 'dateTime': true }}</span>
               </button>
             }
           </div>
@@ -68,14 +68,14 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
             <dt>{{ 'admin.driver' | t }}</dt>
             <dd data-testid="complaint-driver">{{ d.complaint.driverId ? personName(d.complaint.driverId) : ('admin.noDriver' | t) }}</dd>
             <dt>{{ 'admin.logged' | t }}</dt>
-            <dd>{{ d.complaint.createdAt | ldate: 'dateTime' }} · {{ d.complaint.createdByEmail }}</dd>
+            <dd>{{ d.complaint.createdAt | ldate: 'dateTime': true }} · {{ d.complaint.createdByEmail }}</dd>
           </dl>
 
           @if (d.complaint.resolution) {
             <div class="resolution" data-testid="complaint-resolution">
               <strong>{{ 'admin.resolution' | t }}</strong>
               <p dir="auto">{{ d.complaint.resolution }}</p>
-              <span class="meta">{{ d.complaint.resolvedByEmail }} · {{ d.complaint.resolvedAt | ldate: 'dateTime' }}</span>
+              <span class="meta">{{ d.complaint.resolvedByEmail }} · {{ d.complaint.resolvedAt | ldate: 'dateTime': true }}</span>
             </div>
           }
 
@@ -98,7 +98,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'];
                 <div class="audit-item">
                   <div class="top">
                     <strong>{{ actionLabel(entry.action) }}</strong>
-                    <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                    <span class="meta">{{ entry.createdAt | ldate: 'dateTime': true }}</span>
                   </div>
                   <div class="reason" dir="auto">{{ entry.reason }}</div>
                   <div class="meta">{{ entry.actorEmail }}</div>

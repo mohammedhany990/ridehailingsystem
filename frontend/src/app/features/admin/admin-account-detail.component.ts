@@ -52,7 +52,7 @@ type Action = 'suspend' | 'reinstate';
               <dt>{{ 'admin.rating' | t }}</dt>
               <dd>{{ p.rating !== null ? (p.rating | number: '1.1-1') : '—' }}</dd>
               <dt>{{ 'admin.joined' | t }}</dt>
-              <dd>{{ p.createdAt | ldate: 'dateTime' }}</dd>
+              <dd>{{ p.createdAt | ldate: 'dateTime': true }}</dd>
             </dl>
           </section>
 
@@ -95,7 +95,7 @@ type Action = 'suspend' | 'reinstate';
               <div class="audit-item">
                 <div class="top">
                   <strong>{{ actionLabel(entry.action) }}</strong>
-                  <span class="meta">{{ entry.createdAt | ldate: 'dateTime' }}</span>
+                  <span class="meta">{{ entry.createdAt | ldate: 'dateTime': true }}</span>
                 </div>
                 <div class="reason">{{ entry.reason }}</div>
                 <div class="meta">{{ entry.actorEmail }}</div>

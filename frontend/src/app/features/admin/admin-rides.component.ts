@@ -57,7 +57,7 @@ const PAGE_SIZE = 20;
               </div>
               <span>{{ name(ride.riderId) }} → {{ ride.driverId ? name(ride.driverId) : ('admin.noDriver' | t) }}</span>
             </div>
-            <span class="when">{{ ride.requestedAt | ldate: 'dateTime' }}</span>
+            <span class="when">{{ ride.requestedAt | ldate: 'dateTime': true }}</span>
             <span class="money">
               @if (ride.fareTotal !== null) { {{ ride.fareTotal | number: '1.0-2' }} {{ ride.currency | cur }} }
               @else if (ride.estimatedFare !== null) { ~{{ ride.estimatedFare | number: '1.0-2' }} {{ ride.currency | cur }} }

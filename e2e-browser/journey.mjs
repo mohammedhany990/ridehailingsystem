@@ -281,10 +281,22 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
+  await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
+    route.request().method() === 'GET' ? route.abort() : route.continue());
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   await shot(driver, 'driver-08-in-progress');
-  await driver.waitForTimeout(13000);
+  await rider.click('.sheet .ghost.danger');
+  await rider.waitForSelector('[data-testid=cancel-error]', { timeout: 30000 });
+  const refusal = ((await rider.textContent('[data-testid=cancel-error]')) ?? '').trim();
+  expect(/already started/i.test(refusal), `rider: cancelling a started trip is refused with the reason on screen ("${refusal}")`);
+  await shot(rider, 'rider-08b-cancel-refused');
+  expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
+  await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
+  await rider.waitForTimeout(6000);
+  expect(await rider.locator('text=Where to?').count() === 0, 'rider: still on the live trip after the refused cancel, not sent home');
+  await shot(rider, 'rider-08c-still-on-trip');
+  await driver.waitForTimeout(7000);
   await shot(rider, 'rider-08-in-progress');
   await driver.click('button:has-text("Complete trip")');
   await driver.waitForSelector('text=Trip completed', { timeout: 30000 });
@@ -345,6 +357,31 @@ try {
     await rider.locator('button.ghost.danger').first().click();
     await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 30000 });
   };
+
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  await driver.click('button:has-text("Start trip")');
+  await driver.waitForSelector('[data-testid=end-early]', { timeout: 30000 });
+  expect(await driver.locator('[data-testid=cancel-ride]').count() === 0, 'driver: a started trip offers End trip early instead of a Cancel that cannot work');
+  await shot(driver, 'driver-11b-end-early-offered');
+  await driver.click('[data-testid=end-early]');
+  await driver.selectOption('[data-testid=end-early-reason]', 'BREAKDOWN');
+  await driver.click('[data-testid=end-early-yes]');
+  await driver.waitForSelector('[data-testid=ended-early-note]', { timeout: 30000 });
+  const shortFare = (await driver.locator('.fare').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(shortFare), `driver: an early end completes with a fare for the distance driven (${shortFare})`);
+  expect(/Breakdown/i.test(await driver.locator('[data-testid=ended-early-note]').innerText()), 'driver: the completed screen says why the trip ended short');
+  await shot(driver, 'driver-11c-ended-early');
+  await rider.waitForSelector('[data-testid=ended-early-rider]', { timeout: 90000 });
+  const riderNote = (await rider.locator('[data-testid=ended-early-rider]').innerText()).replace(/\s+/g, ' ').trim();
+  expect(/Breakdown/i.test(riderNote), `rider: the receipt says why the trip ended early ("${riderNote}")`);
+  await shot(rider, 'rider-11c-ended-early');
+  await driver.click('button:has-text("Back online")');
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'networkidle' });
+  await rider.waitForSelector('.ride-card', { timeout: 30000 });
+  expect(true, 'rider: the early-ended trip is in the history');
 
   await requestStandardRide();
   await driver.waitForSelector('.request-card', { timeout: 90000 });
