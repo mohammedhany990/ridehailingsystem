@@ -496,11 +496,14 @@ export class EarningsComponent implements OnInit {
   });
 
   readonly averagePerHour = computed<number | null>(() => {
-    const given = this.totals().averagePerHour;
-    if (typeof given === 'number') return given;
     const totals = this.totals();
-    const hours = Number(totals.onlineMinutes) / 60;
-    return hours > 0 ? Number(totals.netEarnings) / hours : null;
+    const minutes = Number(totals.onlineMinutes) || 0;
+    // Under the floor there is no honest hourly figure: a few minutes online times any fare
+    // divides into a number that says nothing about a rate. The copy's dash says that.
+    if (minutes < MIN_ONLINE_MINUTES_FOR_HOURLY) return null;
+    const given = totals.averagePerHour;
+    if (typeof given === 'number') return given;
+    return Number(totals.netEarnings) / (minutes / 60);
   });
 
   ngOnInit(): void {

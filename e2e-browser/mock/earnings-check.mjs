@@ -8,6 +8,7 @@ const DIST = process.env.DIST ?? new URL('../../frontend/dist/frontend/browser',
 const SHOTS = process.env.SHOTS ?? '/tmp/shots-earnings';
 const SCENARIO = process.env.SCENARIO ?? 'many';
 const FUTURE_CONTRACT = process.env.FUTURE_CONTRACT === '1';
+const SMALL_ONLINE = process.env.SMALL_ONLINE === '1';
 const TIPS = process.env.TIPS !== '0';
 const API_PORT = Number(process.env.API_PORT ?? 8888);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8090);
@@ -142,7 +143,7 @@ function summary(from, to) {
       const agg = bucket(list);
       return { key, trips: agg.trips, grossEarnings: agg.grossEarnings, netEarnings: agg.netEarnings, days: dayList };
     });
-  const onlineMinutes = inRange.reduce((sum, t) => sum + (t.durationMin ?? 0) + 6, 0);
+  const onlineMinutes = SMALL_ONLINE ? 4 : inRange.reduce((sum, t) => sum + (t.durationMin ?? 0) + 6, 0);
   const owedToDriver = round2(base.netEarnings - base.cashCollected);
   return {
     period: { from, to },
@@ -328,6 +329,12 @@ for (const view of views) {
       expect(!/\bCash\b|كاش/.test(bodyText), `${view.tag}: no cash figure or cash chip, because the API has no cash payments`);
       expect(!/\bService fee\b|عمولة التطبيق/.test(bodyText), `${view.tag}: no service fee row while the platform takes no commission`);
     }
+    const hourlyText = (await text(page, '[data-testid=earnings-avg-hour]')).trim();
+    if (SMALL_ONLINE) {
+      expect(hourlyText === '—', `${view.tag}: average per hour is a dash under the online floor (${hourlyText})`);
+    } else {
+      expect(/[0-9]/.test(hourlyText), `${view.tag}: average per hour is a real figure above the online floor (${hourlyText})`);
+    }
     const tripsText = await text(page, '[data-testid=earnings-trips]');
     if (SCENARIO === 'one') {
       expect(/1 (trip|رحلة)/.test(tripsText) && !/1 trips/.test(tripsText), `${view.tag}: singular trip count reads correctly (${tripsText})`);
@@ -430,7 +437,17 @@ if (SCENARIO !== 'empty') {
 }
 
 
-console.log(`\n${passes.length} passed, ${problems.length} problems`);
+// A merge that silently drops assertions leaves a suite that still says "0 problems" while
+// checking less, which is how three checks vanished from this file once already. The floor is the
+// number of checks the trunk runs for each scenario; raise it when you add assertions, and never
+// lower it to make a merge pass.
+const MIN_CHECKS_BY_SCENARIO = { many: 37, one: 34, empty: 8 };
+const MIN_CHECKS = MIN_CHECKS_BY_SCENARIO[SCENARIO] ?? 0;
+const ran = passes.length + problems.length;
+if (ran < MIN_CHECKS) {
+  problems.push(`the suite ran ${ran} checks for scenario ${SCENARIO} but the trunk runs ${MIN_CHECKS} - assertions were lost in a merge`);
+}
+console.log(`\n${passes.length} passed, ${problems.length} problems (${ran} checks, floor ${MIN_CHECKS})`);
 for (const p of problems) console.log('  ! ' + p);
 await browser.close();
 api.close();
