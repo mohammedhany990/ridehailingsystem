@@ -5,7 +5,7 @@ import { Subscription, finalize, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
-import { AddressService, formatAddress, placeLanguage, storedLabel } from '../../core/address.service';
+import { AddressService, composeAddress, firstPart, formatAddress, isolate, placeLanguage, storedLabel } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -171,10 +171,9 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <span class="marker" aria-hidden="true"></span>
             <div class="stop-text">
               <small>{{ 'drv.pickup' | t }}</small>
-              <strong data-testid="req-pickup-address">{{ pickupAddress() }}</strong>
-              @if (pickupFallback(); as fb) {
-                <em class="lang-tag" data-testid="req-pickup-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
-              }
+              <span class="addr-row">
+                <strong data-testid="req-pickup-address">{{ pickupAddress() }}</strong>
+              </span>
               @if (pickupKm(); as km) {
                 <span class="stop-meta" data-testid="req-pickup-distance">
                   <bdi>{{ km | lnum: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | lnum: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
@@ -188,10 +187,9 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
             <span class="marker" aria-hidden="true"></span>
             <div class="stop-text">
               <small>{{ 'drv.dropoff' | t }}</small>
-              <strong data-testid="req-dropoff-address">{{ dropoffAddress() }}</strong>
-              @if (dropoffFallback(); as fb) {
-                <em class="lang-tag" data-testid="req-dropoff-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
-              }
+              <span class="addr-row">
+                <strong data-testid="req-dropoff-address">{{ dropoffAddress() }}</strong>
+              </span>
               @if (activeRide()?.distanceKm; as km) {
                 <span class="stop-meta" data-testid="req-distance">
                   {{ 'driver.tripDistance' | t }}: <bdi>{{ km | lnum: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
@@ -427,7 +425,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     .stop-text small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); font-weight: 700; }
     .stop-text strong { font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
     .stop-meta { font-size: 12px; color: var(--text-dim); }
-    .lang-tag { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--text-dim); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; align-self: flex-start; margin-top: 2px; }
+    .addr-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
     .rider-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; text-align: start; }
     .rider-row .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 15px; }
     .rider-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -997,34 +995,26 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resolveAddresses(ride: Ride): void {
-    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback, false);
-    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback, true);
+    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback);
+    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback);
   }
 
   private resolveAddress(
     lat: number, lng: number, stored: string | null | undefined, storedLang: string | null | undefined,
-    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void }, keepStored: boolean,
+    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void },
   ): void {
     const lang = this.i18n.lang();
-    if (stored && (keepStored || storedLang === lang)) {
-      text.set(storedLabel(stored, lang));
-      fallback.set(placeLanguage(stored, lang));
-      return;
-    }
-    if (stored) {
-      text.set(storedLabel(stored, lang));
-      fallback.set(placeLanguage(stored, lang));
-    } else {
-      text.set('');
-      fallback.set(null);
-    }
+    const place = stored ? firstPart(stored) : '';
+    text.set(place ? formatAddress(isolate(place), lang) : '');
+    fallback.set(stored ? placeLanguage(stored, lang) : null);
     void this.addresses.label(lat, lng, lang).then((found) => {
       if (!found) {
-        if (!stored) text.set(this.coords(lat, lng));
+        if (stored) text.set(storedLabel(stored, lang));
+        else text.set(this.coords(lat, lng));
         return;
       }
-      text.set(formatAddress(found.text, found.language));
-      fallback.set(found.fallback ? found.language : null);
+      text.set(composeAddress(place, stored ?? '', found.text, lang));
+      fallback.set(stored ? placeLanguage(stored, lang) : null);
     });
   }
 
