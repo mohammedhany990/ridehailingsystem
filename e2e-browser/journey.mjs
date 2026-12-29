@@ -364,6 +364,12 @@ try {
   await shot(rider, 'rider-07-driver-assigned');
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
+  // A driver whose position has not arrived yet used to be routed from (0, 0), which put "10,471 min
+  // away" on the sheet. No rider waits a week for a car two kilometres away, so the figure is asserted
+  // against the trip's own distance rather than against nothing.
+  const etaMinutes = (await rider.locator('[data-testid=trip-eta]').innerText().catch(() => '')).match(/(\d[\d,]*)/);
+  const etaValue = etaMinutes ? Number(etaMinutes[1].replace(/,/g, '')) : NaN;
+  expect(Number.isFinite(etaValue) && etaValue < 120, `rider: the driver's arrival estimate is plausible (${Number.isFinite(etaValue) ? etaValue + ' min' : 'not shown'})`);
 
   // The same card in Arabic: the colour is a resolved attribute and must follow the interface
   // language, while the make, the model and the driver's name stay as they are.

@@ -1317,6 +1317,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       .pipe(switchMap(() => this.api.get<{ lat: number; lng: number }>(`/api/location/${driverId}`)))
       .subscribe({
         next: (loc) => {
+          // A driver with no position yet is not a driver at (0, 0): routing from a missing point
+          // produced "10,471 min away" on the rider's sheet, and an ETA the screen cannot justify is
+          // worse than no ETA at all. The poll keeps running and the first real position fills it in.
+          if (!Number.isFinite(loc?.lat) || !Number.isFinite(loc?.lng)) return;
           this.map.setDriver(loc.lat, loc.lng);
           const ride = this.ride();
           const target = ride?.status === 'IN_PROGRESS' ? this.dropoff : this.pickup;
