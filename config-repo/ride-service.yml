@@ -52,6 +52,8 @@ feign:
         url: ${LOCATION_SERVICE_URL:http://localhost:8084}
       user-service:
         url: ${USER_SERVICE_URL:http://localhost:8082}
+      auth-service:
+        url: ${AUTH_SERVICE_URL:http://localhost:8081}
       map-service:
         url: ${MAP_SERVICE_URL:http://localhost:8089}
       pricing-service:

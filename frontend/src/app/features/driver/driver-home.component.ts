@@ -1,9 +1,11 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subscription, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
+import { RideService } from '../../core/ride.service';
+import { AddressService } from '../../core/address.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
@@ -14,7 +16,7 @@ import { PlaceSearchComponent } from '../../shared/place-search/place-search.com
 import { PlaceResult, Ride } from '../../core/models';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
-import { I18nService } from '../../core/i18n.service';
+import { I18nService, Lang } from '../../core/i18n.service';
 
 type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in_progress' | 'completed';
 
@@ -77,7 +79,7 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
         @if (errorMsg()) {
           <p class="sheet-error" role="alert" data-testid="driver-error">{{ errorMsg() }}</p>
         }
-        <button class="cta" type="button" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
+        <button class="cta" type="button" data-testid="go-online" (click)="goOnline()">{{ 'drv.goOnline' | t }}</button>
         @if (todayEarnings() > 0) {
           <p class="earnings">{{ todayEarnings() | number: '1.2-2' }} {{ 'unit.egp' | t }} · {{ 'drv.earnedToday' | t }}</p>
         }
@@ -111,29 +113,115 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     }
 
     @if (stage() === 'request') {
-      <div class="sheet center request-card">
-        <p class="kicker">{{ 'drv.newRequest' | t }}</p>
-        <h2>{{ ('tier.' + activeRide()?.vehicleType + '.label') | t }} {{ 'drv.ride' | t }}</h2>
-        @if (activeRide()?.proposedFare; as proposed) {
-          <p class="proposed">{{ 'driver.proposedFare' | t }}: <strong>{{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</strong></p>
-          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ proposed | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
-        } @else if (activeRide()?.estimatedFare; as estimate) {
-          <p class="proposed" data-testid="req-fare">{{ 'driver.estimatedFare' | t }}: <strong>{{ estimate | number: '1.0-0' }} {{ 'unit.egp' | t }}</strong></p>
-          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }} {{ estimate | number: '1.0-0' }} {{ 'unit.egp' | t }}</button>
-        } @else {
-          <p class="dim">{{ 'drv.tapAccept' | t }}</p>
-          <button class="cta" type="button" (click)="accept()">{{ 'drv.accept' | t }}</button>
-        }
-        @if (activeRide()?.distanceKm; as km) {
-          <p class="proposed" data-testid="req-distance">{{ 'driver.tripDistance' | t }}: <strong>{{ km | number: '1.0-1' }} {{ 'unit.km' | t }}</strong></p>
-        }
-        <button class="decline-btn" type="button" data-testid="decline-request" (click)="decline()">{{ 'drv.decline' | t }}</button>
-        <div class="counter-row">
-          <input #offerAmount type="number" inputmode="decimal" min="35" [placeholder]="'driver.counterPlaceholder' | t" />
-          <button class="offer-btn" type="button" (click)="sendOffer(offerAmount.value)">{{ 'driver.sendOffer' | t }}</button>
+      <div class="sheet request-card" data-testid="request-card" role="dialog" [attr.aria-label]="'drv.newRequest' | t">
+        <div class="req-head">
+          <div class="req-title">
+            <p class="kicker">{{ 'drv.newRequest' | t }}</p>
+            <h2>{{ ('tier.' + activeRide()?.vehicleType + '.label') | t }} {{ 'drv.ride' | t }}</h2>
+          </div>
+          @if (hasDeadline()) {
+            <div class="countdown" [class.low]="secondsLeft() <= 15" data-testid="offer-countdown">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
+              <span class="cd-num" data-testid="offer-countdown-value">{{ countdownText() }}</span>
+              <span class="cd-bar" aria-hidden="true"><i [style.width.%]="countdownProgress()"></i></span>
+              <span class="cd-label">{{ 'drv.offerExpires' | t }}</span>
+            </div>
+          }
         </div>
-        @if (offerSent()) {
-          <p class="offer-sent">{{ 'driver.offerSent' | t }}</p>
+
+        <div class="fare-row">
+          @if (activeRide()?.proposedFare; as proposed) {
+            <div class="fare-block">
+              <span class="fare-label">{{ 'driver.proposedFare' | t }}</span>
+              <strong class="fare-num" data-testid="req-fare">{{ proposed | number: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
+            </div>
+          } @else if (activeRide()?.estimatedFare; as estimate) {
+            <div class="fare-block">
+              <span class="fare-label">{{ 'driver.estimatedFare' | t }}</span>
+              <strong class="fare-num" data-testid="req-fare">{{ estimate | number: '1.0-0' }} <small>{{ 'unit.egp' | t }}</small></strong>
+            </div>
+          }
+          <div class="chips">
+            <span class="chip tier" data-testid="req-tier">{{ ('tier.' + activeRide()?.vehicleType + '.label') | t }}</span>
+            <span class="chip pay" data-testid="req-payment">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></svg>
+              {{ payMethodKey() | t }}
+            </span>
+          </div>
+        </div>
+
+        <ol class="route" data-testid="req-route">
+          <li class="stop pickup">
+            <span class="marker" aria-hidden="true"></span>
+            <div class="stop-text">
+              <small>{{ 'drv.pickup' | t }}</small>
+              <strong data-testid="req-pickup-address">{{ pickupAddress() }}</strong>
+              @if (pickupFallback(); as fb) {
+                <em class="lang-tag" data-testid="req-pickup-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
+              }
+              @if (pickupKm(); as km) {
+                <span class="stop-meta" data-testid="req-pickup-distance">
+                  <bdi>{{ km | number: '1.1-1' }} {{ 'unit.km' | t }}</bdi> · <bdi>{{ pickupMin() | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> {{ 'drv.toPickup' | t }}
+                </span>
+              } @else {
+                <span class="stop-meta">{{ 'common.loading' | t }}…</span>
+              }
+            </div>
+          </li>
+          <li class="stop dropoff">
+            <span class="marker" aria-hidden="true"></span>
+            <div class="stop-text">
+              <small>{{ 'drv.dropoff' | t }}</small>
+              <strong data-testid="req-dropoff-address">{{ dropoffAddress() }}</strong>
+              @if (dropoffFallback(); as fb) {
+                <em class="lang-tag" data-testid="req-dropoff-lang">{{ (fb === 'ar' ? 'addr.fallbackAr' : 'addr.fallbackEn') | t }}</em>
+              }
+              @if (activeRide()?.distanceKm; as km) {
+                <span class="stop-meta" data-testid="req-distance">
+                  {{ 'driver.tripDistance' | t }}: <bdi>{{ km | number: '1.0-1' }} {{ 'unit.km' | t }}</bdi>
+                  @if (tripMinutes(); as mins) { · <bdi>{{ mins | number: '1.0-0' }} {{ 'unit.min' | t }}</bdi> }
+                </span>
+              }
+            </div>
+          </li>
+        </ol>
+
+        <div class="rider-row" data-testid="req-rider">
+          <span class="avatar" aria-hidden="true">{{ riderInitial() }}</span>
+          <div class="rider-text">
+            <strong data-testid="req-rider-name">{{ riderName() }}</strong>
+            <span class="rider-meta">
+              @if (riderRating(); as rating) {
+                <span class="rating" data-testid="req-rider-rating"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>{{ rating | number: '1.1-1' }}</span>
+              } @else {
+                <span class="rating new" data-testid="req-rider-rating">{{ 'drv.newRider' | t }}</span>
+              }
+              @if (riderTrips(); as trips) {
+                <span class="trips" data-testid="req-rider-trips">· {{ trips | number: '1.0-0' }} {{ 'drv.trips' | t }}</span>
+              }
+            </span>
+          </div>
+        </div>
+
+        @if (offerExpired()) {
+          <div class="expired" data-testid="offer-expired" role="status">
+            <strong>{{ 'drv.offerExpired' | t }}</strong>
+            <p>{{ 'drv.offerExpiredHint' | t }}</p>
+            <button class="offer-btn wide" type="button" (click)="refreshRides()">{{ 'drv.refreshOffers' | t }}</button>
+          </div>
+        } @else {
+          <button class="cta" type="button" data-testid="accept-request" (click)="accept()">
+            {{ 'drv.accept' | t }}
+            @if (offerAmount(); as amount) { · {{ amount | number: '1.0-0' }} {{ 'unit.egp' | t }} }
+          </button>
+          <div class="counter-row">
+            <input #counterInput type="number" inputmode="decimal" min="35" [placeholder]="'driver.counterPlaceholder' | t" />
+            <button class="offer-btn" type="button" (click)="sendOffer(counterInput.value)">{{ 'driver.sendOffer' | t }}</button>
+          </div>
+          @if (offerSent()) {
+            <p class="offer-sent">{{ 'driver.offerSent' | t }}</p>
+          }
+          <button class="decline-btn" type="button" data-testid="decline-request" (click)="decline()">{{ 'drv.decline' | t }}</button>
         }
       </div>
     }
@@ -268,7 +356,64 @@ type DriverStage = 'setup' | 'offline' | 'online' | 'request' | 'accepted' | 'in
     .need { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--bg-elev); border: 1px solid var(--warn); font-size: 13px; }
     .offline-btn { align-self: center; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--bg-card); color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; cursor: pointer; min-height: 44px; }
     .earnings { color: var(--accent); font-weight: 700; margin: 12px 0 0; }
-    .request-card { border-color: var(--brand); }
+    .request-card {
+      border-color: var(--brand);
+      max-height: calc(100dvh - 96px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-top: 18px;
+    }
+    .req-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .req-title h2 { margin: 2px 0 0; }
+    .countdown {
+      flex: none; display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 5px;
+      padding: 7px 10px 8px; border-radius: var(--radius-md); background: var(--brand-soft);
+      border: 1px solid var(--brand); color: var(--brand-strong); min-width: 78px;
+    }
+    .countdown .cd-num { font-weight: 800; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+    .countdown .cd-label { grid-column: 1 / -1; font-size: 9.5px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-dim); text-align: center; }
+    .countdown .cd-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 3px; }
+    .countdown .cd-bar i { display: block; height: 100%; background: currentColor; transition: width 1s linear; }
+    .countdown.low { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); animation: pulse-soft 1s infinite; }
+    .fare-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 12px 0 14px; text-align: start; }
+    .fare-block { display: flex; flex-direction: column; gap: 1px; }
+    .fare-label { font-size: 11.5px; color: var(--text-dim); font-weight: 600; }
+    .fare-num { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+    .fare-num small { font-size: 13px; font-weight: 700; color: var(--text-dim); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    }
+    .chip.tier { border-color: var(--brand); color: var(--brand-strong); background: var(--brand-soft); }
+    .chip.pay { color: var(--text-dim); }
+    .route { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 0; }
+    .stop { display: flex; gap: 10px; text-align: start; position: relative; padding: 0 0 12px; }
+    .stop:last-child { padding-bottom: 0; }
+    .stop .marker { flex: none; width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; border: 2.5px solid var(--brand); background: var(--bg-elev); }
+    .stop.dropoff .marker { border-radius: 3px; border-color: var(--accent); }
+    .stop.pickup::before {
+      content: ''; position: absolute; inset-inline-start: 5px; top: 16px; bottom: 0; width: 2px;
+      background: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px);
+    }
+    .stop-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+    .stop-text small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); font-weight: 700; }
+    .stop-text strong { font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
+    .stop-meta { font-size: 12px; color: var(--text-dim); }
+    .lang-tag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 7px; align-self: flex-start; margin-top: 2px; }
+    .rider-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; text-align: start; }
+    .rider-row .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); font-weight: 800; font-size: 15px; }
+    .rider-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .rider-text strong { font-size: 13.5px; }
+    .rider-meta { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); }
+    .rider-meta .rating { display: inline-flex; align-items: center; gap: 3px; color: #f5b301; font-weight: 700; }
+    .rider-meta .rating.new { color: var(--text-dim); font-weight: 600; }
+    .rider-meta .trips { color: var(--text-dim); }
+    .expired { text-align: center; padding: 12px; border-radius: var(--radius-md); background: var(--danger-soft); border: 1px solid var(--danger); margin-bottom: 4px; }
+    .expired strong { display: block; font-size: 14.5px; margin-bottom: 4px; }
+    .expired p { margin: 0 0 10px; font-size: 12.5px; color: var(--text-dim); }
+    .offer-btn.wide { width: 100%; padding: 12px; }
+    @keyframes pulse-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
     .decline-btn { width: 100%; margin-top: 10px; padding: 12px; border-radius: var(--radius-md, 14px); border: 1px solid var(--line); background: transparent; color: var(--danger, #e5484d); font-weight: 700; font-size: 14.5px; }
     .proposed { color: var(--text-dim); font-size: 14px; margin: 0 0 10px; }
     .proposed strong { color: var(--text); font-size: 17px; }
@@ -299,6 +444,8 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('map') map!: MapComponent;
 
   private driverService = inject(DriverService);
+  private rideService = inject(RideService);
+  private addresses = inject(AddressService);
   private auth = inject(AuthService);
   private notifications = inject(NotificationService);
   private toasts = inject(ToastService);
@@ -311,6 +458,15 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly confirmEndEarly = signal(false);
   readonly endReason = signal('OTHER');
   readonly todayEarnings = signal(0);
+  readonly pickupKm = signal<number | null>(null);
+  readonly pickupMin = signal<number | null>(null);
+  readonly secondsLeft = signal(0);
+  readonly hasDeadline = signal(false);
+  readonly payMethodKey = signal('pay.methodCard');
+  readonly pickupText = signal('');
+  readonly dropoffText = signal('');
+  readonly pickupFallback = signal<Lang | null>(null);
+  readonly dropoffFallback = signal<Lang | null>(null);
 
   readonly vehicleTypes: VehicleType[] = ['MOTO', 'STANDARD', 'COMFORT', 'XL', 'PREMIUM'];
   readonly hasProfile = signal(false);
@@ -354,6 +510,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private locationSub?: Subscription;
   private pollSub?: Subscription;
   private wsSub?: Subscription;
+  private tickSub?: Subscription;
   private simLat = 30.0444;
   private simLng = 31.2357;
   private geo = inject(GeoService);
@@ -474,6 +631,14 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       },
     });
     this.loadEarnings();
+    this.loadPaymentMethod();
+  }
+
+  private loadPaymentMethod(): void {
+    this.rideService.paymentConfig().subscribe({
+      next: (config) => this.payMethodKey.set(config.gateway === 'stripe' ? 'pay.methodCard' : 'pay.methodCardTest'),
+      error: () => {},
+    });
   }
 
   private resumeActiveRide(): void {
@@ -615,7 +780,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  private refreshRides(): void {
+  refreshRides(): void {
     const driverId = this.auth.currentUserId();
     if (!driverId) return;
     forkJoin({
@@ -643,9 +808,7 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
           return;
         }
         if (this.stage() === 'online' && pending.length > 0) {
-          this.activeRide.set(pending[0]);
-          this.showRide(pending[0]);
-          this.stage.set('request');
+          this.showOffer(pending[0]);
         } else if (this.stage() === 'request' && !pending.some((r) => r.id === current?.id)) {
           this.activeRide.set(null);
           this.stars.set(0);
@@ -655,6 +818,68 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
       },
       error: () => {},
     });
+  }
+
+  private showOffer(ride: Ride): void {
+    const sameOffer = this.activeRide()?.id === ride.id && this.stage() === 'request';
+    this.activeRide.set(ride);
+    this.showRide(ride);
+    this.stage.set('request');
+    this.startCountdown(ride);
+    if (!sameOffer) {
+      this.loadPickupApproach(ride);
+      this.resolveAddresses(ride);
+    }
+  }
+
+  private startCountdown(ride: Ride): void {
+    this.tickSub?.unsubscribe();
+    const deadline = ride.offerExpiresAt ? new Date(ride.offerExpiresAt).getTime() : null;
+    if (deadline === null || Number.isNaN(deadline)) {
+      this.hasDeadline.set(false);
+      this.secondsLeft.set(0);
+      return;
+    }
+    this.hasDeadline.set(true);
+    const remaining = () => Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    this.secondsLeft.set(remaining());
+    this.tickSub = interval(1000).subscribe(() => {
+      this.secondsLeft.set(remaining());
+      if (remaining() === 0) this.tickSub?.unsubscribe();
+    });
+  }
+
+  private loadPickupApproach(ride: Ride): void {
+    this.pickupKm.set(null);
+    this.pickupMin.set(null);
+    const from = this.currentPosition();
+    const straight = this.straightKm(from.lat, from.lng, ride.pickupLat, ride.pickupLng);
+    this.api.postUnwrapped<{ route?: { distanceKm?: number; durationMinutes?: number } }>('/api/maps/route', {
+      pickupLat: from.lat, pickupLng: from.lng,
+      dropoffLat: ride.pickupLat, dropoffLng: ride.pickupLng,
+    }).subscribe({
+      next: (res) => {
+        const route = res?.route;
+        if (!route || !route.distanceKm) {
+          this.setApproach(straight);
+          return;
+        }
+        this.pickupKm.set(Math.round(route.distanceKm * 10) / 10);
+        this.pickupMin.set(Math.max(1, Math.round(route.durationMinutes ?? (route.distanceKm / 25) * 60)));
+      },
+      error: () => this.setApproach(straight),
+    });
+  }
+
+  private setApproach(km: number): void {
+    this.pickupKm.set(Math.round(km * 10) / 10);
+    this.pickupMin.set(Math.max(1, Math.round((km / 25) * 60)));
+  }
+
+  private straightKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
+    const r = Math.PI / 180;
+    const x = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLng - aLng) * r) / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(x));
   }
 
   private routeKey = '';
@@ -695,6 +920,91 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly stars = signal(0);
   readonly rated = signal(false);
   private api = inject(ApiService);
+
+  readonly offerAmount = computed(() => this.activeRide()?.proposedFare ?? this.activeRide()?.estimatedFare ?? null);
+
+  pickupAddress(): string {
+    return this.pickupText();
+  }
+
+  dropoffAddress(): string {
+    return this.dropoffText();
+  }
+
+  private resolveAddresses(ride: Ride): void {
+    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.addressLanguage, this.pickupText, this.pickupFallback);
+    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.addressLanguage, this.dropoffText, this.dropoffFallback);
+  }
+
+  private resolveAddress(
+    lat: number, lng: number, stored: string | null | undefined, storedLang: string | null | undefined,
+    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void },
+  ): void {
+    const lang = this.i18n.lang();
+    if (stored && storedLang === lang) {
+      text.set(stored);
+      fallback.set(null);
+      return;
+    }
+    text.set('');
+    fallback.set(null);
+    void this.addresses.label(lat, lng, lang).then((found) => {
+      if (!found) {
+        text.set(this.coords(lat, lng));
+        return;
+      }
+      text.set(found.text);
+      fallback.set(found.fallback ? found.language : null);
+    });
+  }
+
+  private coords(lat: number, lng: number): string {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+
+  riderName(): string {
+    return this.activeRide()?.riderName?.trim() || this.i18n.t('drv.rider');
+  }
+
+  riderInitial(): string {
+    const name = this.activeRide()?.riderName?.trim();
+    return name ? name.charAt(0).toUpperCase() : '•';
+  }
+
+  riderRating(): number | null {
+    const rating = this.activeRide()?.riderRating;
+    return rating === null || rating === undefined ? null : rating;
+  }
+
+  riderTrips(): number | null {
+    const trips = this.activeRide()?.riderTrips;
+    return trips === null || trips === undefined ? null : trips;
+  }
+
+  tripMinutes(): number | null {
+    const minutes = this.activeRide()?.tripDurationMinutes;
+    return minutes === null || minutes === undefined ? null : minutes;
+  }
+
+  offerExpired(): boolean {
+    return this.hasDeadline() && this.secondsLeft() <= 0;
+  }
+
+  countdownText(): string {
+    const total = this.secondsLeft();
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  }
+
+  countdownProgress(): number {
+    const ride = this.activeRide();
+    const deadline = ride?.offerExpiresAt ? new Date(ride.offerExpiresAt).getTime() : null;
+    const started = ride?.requestedAt ? new Date(ride.requestedAt).getTime() : null;
+    if (deadline === null || started === null || deadline <= started) return 0;
+    const left = Math.max(0, deadline - Date.now());
+    return Math.min(100, Math.max(0, (left / (deadline - started)) * 100));
+  }
 
   submitRating(): void {
     const ride = this.activeRide();
@@ -840,5 +1150,6 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.locationSub?.unsubscribe();
     this.pollSub?.unsubscribe();
     this.wsSub?.unsubscribe();
+    this.tickSub?.unsubscribe();
   }
 }

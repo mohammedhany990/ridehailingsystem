@@ -32,4 +32,10 @@ public interface UserServiceClient {
             @RequestHeader("X-Internal-Token") String internalToken,
             @RequestBody java.util.List<UUID> driverIds
     );
+
+    @GetMapping("/api/internal/drivers/{userId}/card")
+    UserApiResponse<com.ridehailing.rideservice.client.dto.DriverCardDto> driverCard(
+            @RequestHeader("X-Internal-Token") String internalToken,
+            @PathVariable("userId") UUID userId
+    );
 }

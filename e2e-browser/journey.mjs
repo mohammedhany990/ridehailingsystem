@@ -281,12 +281,22 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
+  const cardName = (await rider.textContent('[data-testid=driver-name]').catch(() => '')) ?? '';
+  const cardPlate = (await rider.textContent('[data-testid=driver-plate]').catch(() => '')) ?? '';
+  const cardCar = (await rider.textContent('[data-testid=driver-car]').catch(() => '')) ?? '';
+  const callHref = (await rider.getAttribute('[data-testid=call-driver]', 'href').catch(() => '')) ?? '';
+  expect(cardName.trim().length > 0, 'rider: the on-the-way sheet shows the driver name');
+  expect(cardPlate.includes('PL-'), 'rider: the on-the-way sheet shows the vehicle plate');
+  expect(cardCar.trim().length > 0, 'rider: the on-the-way sheet shows the car make and model');
+  expect(/^tel:\+?\d+/.test(callHref), 'rider: the call action dials the driver number');
+  expect(await rider.locator('[data-testid=trip-dropoff]').count() === 1, 'rider: the on-the-way sheet shows the destination');
+
   await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
     route.request().method() === 'GET' ? route.abort() : route.continue());
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   await shot(driver, 'driver-08-in-progress');
-  await rider.click('.sheet .ghost.danger');
+  await rider.click('[data-testid=cancel-ride]');
   await rider.waitForSelector('[data-testid=cancel-error]', { timeout: 30000 });
   const refusal = ((await rider.textContent('[data-testid=cancel-error]')) ?? '').trim();
   expect(/already started/i.test(refusal), `rider: cancelling a started trip is refused with the reason on screen ("${refusal}")`);
@@ -353,9 +363,9 @@ try {
     await rider.click('.sheet .cta');
   };
   const riderCancel = async () => {
-    await rider.waitForSelector('button.ghost.danger', { timeout: 30000 });
-    await rider.locator('button.ghost.danger').first().click();
-    await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 30000 });
+    await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 30000 });
+    await rider.locator('[data-testid=cancel-ride]').first().click();
+    await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 30000 });
   };
 
   await requestStandardRide();
@@ -453,7 +463,7 @@ try {
   expect(true, 'driver: swiping the notice toast away dismisses it');
   expect(await driver.evaluate(() => window.__behindClicks) === 0, 'driver: the swipe does not fire the action behind the toast');
   await shot(driver, 'driver-12c-toast-swiped');
-  await rider.waitForFunction(() => document.querySelectorAll('button.ghost.danger').length === 0, null, { timeout: 45000 });
+  await rider.waitForFunction(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0, null, { timeout: 45000 });
   expect(true, 'rider: screen clears after the driver cancelled (real stack)');
   await shot(rider, 'rider-12b-driver-cancelled');
 

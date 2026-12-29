@@ -2,6 +2,7 @@ package com.ridehailing.userservice.controller;
 
 import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.contract.UserCode;
+import com.ridehailing.userservice.dto.DriverCardResponse;
 import com.ridehailing.userservice.service.DriverAvailabilityService;
 import com.ridehailing.userservice.service.DriverProfileService;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +60,11 @@ public class InternalDriverController {
     public ResponseEntity<ApiResponse<String>> applyRating(@PathVariable UUID userId,
                                                            @RequestBody com.ridehailing.userservice.dto.InternalRatingUpdateRequest request) {
         return ResponseEntity.ok(driverProfileService.applyRating(userId, request));
+    }
+
+    @GetMapping("/{userId}/card")
+    public ResponseEntity<ApiResponse<DriverCardResponse>> driverCard(@PathVariable UUID userId) {
+        return ResponseEntity.ok(driverProfileService.driverCard(userId));
     }
 
     @PostMapping("/vehicle-types")

@@ -37,14 +37,15 @@ class InternalUsersApiTest {
     void returnsUserWithValidToken() throws Exception {
         User user = User.builder()
                 .id(userId).name("Rider Name").email("rider@test.com")
-                .role(Role.RIDER).enabled(true).build();
+                .role(Role.RIDER).enabled(true).rating(4.7).build();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
         mvc.perform(get("/api/internal/users/" + userId)
                         .header(InternalTokenFilter.HEADER, "test-internal-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value("rider@test.com"))
-                .andExpect(jsonPath("$.data.name").value("Rider Name"));
+                .andExpect(jsonPath("$.data.name").value("Rider Name"))
+                .andExpect(jsonPath("$.data.rating").value(4.7));
     }
 
     @Test

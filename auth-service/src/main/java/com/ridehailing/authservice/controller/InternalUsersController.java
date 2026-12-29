@@ -3,6 +3,7 @@ package com.ridehailing.authservice.controller;
 import com.ridehailing.contract.ApiResponse;
 import com.ridehailing.contract.AuthCode;
 import com.ridehailing.authservice.dto.InternalRatingUpdateRequest;
+import com.ridehailing.authservice.dto.InternalUserCardResponse;
 import com.ridehailing.authservice.dto.InternalUserResponse;
 import com.ridehailing.authservice.exception.UserNotFoundException;
 import com.ridehailing.authservice.repository.UserRepository;
@@ -30,6 +31,14 @@ public class InternalUsersController {
                 .map(InternalUserResponse::from)
                 .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
         return ResponseEntity.ok(ApiResponse.success(AuthCode.INTERNAL_USER_FETCHED, "User fetched", response));
+    }
+
+    @GetMapping("/{id}/card")
+    public ResponseEntity<ApiResponse<InternalUserCardResponse>> getUserCard(@PathVariable UUID id) {
+        InternalUserCardResponse response = userRepository.findById(id)
+                .map(InternalUserCardResponse::from)
+                .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
+        return ResponseEntity.ok(ApiResponse.success(AuthCode.INTERNAL_USER_FETCHED, "User card", response));
     }
 
     @PutMapping("/{id}/rating")
