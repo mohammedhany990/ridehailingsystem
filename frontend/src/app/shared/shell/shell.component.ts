@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TPipe } from '../t.pipe';
 import { ToastHostComponent } from '../toast/toast-host.component';
 import { ThemeService } from '../../core/theme.service';
@@ -60,6 +60,7 @@ import { ProfileService } from '../../core/profile.service';
         </div>
       }
       <app-toast-host />
+      @if (!inConsole()) {
       <nav class="bottom-nav" [attr.aria-label]="'aria.mainNav' | t">
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V21H3Z"/></svg>
@@ -86,6 +87,7 @@ import { ProfileService } from '../../core/profile.service';
           <span>{{ 'nav.profile' | t }}</span>
         </a>
       </nav>
+      }
     </div>
     }
   `,
@@ -141,8 +143,9 @@ import { ProfileService } from '../../core/profile.service';
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 500;
       display: flex; justify-content: space-around;
       padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
-      background: var(--bg-glass); backdrop-filter: blur(18px);
+      background: var(--bg-elev);
       border-top: 1px solid var(--line);
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
     }
     .bottom-nav a {
       display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -161,6 +164,12 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly notifications = inject(NotificationService);
   readonly auth = inject(AuthService);
   private profile = inject(ProfileService);
+  private router = inject(Router);
+
+  /** The operations console carries its own chrome, so the consumer tab bar stays out of it. */
+  inConsole(): boolean {
+    return this.router.url.startsWith('/admin');
+  }
 
   /** No layout decision until the profile has answered: a driver must never see the rider home first. */
   readonly roleKnown = computed(() => this.profile.roleKnown());

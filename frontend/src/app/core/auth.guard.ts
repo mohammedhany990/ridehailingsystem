@@ -13,3 +13,10 @@ export const guestGuard: CanActivateFn = () => {
   if (!auth.isAuthenticated()) return true;
   return inject(Router).createUrlTree(['/']);
 };
+
+export const adminGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (!auth.isAuthenticated()) return inject(Router).createUrlTree(['/login']);
+  if (auth.currentRole() === 'ADMIN') return true;
+  return inject(Router).createUrlTree(['/']);
+};

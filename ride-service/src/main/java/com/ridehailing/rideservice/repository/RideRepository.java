@@ -14,7 +14,7 @@ import java.util.UUID;
 
 import java.time.Instant;
 
-public interface RideRepository extends JpaRepository<Ride, UUID> {
+public interface RideRepository extends JpaRepository<Ride, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Ride> {
 
     List<Ride> findByStatusAndRequestedAtBefore(RideStatus status, Instant cutoff);
 
@@ -34,6 +34,7 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
 
     boolean existsByDriverIdAndStatusIn(UUID driverId, List<RideStatus> statuses);
 
+    Optional<Ride> findFirstByDriverIdAndStatusOrderByRequestedAtDesc(UUID driverId, RideStatus status);
     @Query("SELECT r FROM Ride r LEFT JOIN FETCH r.cancellation WHERE r.driverId = :driverId AND ("
             + "(r.status = com.ridehailing.rideservice.entity.RideStatus.COMPLETED "
             + "AND r.completedAt >= :from AND r.completedAt < :to) OR "

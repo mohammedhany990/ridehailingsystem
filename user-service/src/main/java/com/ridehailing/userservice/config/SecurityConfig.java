@@ -28,6 +28,7 @@ public class SecurityConfig {
                                         "/v3/api-docs/**",
                                         "/actuator/**"
                                         ).permitAll()
+                                .requestMatchers("/api/drivers/admin/**").hasRole("ADMIN")
                                 .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth ->

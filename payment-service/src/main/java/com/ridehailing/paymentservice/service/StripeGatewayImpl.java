@@ -58,6 +58,27 @@ public class StripeGatewayImpl implements StripeGateway {
     }
 
     @Override
+    public String refund(String paymentIntentId, BigDecimal amount, String idempotencyKey) {
+        try {
+            com.stripe.param.RefundCreateParams params = com.stripe.param.RefundCreateParams.builder()
+                    .setPaymentIntent(paymentIntentId)
+                    .setAmount(amount.movePointRight(2).longValueExact())
+                    .build();
+            com.stripe.model.Refund refund = com.stripe.model.Refund.create(
+                    params,
+                    RequestOptions.builder().setIdempotencyKey(idempotencyKey).build()
+            );
+            return refund.getId();
+        } catch (com.stripe.exception.StripeException e) {
+            log.warn("Stripe refund failed: code={} message={}", e.getCode(), e.getMessage());
+            throw new IllegalStateException("The payment provider refused the refund: " + e.getMessage(), e);
+        } catch (Exception e) {
+            log.warn("Stripe refund failed: {}", e.toString());
+            throw new IllegalStateException("We could not reach the payment provider to refund this payment.", e);
+        }
+    }
+
+    @Override
     public String retrieveStatus(String paymentIntentId) {
         try {
             return PaymentIntent.retrieve(paymentIntentId).getStatus();

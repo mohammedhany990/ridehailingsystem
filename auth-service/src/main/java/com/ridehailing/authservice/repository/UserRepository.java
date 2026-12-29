@@ -9,7 +9,7 @@ import java.util.UUID;
 import com.ridehailing.authservice.entity.Role;
 import com.ridehailing.authservice.entity.User;
 
-public interface UserRepository extends JpaRepository<User, UUID> {
+public interface UserRepository extends JpaRepository<User, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<User> {
     Optional<User> findByEmail(String email);
 
     long countByRole(Role role);

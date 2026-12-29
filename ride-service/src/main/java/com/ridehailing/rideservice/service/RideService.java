@@ -41,6 +41,9 @@ public class RideService {
     private final RideEventOutboxRepository rideEventOutboxRepository;
     private final TripBreadcrumbRepository tripBreadcrumbRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SuspensionGuard suspensionGuard;
+
     @Value("${ride.cancellation-fee:10.00}")
     private BigDecimal cancellationFee;
 
@@ -52,6 +55,8 @@ public class RideService {
     private int dispatchBatchSize;
 
     public ApiResponse<RideResponse> requestRide(UUID riderId, RideRequest request, String bearerToken) {
+
+        requireActive("rider", riderId);
 
         List<UUID> driverIds = rideMatchingService.findNearbyDrivers(
                 request.getPickupLat(),
@@ -99,6 +104,12 @@ public class RideService {
         return ApiResponse.success(RideCode.RIDE_REQUESTED, "Ride requested", rideMapper.toResponse(saved));
     }
 
+    private void requireActive(String role, UUID userId) {
+        if (suspensionGuard != null) {
+            suspensionGuard.requireActive(role, userId);
+        }
+    }
+
     private static String languageOf(String language) {
         return language == null || language.isBlank() ? null : language.toLowerCase(java.util.Locale.ROOT);
     }
@@ -113,6 +124,8 @@ public class RideService {
         if (!callerId.equals(request.getDriverId())) {
             throw new ForbiddenRideAccessException("You can only accept rides as yourself");
         }
+
+        requireActive("driver", request.getDriverId());
 
         Ride ride = findRide(rideId);
 

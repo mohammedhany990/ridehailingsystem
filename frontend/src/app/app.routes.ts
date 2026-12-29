@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth.guard';
+import { adminGuard, authGuard, guestGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -21,6 +21,10 @@ export const routes: Routes = [
     path: 'forgot-password',
     canActivate: [guestGuard],
     loadComponent: () => import('./features/auth/forgot.component').then((m) => m.ForgotComponent),
+  },
+  {
+    path: 'change-password',
+    loadComponent: () => import('./features/auth/change-password.component').then((m) => m.ChangePasswordComponent),
   },
   {
     path: 'reset-password',
@@ -54,7 +58,54 @@ export const routes: Routes = [
       },
       {
         path: 'admin',
-        loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminComponent),
+        canActivate: [adminGuard],
+        loadComponent: () => import('./features/admin/admin-layout.component').then((m) => m.AdminLayoutComponent),
+        children: [
+          {
+            path: '',
+            loadComponent: () => import('./features/admin/admin.component').then((m) => m.AdminComponent),
+          },
+          {
+            path: 'rides',
+            loadComponent: () => import('./features/admin/admin-rides.component').then((m) => m.AdminRidesComponent),
+          },
+          {
+            path: 'rides/:id',
+            loadComponent: () => import('./features/admin/admin-ride-detail.component').then((m) => m.AdminRideDetailComponent),
+          },
+          {
+            path: 'drivers',
+            data: { role: 'DRIVER' },
+            loadComponent: () => import('./features/admin/admin-accounts.component').then((m) => m.AdminAccountsComponent),
+          },
+          {
+            path: 'riders',
+            data: { role: 'RIDER' },
+            loadComponent: () => import('./features/admin/admin-accounts.component').then((m) => m.AdminAccountsComponent),
+          },
+          {
+            path: 'drivers/:userId',
+            data: { role: 'DRIVER' },
+            loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
+          },
+          {
+            path: 'riders/:userId',
+            data: { role: 'RIDER' },
+            loadComponent: () => import('./features/admin/admin-account-detail.component').then((m) => m.AdminAccountDetailComponent),
+          },
+          {
+            path: 'money',
+            loadComponent: () => import('./features/admin/admin-money.component').then((m) => m.AdminMoneyComponent),
+          },
+          {
+            path: 'complaints',
+            loadComponent: () => import('./features/admin/admin-complaints.component').then((m) => m.AdminComplaintsComponent),
+          },
+          {
+            path: 'audit',
+            loadComponent: () => import('./features/admin/admin-audit.component').then((m) => m.AdminAuditComponent),
+          },
+        ],
       },
     ],
   },
