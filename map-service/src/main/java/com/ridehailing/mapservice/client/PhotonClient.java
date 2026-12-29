@@ -18,6 +18,9 @@ import java.util.StringJoiner;
 @RequiredArgsConstructor
 public class PhotonClient {
 
+    /** Photon answers only these language codes; anything else is rejected, so the default (local names) is asked for. */
+    private static final java.util.Set<String> SUPPORTED_LANGUAGES = java.util.Set.of("de", "en", "fr");
+
     private final RestClient restClient;
 
     @Value("${photon.base-url:https://photon.komoot.io}")
@@ -54,7 +57,7 @@ public class PhotonClient {
                 .queryParam("lat", lat)
                 .queryParam("lon", lng)
                 .queryParam("limit", 1);
-        if (lang != null && !lang.isBlank()) {
+        if (lang != null && SUPPORTED_LANGUAGES.contains(lang)) {
             builder.queryParam("lang", lang);
         }
         String url = builder.build().toUriString();
