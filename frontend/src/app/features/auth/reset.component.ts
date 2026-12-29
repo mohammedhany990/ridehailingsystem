@@ -27,7 +27,7 @@ import { AUTH_STYLES } from './auth.styles';
           <form [formGroup]="form" (ngSubmit)="submit()">
             <div class="field">
               <label for="otp">{{ 'auth.otp' | t }}</label>
-              <input id="otp" class="otp-input" formControlName="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+              <input id="otp" class="otp-input" formControlName="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" />
             </div>
             <div class="field">
               <label for="newPassword">{{ 'auth.newPassword' | t }}</label>

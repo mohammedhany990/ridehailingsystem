@@ -754,6 +754,30 @@ try {
   const controlSightings = await rider.evaluate(() => window.__riderSightings || []);
   expect(controlSightings.length > 0, `guard control: the same sampling catches the rider home in a rider session (${controlSightings.length} samples)`);
 
+  // An identifier is a left-to-right run wherever it appears, in both languages. A phone number
+  // with its plus, an email, a plate: the paragraph direction must not move the prefix.
+  await rider.click('[data-testid=lang-toggle]');
+  await rider.waitForTimeout(600);
+  await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
+  await rider.waitForSelector('[data-testid=profile-phone]', { timeout: 30000 });
+  const ident = await rider.evaluate(() => {
+    const phone = document.querySelector('[data-testid=profile-phone]');
+    const email = document.querySelector('[data-testid=profile-email]');
+    return {
+      htmlDir: getComputedStyle(document.documentElement).direction,
+      phoneDir: getComputedStyle(phone).direction,
+      phoneValue: phone.value,
+      emailDir: email ? getComputedStyle(email).direction : '',
+    };
+  });
+  expect(ident.htmlDir === 'rtl', `identifiers: the profile page is Arabic and right-to-left (${ident.htmlDir})`);
+  expect(ident.phoneDir === 'ltr', `identifiers: the phone field is a left-to-right run in Arabic (${ident.phoneDir})`);
+  expect(ident.phoneValue === RIDER.phone, `identifiers: the phone keeps its prefix and digits in place ("${ident.phoneValue}")`);
+  expect(ident.emailDir === 'ltr', 'identifiers: the email field is a left-to-right run in Arabic');
+  await shot(rider, 'rider-18-profile-ar-identifiers');
+  await rider.click('[data-testid=lang-toggle]');
+  await rider.waitForTimeout(400);
+
   if (process.env.SHOT_TOUR === '1') {
     try {
       await rider.setViewportSize({ width: 1440, height: 800 });

@@ -58,11 +58,11 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
           </div>
           @if (!hasProfile()) {
             <label for="lic">{{ 'drv.license' | t }}</label>
-            <input id="lic" formControlName="licenseNumber" />
+            <input id="lic" formControlName="licenseNumber" dir="ltr" />
           }
           @if (!editingVehicle()) {
             <label for="plate">{{ 'drv.plate' | t }}</label>
-            <input id="plate" formControlName="plateNumber" />
+            <input id="plate" formControlName="plateNumber" dir="ltr" />
           }
           <div class="two">
             <div><label for="make">{{ 'drv.make' | t }}</label><input id="make" formControlName="make" /></div>
