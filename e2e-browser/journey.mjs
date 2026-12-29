@@ -290,17 +290,29 @@ try {
   expect(cardCar.trim().length > 0, 'rider: the on-the-way sheet shows the car make and model');
   expect(/^tel:\+?\d+/.test(callHref), 'rider: the call action dials the driver number');
   expect(await rider.locator('[data-testid=trip-dropoff]').count() === 1, 'rider: the on-the-way sheet shows the destination');
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 1, 'rider: an accepted ride offers cancel');
 
   await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
     route.request().method() === 'GET' ? route.abort() : route.continue());
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   await shot(driver, 'driver-08-in-progress');
-  await rider.click('[data-testid=cancel-ride]');
-  await rider.waitForSelector('[data-testid=cancel-error]', { timeout: 30000 });
-  const refusal = ((await rider.textContent('[data-testid=cancel-error]')) ?? '').trim();
-  expect(/already started/i.test(refusal), `rider: cancelling a started trip is refused with the reason on screen ("${refusal}")`);
-  await shot(rider, 'rider-08b-cancel-refused');
+  // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
+  // the refusal is asserted against the API below instead of through a control the rider should not have.
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 0, 'rider: no cancel control once the trip is IN_PROGRESS');
+  const riderToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const historyRes = await rider.request.get(`${BASE}/api/rides/rider/history`, { headers: { Authorization: `Bearer ${riderToken}` } });
+  const historyBody = await historyRes.json().catch(() => null);
+  const liveRide = (historyBody?.data ?? []).find((x) => x.status === 'IN_PROGRESS');
+  expect(!!liveRide?.id, `rider API: the rider's history reports the live trip (${liveRide?.id ?? 'none'})`);
+  const refusalRes = await rider.request.put(`${BASE}/api/rides/${liveRide.id}/cancel`, {
+    headers: { Authorization: `Bearer ${riderToken}` },
+    data: { cancelledBy: 'RIDER', reason: 'Changed my mind' },
+  });
+  const refusalBody = await refusalRes.text();
+  expect(refusalRes.status() >= 400 && /already started/i.test(refusalBody),
+    `ride API: cancelling a started trip is refused (${refusalRes.status()} ${refusalBody.slice(0, 200)})`);
+  await shot(rider, 'rider-08b-no-cancel-when-started');
   expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
   await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
   await rider.waitForTimeout(6000);

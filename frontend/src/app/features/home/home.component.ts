@@ -390,7 +390,11 @@ const TIERS: TierOption[] = [
           </div>
         </div>
 
-        <button type="button" class="quiet-cancel" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        <!-- Cancel exists only where it can succeed. ACCEPTED is the whole cancellable set: the
+             backend's RideStatus has no ARRIVING state yet, and IN_PROGRESS refuses by design. -->
+        @if (ride()?.status === 'ACCEPTED') {
+          <button type="button" class="quiet-cancel" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        }
         @if (cancelError()) {
           <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
