@@ -213,7 +213,9 @@ const api = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/maps/reverse') {
     const lang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
-    const name = lang === 'ar' ? 'شارع الجامع، كفر طحا' : 'El Gamaa Street, Kafr Taha';
+    const lat = Number(url.searchParams.get('lat') ?? 0).toFixed(3);
+    const lng = Number(url.searchParams.get('lng') ?? 0).toFixed(3);
+    const name = lang === 'ar' ? `شارع ${lat}، ${lng}` : `Street ${lat}, ${lng}`;
     return send({ success: true, message: 'ok', data: { results: [{ name, displayName: name }] } });
   }
   if (url.pathname === '/api/auth/profile/me') {
@@ -364,6 +366,8 @@ for (const view of views) {
         console.log('DEBUG', view.tag, 'rows', count, 'sample', sample.replace(/\s+/g, ' ').slice(0, 120));
       }
       expect(fromLabel.length > 0, `${view.tag}: the trip route has a label`);
+      const toLabel = await text(page, '[data-testid=trip-to]');
+      expect(toLabel.length > 0 && toLabel !== fromLabel, `${view.tag}: pickup and dropoff are labelled separately (${fromLabel.slice(0, 24)} vs ${toLabel.slice(0, 24)})`);
       if (view.lang === 'ar') {
         expect(!/[A-Za-z]/.test(fromLabel), `${view.tag}: the route label is Arabic in the Arabic interface (${fromLabel.slice(0, 40)})`);
       } else {

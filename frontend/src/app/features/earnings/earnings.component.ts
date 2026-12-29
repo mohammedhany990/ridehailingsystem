@@ -582,21 +582,26 @@ export class EarningsComponent implements OnInit {
   }
 
   routeFrom(trip: EarningsTrip): string | null {
-    return this.routeLabels()[trip.id]?.from ?? (trip.fromLabel || null);
+    return this.routeLabels()[trip.id]?.from ?? null;
   }
 
   routeTo(trip: EarningsTrip): string | null {
-    return this.routeLabels()[trip.id]?.to ?? (trip.toLabel || null);
+    return this.routeLabels()[trip.id]?.to ?? null;
   }
 
   private async resolveRouteLabels(trips: EarningsTrip[], lang: Lang): Promise<void> {
+    const page = trips.slice(0, 12);
+    const resolved = await Promise.all(
+      page.map(async (trip) => {
+        const [from, to] = await Promise.all([
+          this.routeLabel(trip.fromLabel, trip.pickupLat, trip.pickupLng, lang),
+          this.routeLabel(trip.toLabel, trip.dropoffLat, trip.dropoffLng, lang),
+        ]);
+        return { id: trip.id, from, to };
+      }),
+    );
     const next: Record<string, { from: string | null; to: string | null }> = {};
-    for (const trip of trips.slice(0, 12)) {
-      next[trip.id] = {
-        from: await this.routeLabel(trip.fromLabel, trip.pickupLat, trip.pickupLng, lang),
-        to: await this.routeLabel(trip.toLabel, trip.dropoffLat, trip.dropoffLng, lang),
-      };
-    }
+    for (const entry of resolved) next[entry.id] = { from: entry.from, to: entry.to };
     this.routeLabels.set(next);
   }
 
