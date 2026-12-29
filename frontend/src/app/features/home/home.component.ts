@@ -13,6 +13,7 @@ import { DriverHomeComponent } from '../driver/driver-home.component';
 import { ProfileService } from '../../core/profile.service';
 import { AuthService } from '../../core/auth.service';
 import { RideService } from '../../core/ride.service';
+import { NotificationService } from '../../core/notification.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { FareEstimate, FareOffer, Payment, PlaceResult, Ride, DriverCard } from '../../core/models';
@@ -49,6 +50,14 @@ const TIERS: TierOption[] = [
   { type: 'XL', label: 'XL', blurb: 'Up to 6 riders', capacity: 6 },
   { type: 'PREMIUM', label: 'Premium', blurb: 'High-end cars', capacity: 4 },
 ];
+
+/** The ride state each socket event means for the rider's screen. */
+const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
+  RIDE_ACCEPTED: 'ACCEPTED',
+  RIDE_STARTED: 'IN_PROGRESS',
+  RIDE_COMPLETED: 'COMPLETED',
+  RIDE_CANCELLED: 'CANCELLED',
+};
 
 @Component({
   selector: 'app-home',
@@ -304,6 +313,10 @@ const TIERS: TierOption[] = [
           <strong class="trip-status" data-testid="trip-status">{{ statusKey() | t }}</strong>
           @if (etaMin() !== null) {
             <span class="trip-eta" data-testid="trip-eta">{{ etaMin() | number: '1.0-0' }} {{ (ride()?.status === 'IN_PROGRESS' ? 'home.minRemaining' : 'home.eta') | t }}</span>
+          } @else {
+            <!-- The driver's position has not arrived yet. The slot says so in the interface language
+                 instead of leaving a gap or a zero: the rider is owed a reason, not a blank. -->
+            <span class="trip-eta" data-testid="trip-eta">{{ 'home.locatingDriver' | t }}</span>
           }
         </div>
 
@@ -692,6 +705,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   @ViewChild('map') map!: MapComponent;
 
   private rideService = inject(RideService);
+  private notifications = inject(NotificationService);
   private i18n = inject(I18nService);
   private profileService = inject(ProfileService);
   private addresses = inject(AddressService);
@@ -796,6 +810,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private dropoff: { lat: number; lng: number } | null = null;
   private routeCoords: [number, number][] | null = null;
   private pollSub?: Subscription;
+  private socketSub?: Subscription;
 
   readonly selectedTierLabel = computed(
     () => this.tiers().find((t) => t.type === this.selectedTier())?.label ?? '',
@@ -1246,32 +1261,78 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       });
   }
 
+  /**
+   * Applies one ride state to the screen. The poll and the socket both land here, so the screen
+   * cannot behave differently depending on which one delivered the change. `complete` says this
+   * object is the ride as the API has it: a socket frame carries only the status change, and a trip
+   * that ends on the socket would otherwise stop the poll while the fare and the early-end reason
+   * were still missing from it.
+   */
+  private applyRide(ride: Ride, complete = true): void {
+    console.debug('[applyRide]', ride.id, ride.status, complete ? 'complete' : 'status-only');
+    this.ride.set(ride);
+    if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
+    if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
+      this.stage.set('active');
+      this.ensureDriverCard(ride.id);
+      this.ensurePlaceLabels(ride);
+      if (ride.driverId) this.trackDriver(ride.driverId);
+    } else if (ride.status === 'COMPLETED') {
+      this.stage.set('done');
+      if (complete) this.stopPolling();
+      setTimeout(() => this.map?.fitAll(0.5), 300);
+    } else if (ride.status === 'CANCELLED') {
+      this.stopPolling();
+      this.reset();
+    }
+  }
+
+  /**
+   * The event carries the transition; the ride itself is the API's to state. Called when the screen
+   * has just moved on a status-only frame and the poll is about to stop, so the receipt it is showing
+   * gets its total and its early-end reason. The poll is still running until this lands, so a failed
+   * read reconciles on its next tick instead of leaving the receipt blank.
+   */
+  private reconcile(rideId: string): void {
+    this.rideService.get(rideId).subscribe({
+      next: (full) => {
+        if (full?.id !== rideId) return;
+        this.applyRide(full, full.status === 'COMPLETED');
+      },
+      error: () => {},
+    });
+  }
+
   private startPolling(rideId: string): void {
     this.stopPolling();
     this.pollSub = interval(3000)
       .pipe(switchMap(() => this.rideService.get(rideId)))
-      .subscribe({
-        next: (ride) => {
-          const prev = this.ride()?.status;
-          this.ride.set(ride);
-          if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
-          if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
-            this.stage.set('active');
-            this.ensureDriverCard(ride.id);
-            this.ensurePlaceLabels(ride);
-            if (ride.driverId) this.trackDriver(ride.driverId);
-          } else if (ride.status === 'COMPLETED') {
-            this.stage.set('done');
-            this.stopPolling();
-            setTimeout(() => this.map?.fitAll(0.5), 300);
-          } else if (ride.status === 'CANCELLED') {
-            this.stopPolling();
-            this.reset();
-          }
-          void prev;
-        },
-        error: () => {},
-      });
+      .subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
+    // The poll is the safety net, not the carrier: the server already sends the rider a notification
+    // for every ride transition, so the screen follows the trip the moment the event arrives. The
+    // event itself carries the new state - re-reading the ride over REST here would put the screen
+    // back behind the network, which is the very thing this replaces - and the poll reconciles
+    // anything the event did not carry (a driver id, a fare) on its next tick.
+    this.socketSub = this.notifications.incoming$.subscribe((n) => {
+      const status = STATUS_FROM_EVENT[n.type];
+      const current = this.ride();
+      // Diagnostic, test-only: the guard below is the whole socket path, so it has to say which
+      // clause rejected the event rather than fail silently.
+      console.debug('[ride-socket]', n.type, 'wanted=', status ?? 'none', 'current=', current?.status ?? 'no-ride',
+        'id-match=', current?.id === rideId, 'same=', current?.status === status);
+      if (!status || !current || current.id !== rideId || current.status === status) return;
+      this.applyRide({ ...current, status }, false);
+      // A finished trip is the one transition with no next poll tick to fill in the rest: the frame
+      // says COMPLETED, the receipt needs the fare and whether the driver ended it short.
+      if (status === 'COMPLETED') this.reconcile(rideId);
+      // Diagnostic, test-only: whether the state reached the DOM a tick later. This is what separates
+      // "the handler never ran" from "the state changed and the view did not re-render".
+      setTimeout(() => {
+        const sheet = (document.querySelector('.sheet')?.textContent ?? '').trim().slice(0, 60);
+        const cancel = document.querySelectorAll('[data-testid=cancel-ride]').length;
+        console.debug('[ride-socket] dom-after', n.type, 'cancelControls=', cancel, 'sheet=', sheet);
+      }, 0);
+    });
   }
 
   private driverPoll?: Subscription;
@@ -1282,6 +1343,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       .pipe(switchMap(() => this.api.get<{ lat: number; lng: number }>(`/api/location/${driverId}`)))
       .subscribe({
         next: (loc) => {
+          // A driver with no position yet is not a driver at (0, 0): routing from a missing point
+          // produced "10,471 min away" on the rider's sheet, and an ETA the screen cannot justify is
+          // worse than no ETA at all. The poll keeps running and the first real position fills it in.
+          if (!Number.isFinite(loc?.lat) || !Number.isFinite(loc?.lng)) return;
           this.map.setDriver(loc.lat, loc.lng);
           const ride = this.ride();
           const target = ride?.status === 'IN_PROGRESS' ? this.dropoff : this.pickup;
@@ -1532,6 +1597,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   private stopPolling(): void {
+    this.socketSub?.unsubscribe();
+    this.socketSub = undefined;
     this.pollSub?.unsubscribe();
     this.pollSub = undefined;
     this.driverPoll?.unsubscribe();

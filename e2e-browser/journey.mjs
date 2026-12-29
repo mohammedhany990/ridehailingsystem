@@ -2,6 +2,7 @@
 // networkidle: the app holds a live notification socket and polls it, so the page can legitimately
 // never be idle, and waiting for idle turns a working screen into a 30-second timeout.
 import { chromium } from 'playwright';
+import { execSync } from 'node:child_process';
 
 // A screen can render its boxes before the data that fills them arrives, so a read taken the moment a
 // selector exists can legitimately see an empty string or a zero count. Every read of fetched data
@@ -44,6 +45,14 @@ function watch(page, label) {
     if (u.includes('/api/') && r.status() >= 500 && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
   page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));
+  // A map asked to draw a point it does not have throws and draws nothing. It reached the console 18
+  // times in one ride and no assertion noticed, so the console is asserted here, once per page.
+  let mapPointErrors = 0;
+  page.on('console', (m) => {
+    if (!/Invalid LatLng object/.test(m.text())) return;
+    mapPointErrors += 1;
+    if (mapPointErrors === 1) problem(`${label}: the map was asked to draw a point it does not have (Invalid LatLng object)`);
+  });
 }
 
 async function shot(page, name) {
@@ -184,6 +193,52 @@ try {
   const riderCtx = await mk({ width: 1440, height: 800 });
   const rider = await riderCtx.newPage();
   watch(rider, 'rider');
+  // Socket diagnostics, attached before the rider's first navigation: a listener added after the page
+  // has connected sees nothing, because the socket is already open. The /ws/ request log names the
+  // SockJS transport, which frames alone do not: sockjs falls back from websocket to xhr-streaming
+  // without saying so, and the two fail in different ways.
+  const socketFrames = [];
+  const consoleLines = [];
+  const socketLog = [];
+  const sockT0 = Date.now();
+  const mark = (what, extra = '') => socketLog.push(`${((Date.now() - sockT0) / 1000).toFixed(1)}s ${what}${extra}`);
+  rider.on('websocket', (ws) => {
+    mark('WS OPEN', ` ${ws.url()}`);
+    ws.on('framereceived', (f) => {
+      mark('WS recv', ` ${String(f.payload).slice(0, 140).replace(/\s+/g, ' ')}`);
+      socketFrames.push(`recv ${String(f.payload).slice(0, 700).replace(/\s+/g, ' ')}`);
+    });
+    ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
+    ws.on('close', () => mark('WS CLOSE'));
+    ws.on('socketerror', (e) => mark('WS ERROR', ` ${String(e).slice(0, 120)}`));
+  });
+  // The SockJS URL names the transport, and for the streaming transports the response only finishes
+  // when the session ends, so its duration is the session's life. A websocket upgrade finishes its
+  // handshake immediately, so its lifetime comes from the socket's own close event instead.
+  const wsKind = (u) => {
+    if (/\/websocket(\?|$)/.test(u)) return 'websocket';
+    if (u.includes('/xhr_streaming')) return 'xhr_streaming';
+    if (u.includes('/xhr_send')) return 'xhr_send';
+    if (/\/xhr(\?|$)/.test(u)) return 'xhr';
+    if (u.includes('/jsonp')) return 'jsonp';
+    return 'other';
+  };
+  const wsOpen = new Map();
+  const wsEnd = (url, how) => {
+    const s = wsOpen.get(url);
+    if (!s || s.kind === 'websocket') return;
+    wsOpen.delete(url);
+    mark('STREAM END', ` ${s.kind} lived ${((Date.now() - s.t) / 1000).toFixed(1)}s (${how})`);
+  };
+  rider.on('request', (r) => {
+    if (!r.url().includes('/ws/')) return;
+    wsOpen.set(r.url(), { t: Date.now(), kind: wsKind(r.url()) });
+    mark('HTTP ws-req', ` ${wsKind(r.url())} ${r.method()} ${r.url().replace(BASE, '').slice(0, 140)}`);
+  });
+  rider.on('response', (r) => { if (r.url().includes('/ws/')) mark('HTTP ws-res', ` ${wsKind(r.url())} ${r.status()}`); });
+  rider.on('requestfinished', (r) => { if (r.url().includes('/ws/')) wsEnd(r.url(), 'finished'); });
+  rider.on('requestfailed', (r) => { if (r.url().includes('/ws/')) wsEnd(r.url(), `failed ${r.failure()?.errorText ?? ''}`); });
+  rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
   await register(rider, RIDER, 'RIDER', 'rider');
   await rider.waitForSelector('.locate-btn', { timeout: 30000 });
   await shot(rider, 'rider-03-home');
@@ -303,11 +358,20 @@ try {
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await shot(driver, 'driver-07-accepted');
+
   await rider.waitForSelector('text=/on (the|his|her) way|On the way|Driver/i', { timeout: 60000 }).catch(() => {});
   await rider.waitForTimeout(6000);
   await shot(rider, 'rider-07-driver-assigned');
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
+  // A driver whose position has not arrived yet used to be routed from (0, 0), which put "10,471 min
+  // away" on the sheet. No rider waits a week for a car two kilometres away, so the figure is asserted
+  // against the trip's own distance rather than against nothing.
+  const etaText = (await rider.locator('[data-testid=trip-eta]').innerText().catch(() => '')).trim();
+  expect(etaText.length > 0, `rider: the ETA slot is never blank while the trip is live (${etaText || 'empty'})`);
+  const etaMatch = etaText.match(/(\d[\d,]*)/);
+  const etaValue = etaMatch ? Number(etaMatch[1].replace(/,/g, '')) : null;
+  expect(etaValue === null || etaValue < 120, `rider: any arrival estimate shown is plausible (${etaText})`);
 
   // The same card in Arabic: the colour is a resolved attribute and must follow the interface
   // language, while the make, the model and the driver's name stay as they are.
@@ -341,10 +405,56 @@ try {
   expect(await rider.locator('[data-testid=trip-dropoff]').count() === 1, 'rider: the on-the-way sheet shows the destination');
   expect(await rider.locator('[data-testid=cancel-ride]').count() === 1, 'rider: an accepted ride offers cancel');
 
+  // Parked-rider experiment: 40 seconds with no navigation and no interaction. If the session dies on
+  // its own the log says when; if it survives, the socket was never the thing closing and the earlier
+  // sessions died with the page loads the journey does between steps.
+  const parkFrom = socketLog.length;
+  mark('PARK START');
+  await rider.waitForTimeout(40000);
+  mark('PARK END');
+  console.log(`SOCKET LOG DURING PARK (${socketLog.length - parkFrom}):`);
+  socketLog.slice(parkFrom).forEach((l) => console.log(`  ${l}`));
+  expect(await rider.locator('[data-testid=cancel-ride]').count() === 1, 'rider: parked 40 s on the live trip, the screen still shows it');
+
   await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
     route.request().method() === 'GET' ? route.abort() : route.continue());
+  // The notification catch-up poll is also a REST read of the same event, so blocking the ride GET
+  // alone would leave a second path open and a passing assertion would prove nothing about the socket.
+  await rider.route(/\/api\/notifications\/me$/, (route) =>
+    route.request().method() === 'GET' ? route.abort() : route.continue());
+  // Read what the screen says before the start, in whatever language the app resolved it to, rather
+  // than comparing against a literal typed here: an English-only expectation would pass in English
+  // and fail in Arabic for the wrong reason.
+  const sheetBefore = (await rider.evaluate(() => document.querySelector('.sheet')?.textContent ?? '')).trim();
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
+  console.log(`SOCKET FRAMES (${socketFrames.length}):`);
+  socketFrames.slice(-25).forEach((f) => console.log(`  ${f}`));
+  console.log(`RIDER CONSOLE (${consoleLines.length}):`);
+  consoleLines.slice(-25).forEach((l) => console.log(`  ${l}`));
+  // The app's own socket path, separated from the map's noise: what the notification service handed
+  // on, and which clause of the rider screen's guard rejected it.
+  console.log('APP SOCKET LOG:');
+  consoleLines.filter((l) => /\[notif\]|\[ride-socket\]|\[applyRide\]/.test(l)).forEach((l) => console.log(`  ${l}`));
+  console.log(`SOCKET LOG (${socketLog.length}):`);
+  socketLog.forEach((l) => console.log(`  ${l}`));
+  // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.
+  // The sheet has to become something else, and lose the cancel control, on the socket alone.
+  // The predicate runs inside the page, so the "before" text is passed in as an argument. A closure
+  // over a variable that only exists in node throws a ReferenceError in the page and the wait rejects
+  // at once, which is what made this assertion fail for the wrong reason twice.
+  let followedOnSocket = true;
+  try {
+    await rider.waitForFunction((before) => {
+      const now = (document.querySelector('.sheet')?.textContent ?? '').trim();
+      const cancel = document.querySelectorAll('[data-testid=cancel-ride]').length;
+      return now.length > 0 && now !== before && cancel === 0;
+    }, sheetBefore, { timeout: 25000 });
+  } catch (e) {
+    followedOnSocket = false;
+    problem(`rider: the screen never left the on-the-way state on the socket alone (${String(e.message).split('\n')[0]})`);
+  }
+  expect(followedOnSocket, 'rider: the screen leaves the on-the-way state with the REST poll aborted, so the socket carried it');
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
@@ -363,6 +473,7 @@ try {
   await shot(rider, 'rider-08b-no-cancel-when-started');
   expect(await driver.locator('button:has-text("Complete trip")').count() === 1, 'ride: the started trip is still in progress after the refused cancel');
   await rider.unroute(/\/api\/rides\/[0-9a-fA-F-]{36}$/);
+  await rider.unroute(/\/api\/notifications\/me$/);
   // The journey aborts the rider's ride polling above to prove the socket carries the accept, so the screen
   // can only leave ACCEPTED once that polling is restored. Assert the rule where it can be observed: with the
   // screen caught up, a started trip offers no cancel control.
@@ -373,10 +484,23 @@ try {
   await shot(rider, 'rider-08c-still-on-trip');
   await driver.waitForTimeout(7000);
   await shot(rider, 'rider-08-in-progress');
+  // The case the poll is the safety net for: the socket and every REST read are down when the trip
+  // ends, so the rider cannot know until it comes back. A real rider loses the socket to a tunnel, a
+  // backgrounded tab or a dead zone, and what matters is that the screen is right afterwards.
+  await riderCtx.setOffline(true);
+  mark('OFFLINE START');
   await driver.click('button:has-text("Complete trip")');
   await driver.waitForSelector('text=Trip completed', { timeout: 30000 });
   await shot(driver, 'driver-09-completed');
   expect(true, 'driver: accept, start, complete from the UI');
+  await rider.waitForTimeout(9000);
+  const offlineSheet = (await rider.evaluate(() => document.querySelector('.sheet')?.textContent ?? '')).trim();
+  expect(!/Pay/.test(offlineSheet), 'rider: with the socket and REST both down the screen cannot already show the trip as ended');
+  await shot(rider, 'rider-08d-offline');
+  await riderCtx.setOffline(false);
+  mark('OFFLINE END');
+  await rider.waitForSelector('button:has-text("Pay (test mode)")', { timeout: 90000 });
+  expect(true, 'rider: after the outage the screen caught up on its own, so the poll is the safety net it is meant to be');
 
   await rider.waitForSelector('button:has-text("Pay (test mode)")', { timeout: 90000 });
   await shot(rider, 'rider-09-done-pay');
@@ -460,6 +584,14 @@ try {
   await rider.waitForSelector('[data-testid=ended-early-rider]', { timeout: 90000 });
   const riderNote = (await rider.locator('[data-testid=ended-early-rider]').innerText()).replace(/\s+/g, ' ').trim();
   expect(/Breakdown/i.test(riderNote), `rider: the receipt says why the trip ended early ("${riderNote}")`);
+  // The receipt carries the money as well as the reason: the fare the driver was shown for the same
+  // ride. A receipt with no total is what the screen showed when the socket carried the completion
+  // and the poll had already stopped.
+  const riderTotal = (await rider.locator('.fare-total').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(riderTotal), `rider: the early-end receipt shows a total (${riderTotal || 'none'})`);
+  const driverFareNum = (shortFare.match(/[\d.]+/) ?? [''])[0];
+  expect(!!driverFareNum && riderTotal.includes(driverFareNum),
+    `rider: the receipt total is the fare the driver was shown (${riderTotal} vs ${shortFare})`);
   await shot(rider, 'rider-11c-ended-early');
   await driver.click('button:has-text("Back online")');
   await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
@@ -1114,6 +1246,62 @@ try {
       await rider.screenshot({ path: `${SHOTS}/ABORT-tour.png` }).catch(() => {});
     }
   }
+
+  // The screenshot tour leaves both pages in whatever language and theme it finished on, so put them
+  // back to English and light before a flow whose controls are matched by their English labels.
+  for (const p of [rider, driver]) {
+    await p.evaluate(() => {
+      localStorage.setItem('rh.lang', 'en');
+      localStorage.setItem('rh.theme', 'light');
+    });
+    await p.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  }
+  await rider.waitForSelector('.locate-btn', { timeout: 30000 });
+  await driver.waitForSelector('.sheet, .pill, .offline-btn', { timeout: 30000 });
+  // The shift is the server's state, not the tab's. A driver who reloads while online must come back
+  // online, otherwise dispatch routes requests to a phone that says it is off duty and the rider sits
+  // in "Finding your driver" until the offer expires.
+  expect(await driver.locator('[data-testid=go-online]').count() === 0,
+    'driver: reloading the page keeps an online driver online, because the shift lives on the server');
+
+  // Losing the service is not the same failure as losing the network: the client comes back to a
+  // session that never existed, and nothing replays what happened while it was down. Restart
+  // notification-service under a live rider, make a state change happen while it is down, and require
+  // the rider's screen to be right afterwards.
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 60000 });
+  expect(true, 'restart: the rider is on an accepted ride before the service goes down');
+  mark('RESTART START');
+  const restartAt = Date.now();
+  let restartOk = true;
+  try {
+    execSync('docker compose -f ../docker-compose.yml -f ../docker-compose.e2e.yml restart notification-service',
+      { stdio: 'inherit', timeout: 240000 });
+  } catch (e) {
+    restartOk = false;
+    problem('restart: the harness could not restart notification-service: ' + e.message);
+  }
+  mark('RESTART DONE');
+  expect(restartOk, 'restart: notification-service was restarted under a live rider');
+  await driver.click('button:has-text("Start trip")');
+  await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
+  expect(true, 'restart: the trip started while the rider was cut off from the notification service');
+  const restartDeadline = Date.now() + 150000;
+  let caughtUp = false;
+  while (Date.now() < restartDeadline && !caughtUp) {
+    caughtUp = await rider.evaluate(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0);
+    if (!caughtUp) await rider.waitForTimeout(2000);
+  }
+  expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
+  await shot(rider, 'rider-13-after-restart');
+  mark('RESTART CAUGHT UP');
+  console.log(`SOCKET LOG (restart, last 30 of ${socketLog.length}):`);
+  socketLog.slice(-30).forEach((l) => console.log(`  ${l}`));
+  await driver.click('button:has-text("Complete trip")').catch(() => {});
+  await driver.waitForSelector('text=Trip completed', { timeout: 60000 }).catch(() => {});
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {

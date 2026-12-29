@@ -690,7 +690,22 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.vehicle.set(p.vehicle ?? null);
         this.applySetupMode();
         this.stage.set(p.vehicle ? 'offline' : 'setup');
-        if (p.vehicle) this.resumeActiveRide();
+        if (!p.vehicle) return;
+        // The shift lives on the server, not in the tab. A reload must not leave the screen saying
+        // "You're offline" while dispatch still counts this driver as available: the rider's request
+        // is routed to a driver whose phone says they are off duty, and the rider waits for nothing.
+        // A ride in hand comes back first; otherwise a driver the server has online comes back online.
+        const status = String(p.driverStatus ?? '').toUpperCase();
+        const online = status !== '' && status !== 'OFFLINE';
+        this.resumeActiveRide(() => {
+          // Without a location of their own there is nothing to ping with, and pinging a default
+          // point would put a driver the dispatch can reach in the middle of the map: they stay
+          // offline until they set one, which is the one thing the online button needs.
+          if (!online || !this.locSet()) return;
+          this.stage.set('online');
+          this.startLocationLoop();
+          this.startRequestPolling();
+        });
       },
       error: (err) => {
         this.hasProfile.set(false);
@@ -721,13 +736,19 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  private resumeActiveRide(): void {
+  private resumeActiveRide(noActiveRide?: () => void): void {
     const driverId = this.auth.currentUserId();
-    if (!driverId) return;
+    if (!driverId) {
+      noActiveRide?.();
+      return;
+    }
     this.driverService.rides(driverId).subscribe({
       next: (history) => {
         const active = history.find((r) => r.status === 'IN_PROGRESS' || r.status === 'ACCEPTED');
-        if (!active || this.stage() === 'online') return;
+        if (!active || this.activeRide()) {
+          noActiveRide?.();
+          return;
+        }
         this.activeRide.set(active);
         this.showRide(active);
         this.stage.set(active.status === 'ACCEPTED' ? 'accepted' : 'in_progress');
@@ -735,7 +756,9 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.wsSub?.unsubscribe();
         this.startRequestPolling();
       },
-      error: () => {},
+      error: () => {
+        noActiveRide?.();
+      },
     });
   }
 

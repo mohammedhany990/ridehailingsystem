@@ -174,7 +174,17 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.meAccuracy = undefined;
   }
 
+  /**
+   * A map must never be asked to draw a point it does not have: leaflet throws "Invalid LatLng object"
+   * on an undefined coordinate, and the callers reach here from a poll that can answer before the
+   * position exists. The check belongs here, where the marker is built, so no caller has to remember it.
+   */
+  private drawable(lat: number, lng: number): boolean {
+    return Number.isFinite(lat) && Number.isFinite(lng);
+  }
+
   setPickup(lat: number, lng: number): void {
+    if (!this.drawable(lat, lng)) return;
     if (this.pickupMarker) this.pickupMarker.setLatLng([lat, lng]);
     else {
       this.pickupMarker = L.marker([lat, lng], { icon: this.pinIcon('pickup'), draggable: true }).addTo(this.map);
@@ -196,11 +206,13 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   }
 
   setDropoff(lat: number, lng: number): void {
+    if (!this.drawable(lat, lng)) return;
     if (this.dropoffMarker) this.dropoffMarker.setLatLng([lat, lng]);
     else this.dropoffMarker = L.marker([lat, lng], { icon: this.pinIcon('dropoff') }).addTo(this.map);
   }
 
   setDriver(lat: number, lng: number, draggable = false): void {
+    if (!this.drawable(lat, lng)) return;
     if (this.driverMarker) {
       this.driverMarker.setLatLng([lat, lng]);
       if (draggable) this.driverMarker.dragging?.enable();
@@ -249,7 +261,10 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.routeLine = undefined;
     if (!coords?.length) this.drawAlternatives([]);
     if (!coords?.length) return;
-    const latlngs = coords.map(([lng, lat]) => [lat, lng] as [number, number]);
+    const latlngs = coords
+      .filter(([lng, lat]) => this.drawable(lat, lng))
+      .map(([lng, lat]) => [lat, lng] as [number, number]);
+    if (!latlngs.length) return;
     this.routeLine = L.polyline(latlngs, {
       color: '#4f7cff', weight: 5, opacity: 0.9, lineCap: 'round', lineJoin: 'round',
     }).addTo(this.map);
@@ -261,7 +276,10 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.trailLine = undefined;
     if (!points.length) return;
     const upto = Math.max(1, Math.ceil(points.length * progress));
-    const latlngs = points.slice(0, upto).map((p) => [p.lat, p.lng] as [number, number]);
+    const latlngs = points.slice(0, upto)
+      .filter((p) => this.drawable(p.lat, p.lng))
+      .map((p) => [p.lat, p.lng] as [number, number]);
+    if (!latlngs.length) return;
     this.trailLine = L.polyline(latlngs, {
       color: '#22d3a7', weight: 4, opacity: 0.85, dashArray: '1 8', lineCap: 'round',
     }).addTo(this.map);

@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { I18nService } from './i18n.service';
@@ -15,6 +15,7 @@ export class NotificationService {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
+  private zone = inject(NgZone);
   private toasts = inject(ToastService);
 
   readonly unreadCount = signal(0);
@@ -62,6 +63,7 @@ export class NotificationService {
         if (fresh.length === 0) return;
         this.notifications.set(list);
         this.unreadCount.update((n) => Math.max(n, fresh.length));
+        console.debug('[notif] catchup', fresh.map((n) => n.type).join(','));
         [...fresh].reverse().forEach((n) => {
           this.showToast(n);
           this.incomingSubject.next(n);
@@ -87,22 +89,35 @@ export class NotificationService {
       webSocketFactory: () => new SockJS(`${environment.gatewayUrl}/ws/notifications`),
       connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
       reconnectDelay: 5000,
+      // The server now asks for heartbeats and sends its own, so a connection that dies silently is
+      // detected within one interval and the client reconnects instead of waiting on a dead socket.
+      heartbeatIncoming: 10000,
+      heartbeatOutgoing: 10000,
       onConnect: () => {
         this.catchUp();
-        this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => {
+        // stompjs is not zone-patched, so a frame arrives outside Angular's zone: the state changes and
+        // nothing re-renders, because no change-detection pass is scheduled. Everything the socket
+        // delivers is handed back to the zone here, at the one boundary where the event enters the app,
+        // so every consumer (the bell, the toast, the rider's sheet) renders for the same reason.
+        this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => this.zone.run(() => {
           let notification: AppNotification;
           try {
             notification = JSON.parse(frame.body) as AppNotification;
           } catch {
             return;
           }
-          if (this.seen.has(notification.id)) return;
+          // Diagnostic, test-only: whether the notification service hands this event on at all.
+          console.debug('[notif] socket', notification.type, notification.id);
+          if (this.seen.has(notification.id)) {
+            console.debug('[notif] socket dropped as already seen', notification.type, notification.id);
+            return;
+          }
           this.seen.add(notification.id);
           this.notifications.update((list) => [notification, ...(Array.isArray(list) ? list : [])]);
           this.unreadCount.update((n) => n + 1);
           this.showToast(notification);
           this.incomingSubject.next(notification);
-        });
+        }));
       },
     });
     this.stomp.activate();
