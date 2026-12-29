@@ -86,7 +86,16 @@ export function composeAddress(place: string, stored: string, resolved: string, 
   // it is the name they picked and it does not get translated.
   const resolvedRest = split(resolved).filter((part) => !mine(part) && inLanguage(part));
   const storedRest = split(stored).slice(1).filter(inLanguage);
-  const parts = resolvedRest.length ? resolvedRest : storedRest;
+  const chosen = resolvedRest.length ? resolvedRest : storedRest;
+  // A geocoder can answer the same part twice (a district that is also the city), and a row that
+  // reads "القاهرة, القاهرة" looks like a mistake to the person reading it.
+  const seen = new Set<string>();
+  const parts = chosen.filter((part) => {
+    const key = part.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return formatAddress([place ? isolate(place) : '', ...parts].filter(Boolean).join(', '), lang);
 }
 

@@ -631,7 +631,12 @@ export class EarningsComponent implements OnInit {
       const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
       const heading = parts.find((part) => languageOf(part) === lang) ?? '';
       const composed = geocoded ? composeAddress(heading, text, geocoded, lang) : '';
-      return composed || cleanLabel(text, lang) || geocoded || text;
+      // cleanLabel keeps parts that carry no script at all, which for an address that leads with a
+      // postcode is the postcode: that is how an Arabic row lost its pickup and read "11513". Only a
+      // label with a letter in this language is worth showing in place of the geocode.
+      const cleaned = cleanLabel(text, lang) ?? '';
+      const readable = (lang === 'ar' ? /[\u0600-\u06FF]/ : /[A-Za-z]/).test(cleaned) ? cleaned : '';
+      return composed || readable || geocoded || text;
     }
     return geocoded || null;
   }
