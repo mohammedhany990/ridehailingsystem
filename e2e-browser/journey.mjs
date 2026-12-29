@@ -639,6 +639,11 @@ try {
   const arNet = (await driver.locator('[data-testid=earnings-net]').innerText().catch(() => '')).trim();
   expect(/[0-9]/.test(arNet) && /EGP|ج\.م/.test(arNet),
     `driver: the Arabic earnings total is a Latin-digit figure with its currency (${arNet || 'nothing'})`);
+  // A label that carries no letters is not an address: the pickup once rendered as "11513" alone.
+  const arFrom = (await driver.locator('[data-testid=trip-from]').first().innerText()).trim();
+  const arTo = (await driver.locator('[data-testid=trip-to]').first().innerText()).trim();
+  expect(/[A-Za-z\u0600-\u06FF]/.test(arFrom), `driver: the Arabic row's pickup reads as an address, not a postcode (${arFrom})`);
+  expect(/[A-Za-z\u0600-\u06FF]/.test(arTo), `driver: the Arabic row's dropoff reads as an address (${arTo})`);
   await tallShot(driver, 'driver-14b-earnings-ar');
   await driver.evaluate(() => localStorage.setItem('rh.lang', 'en'));
   await driver.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
