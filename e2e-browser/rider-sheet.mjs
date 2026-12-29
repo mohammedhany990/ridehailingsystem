@@ -172,7 +172,7 @@ async function main() {
         const status = (await page.textContent('[data-testid=trip-status]')) ?? '';
         const cancel = await page.locator('[data-testid=cancel-ride]').count();
         expect(status.trim().length > 0 && status.trim() !== 'Driver on the way', `${label}/${lang}/${theme}: in-trip status "${status.trim()}"`);
-        expect(cancel === 1, `${label}/${lang}/${theme}: the cancel link stays available during the trip`);
+        expect(cancel === 0, `${label}/${lang}/${theme}: no cancel once the trip has started, the backend refuses it`);
         const call = (await page.getAttribute('[data-testid=call-driver]', 'href')) ?? '';
         expect(/^tel:/.test(call), `${label}/${lang}/${theme}: still reachable during the trip`);
         await page.context().close();
