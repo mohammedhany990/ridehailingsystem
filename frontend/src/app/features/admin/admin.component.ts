@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
+import { I18nService } from '../../core/i18n.service';
 import { AdminService, PaymentStats, RideStats, UserStats } from '../../core/admin.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
@@ -34,7 +35,7 @@ import { CurPipe } from '../../shared/cur.pipe';
           <div class="status-list">
             @for (entry of statusEntries(r); track entry[0]) {
               <div class="status-row">
-                <span class="status" [attr.data-status]="entry[0]">{{ entry[0] }}</span>
+                <span class="status" [attr.data-status]="entry[0]">{{ statusLabel(entry[0]) }}</span>
                 <span class="count">{{ entry[1] }}</span>
               </div>
             }
@@ -80,6 +81,7 @@ import { CurPipe } from '../../shared/cur.pipe';
 })
 export class AdminComponent implements OnInit {
   private admin = inject(AdminService);
+  private i18n = inject(I18nService);
 
   readonly loading = signal(true);
   readonly users = signal<UserStats | null>(null);
@@ -99,5 +101,11 @@ export class AdminComponent implements OnInit {
 
   statusEntries(r: RideStats): [string, number][] {
     return Object.entries(r.ridesByStatus ?? {});
+  }
+
+  statusLabel(status: string): string {
+    const key = `status.${status}`;
+    const label = this.i18n.t(key);
+    return label === key ? status.replaceAll('_', ' ').toLowerCase() : label;
   }
 }

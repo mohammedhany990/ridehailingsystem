@@ -59,13 +59,13 @@ await shot(page, '02-rides-desktop');
 await page.click('[data-testid=filter-IN_PROGRESS]');
 await page.waitForTimeout(700);
 const statuses = await page.locator('[data-testid=rides-list] .pill').allInnerTexts();
-ok(statuses.length > 0 && statuses.every((s) => /IN_PROGRESS|جارية/.test(s)), 'status filter narrows the list');
+ok(statuses.length > 0 && statuses.every((s) => /In progress|جارية/.test(s)), 'status filter narrows the list');
 await shot(page, '03-rides-filtered');
 
 await page.click('[data-testid=filter-all]');
 await page.waitForTimeout(500);
 
-const stuckRow = page.locator('[data-testid=rides-list] a.row', { hasText: 'IN_PROGRESS' }).first();
+const stuckRow = page.locator('[data-testid=rides-list] a.row', { hasText: 'In progress' }).first();
 await stuckRow.click();
 await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
 ok(await page.locator('[data-testid=ride-timeline] li').count() >= 3, 'ride detail shows the status timeline');
@@ -90,25 +90,28 @@ await page.fill('[data-testid=action-reason]', 'Passenger left, driver stayed on
 await page.click('[data-testid=action-confirm]');
 await page.waitForSelector('[data-testid=admin-action-done]', { timeout: 15000 });
 await page.waitForTimeout(1200);
-ok(await page.locator('[data-testid=ride-status]').innerText().then((t) => /COMPLETED|مكتملة/.test(t)), 'force-complete closed the ride');
+ok(await page.locator('[data-testid=ride-status]').innerText().then((t) => /Completed|مكتملة/.test(t)), 'force-complete closed the ride');
+ok(!/IN_PROGRESS|COMPLETED|CANCELLED/.test(await page.locator('[data-testid=ride-status]').innerText()), 'the status chip reads as words, not the API value');
 ok(await page.locator('text=Passenger left, driver stayed on the trip').first().isVisible(), 'the operator reason is in the audit trail on the ride');
 await shot(page, '05-after-force-complete');
 
 await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
-await page.locator('[data-testid=rides-list] a.row', { hasText: 'ACCEPTED' }).first().click();
+await page.locator('[data-testid=rides-list] a.row', { hasText: 'Accepted' }).first().click();
 await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
 await page.click('[data-testid=action-cancel]');
 await page.fill('[data-testid=action-reason]', 'Rider called support to cancel');
 await page.click('[data-testid=action-confirm]');
 await page.waitForSelector('[data-testid=admin-action-done]', { timeout: 15000 });
 await page.waitForTimeout(1000);
-ok(await page.locator('[data-testid=ride-status]').innerText().then((t) => /CANCELLED|ملغاة/.test(t)), 'force-cancel closed the ride');
+ok(await page.locator('[data-testid=ride-status]').innerText().then((t) => /Cancelled|ملغاة/.test(t)), 'force-cancel closed the ride');
+const cancelSteps = await page.locator('[data-testid=ride-timeline] li').filter({ hasText: 'Rider called support to cancel' }).count();
+ok(cancelSteps === 1, `an operator cancel is one timeline entry, not two (${cancelSteps})`);
 await shot(page, '06-after-force-cancel');
 
 await page.goto(`${BASE}/admin/rides`, { waitUntil: 'networkidle' });
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
-await page.locator('[data-testid=rides-list] a.row', { hasText: 'IN_PROGRESS' }).first().click();
+await page.locator('[data-testid=rides-list] a.row', { hasText: 'In progress' }).first().click();
 await page.waitForSelector('[data-testid=ride-id]', { timeout: 15000 });
 await page.click('[data-testid=action-release]');
 await page.fill('[data-testid=action-reason]', 'Driver stuck on ride after the app froze');
@@ -219,6 +222,50 @@ ok(await page.locator('.content').innerText().then((t) => /Driver took a detour,
 await clearToasts(page);
 await shot(page, '26-refund-desktop');
 
+await page.goto(`${BASE}/admin/complaints`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=complaints-list]', { timeout: 15000 });
+ok(await page.locator('[data-testid=complaints-list] .complaint').count() === 3, 'the complaint list shows the seeded complaints');
+ok(await page.locator('.bottom-nav').count() === 0, 'the console carries no consumer tab bar');
+await shot(page, '29-complaints-desktop');
+
+await page.click('[data-testid=complaints-filter-OPEN]');
+await page.waitForTimeout(800);
+ok(await page.locator('[data-testid=complaints-list] .complaint').count() === 1, 'the status filter narrows the complaint list');
+await page.locator('[data-testid=complaints-list] .complaint').first().click();
+await page.waitForSelector('[data-testid=complaint-body]', { timeout: 10000 });
+ok(/driver was on the phone/.test(await page.locator('[data-testid=complaint-body]').innerText()), 'the complaint detail shows what was reported');
+ok(await page.locator('[data-testid=complaint-ride]').count() === 1, 'the complaint links back to its ride');
+ok(await page.locator('[data-testid=complaint-rider]').innerText().then((t) => t.includes('Mariam')), 'the complaint names the rider');
+
+await page.click('[data-testid=complaint-resolve]');
+await page.waitForSelector('[data-testid=complaint-sheet]', { timeout: 10000 });
+ok(await page.locator('[data-testid=complaint-sheet-confirm]').isDisabled(), 'closing a complaint needs the resolution in words');
+await page.fill('[data-testid=complaint-resolution-input]', 'Called the driver, warned once. Rider given a 20 EGP voucher.');
+await page.click('[data-testid=complaint-sheet-confirm]');
+await page.waitForSelector('[data-testid=complaint-done]', { timeout: 15000 });
+await page.waitForTimeout(1200);
+ok(/Resolved/.test(await page.locator('[data-testid=complaint-status]').innerText()), 'the complaint reads as resolved');
+ok(/Called the driver, warned once/.test(await page.locator('[data-testid=complaint-resolution]').innerText()), 'the resolution is on the complaint');
+ok(/Complaint resolved/.test(await page.locator('[data-testid=complaint-audit]').innerText()), 'the resolution is in the complaint audit trail');
+await clearToasts(page);
+await shot(page, '30-complaint-resolved');
+
+await page.click('[data-testid=complaints-all]');
+await page.waitForTimeout(700);
+await page.click('[data-testid=complaint-new]');
+await page.waitForSelector('[data-testid=complaint-form]', { timeout: 10000 });
+ok(await page.locator('[data-testid=complaint-form-save]').isDisabled(), 'logging a complaint needs the ride, the words and a reason');
+await page.fill('[data-testid=complaint-form-ride]', 'ride-3-0f3a');
+await page.selectOption('[data-testid=complaint-form-category]', 'FARE');
+await page.fill('[data-testid=complaint-form-body]', 'Rider says the meter kept running after the drop-off.');
+await page.fill('[data-testid=complaint-form-reason]', 'Rider called support at 21:40');
+await page.click('[data-testid=complaint-form-save]');
+await page.waitForSelector('[data-testid=complaint-logged]', { timeout: 15000 });
+await page.waitForTimeout(1200);
+ok(await page.locator('[data-testid=complaints-list] .complaint').count() === 4, 'the logged complaint joins the list');
+await clearToasts(page);
+await shot(page, '31-complaint-logged');
+
 await page.click('[data-testid=admin-tab-rides]');
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.click('[data-testid=lang-toggle]');
@@ -260,6 +307,17 @@ const arabicDigits = (await page.locator('[data-testid=money-payouts]').innerTex
 ok(!/[\u0660-\u0669\u06F0-\u06F9]/.test(arabicDigits), 'the Arabic money rows use one numeral system (Latin digits, like the amounts)');
 await clearToasts(page);
 await shot(page, '24-money-arabic');
+await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+await page.waitForTimeout(900);
+const arabicOverview = await page.locator('.content').innerText();
+ok(!/REQUESTED|ACCEPTED|IN_PROGRESS|COMPLETED|CANCELLED|EGP/.test(arabicOverview), 'the Arabic overview translates the status breakdown');
+await shot(page, '32-overview-arabic');
+await page.goto(`${BASE}/admin/complaints`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=complaints-list]', { timeout: 15000 });
+const arabicComplaints = await page.locator('.content').innerText();
+ok(!/Complaint|Resolve|Dismiss|Logged|Category|Resolution|Open|In review/.test(arabicComplaints), 'no English labels left on the Arabic complaints screen');
+ok(/الشكاوى|الشكوى/.test(arabicComplaints), 'the Arabic complaints screen shows its Arabic sections');
+await shot(page, '33-complaints-arabic');
 await page.click('[data-testid=lang-toggle]');
 await page.waitForTimeout(600);
 await page.click('[data-testid=theme-toggle]');
@@ -286,7 +344,7 @@ await shot(mp, '21-driver-detail-phone');
 await mp.goto(`${BASE}/admin/money`, { waitUntil: 'networkidle' });
 await mp.waitForSelector('[data-testid=money-commission]', { timeout: 15000 });
 await mp.waitForSelector('[data-testid=money-payouts]', { timeout: 15000 });
-ok(await mp.locator('.bottom-nav').evaluate((el) => getComputedStyle(el).backdropFilter === 'none'), 'the bottom bar is opaque, not translucent');
+ok(await mp.locator('.bottom-nav').count() === 0, 'the console has no consumer tab bar on a phone either');
 await mp.waitForTimeout(600);
 const tabVisible = await mp.locator('[data-testid=admin-tab-money]').evaluate((el) => {
   const box = el.getBoundingClientRect();
@@ -296,6 +354,11 @@ const tabVisible = await mp.locator('[data-testid=admin-tab-money]').evaluate((e
 ok(tabVisible, 'the active admin tab is scrolled into view on a phone');
 await clearToasts(mp);
 await shot(mp, '25-money-phone');
+await mp.goto(`${BASE}/admin/complaints`, { waitUntil: 'networkidle' });
+await mp.waitForSelector('[data-testid=complaints-list]', { timeout: 15000 });
+await mp.locator('[data-testid=complaints-list] .complaint').first().click();
+await mp.waitForSelector('[data-testid=complaint-body]', { timeout: 10000 });
+await shot(mp, '34-complaints-phone');
 await mp.click('[data-testid=lang-toggle]');
 await mp.waitForTimeout(900);
 ok(await mp.locator('[data-testid=admin-tab-money]').evaluate((el) => {
@@ -323,6 +386,9 @@ await rp.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
 await rp.waitForTimeout(1200);
 ok(!/\/admin/.test(rp.url()), `a rider is kept out of /admin (landed on ${rp.url()})`);
 ok(await rp.locator('[data-testid=admin-tab-rides]').count() === 0, 'a rider never sees the admin tabs');
+ok(await rp.locator('.bottom-nav a[href="/admin"]').count() === 0, 'a rider gets no door to the console in the tab bar');
+ok(await rp.locator('.bottom-nav').count() === 1, 'a rider still gets their own tab bar');
+ok(await rp.locator('.bottom-nav').evaluate((el) => getComputedStyle(el).backdropFilter === 'none'), 'the rider tab bar stays opaque, not translucent');
 await shot(rp, '13-rider-blocked');
 
 await browser.close();

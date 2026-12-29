@@ -97,6 +97,10 @@ export const routes: Routes = [
             path: 'money',
             loadComponent: () => import('./features/admin/admin-money.component').then((m) => m.AdminMoneyComponent),
           },
+          {
+            path: 'complaints',
+            loadComponent: () => import('./features/admin/admin-complaints.component').then((m) => m.AdminComplaintsComponent),
+          },
         ],
       },
     ],

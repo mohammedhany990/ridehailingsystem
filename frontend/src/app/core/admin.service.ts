@@ -173,6 +173,26 @@ export interface AdminMoneyAuditRow {
   createdAt: string;
 }
 
+export interface AdminComplaintRow {
+  id: string;
+  rideId: string;
+  riderId: string;
+  driverId: string | null;
+  category: string;
+  body: string;
+  status: string;
+  resolution: string | null;
+  resolvedByEmail: string | null;
+  resolvedAt: string | null;
+  createdByEmail: string;
+  createdAt: string;
+}
+
+export interface AdminComplaintDetail {
+  complaint: AdminComplaintRow;
+  adminActions: AdminAuditRow[];
+}
+
 export interface RideQuery {
   status?: string;
   from?: string;
@@ -252,6 +272,22 @@ export class AdminService {
 
   driverProfile(userId: string): Observable<AdminDriverProfile | null> {
     return this.api.get('/api/drivers/admin/' + userId);
+  }
+
+  complaints(params: { status?: string; page?: number; size?: number }): Observable<AdminPage<AdminComplaintRow>> {
+    return this.api.get('/api/rides/admin/complaints', clean(params));
+  }
+
+  complaint(complaintId: string): Observable<AdminComplaintDetail> {
+    return this.api.get('/api/rides/admin/complaints/' + complaintId);
+  }
+
+  logComplaint(input: { rideId: string; category: string; body: string; reason: string }): Observable<AdminComplaintDetail> {
+    return this.api.post('/api/rides/admin/complaints', input);
+  }
+
+  setComplaintStatus(complaintId: string, status: string, resolution: string): Observable<AdminComplaintDetail> {
+    return this.api.post('/api/rides/admin/complaints/' + complaintId + '/status', { status, resolution });
   }
 
   moneySettings(): Observable<MoneySettings> {

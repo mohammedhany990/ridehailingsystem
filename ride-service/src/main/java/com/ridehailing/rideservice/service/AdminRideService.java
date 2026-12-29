@@ -296,7 +296,8 @@ public class AdminRideService {
         if (ride.getCompletedAt() != null) {
             steps.add(new AdminTimelineStep("COMPLETED", ride.getCompletedAt(), "DRIVER", null));
         }
-        if (ride.getCancellation() != null) {
+        boolean cancelledByOperator = actions.stream().anyMatch(action -> action.action().equals("RIDE_FORCE_CANCEL"));
+        if (ride.getCancellation() != null && !cancelledByOperator) {
             steps.add(new AdminTimelineStep("CANCELLED", ride.getCancellation().getCancelledAt(),
                     ride.getCancellation().getCancelledBy(), ride.getCancellation().getReason()));
         }

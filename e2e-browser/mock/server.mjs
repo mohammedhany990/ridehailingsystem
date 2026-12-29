@@ -179,6 +179,24 @@ const api = http.createServer(async (req, res) => {
       const vehicle = driver ? driver.vehicle : { vehicleType: 'STANDARD', plateNumber: 'PL-4482', make: 'Toyota', model: 'Corolla', color: 'White', year: 2019 };
       return send(ok({ id: 'dp-' + driverId, userId: driverId, licenseNumber: 'DL-77213', driverStatus: driver ? driver.status : 'OFFLINE', rating: 4.7, totalRatings: 64, totalRides: 128, createdAt: new Date(Date.now() - 86400000 * 20).toISOString(), vehicle }));
     }
+    if (req.method === 'POST' && p === '/api/rides/admin/complaints') {
+      if (!me || me.role !== 'ADMIN') return send({ success: false, message: 'Forbidden' }, 403);
+      const ride = rides.get(String(b.rideId ?? ''));
+      if (!ride) return send({ success: false, message: 'Ride not found' }, 404);
+      const body = String(b.body ?? '').trim();
+      const reason = String(b.reason ?? '').trim();
+      if (!body) return send({ success: false, message: 'The complaint needs what the rider or driver said' }, 400);
+      if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
+      const complaint = {
+        id: 'cmp-' + (complaints.size + 1) + '-' + Math.random().toString(16).slice(2, 6),
+        rideId: ride.id, riderId: ride.riderId, driverId: ride.driverId ?? null,
+        category: String(b.category ?? 'OTHER'), body, status: 'OPEN', resolution: null,
+        resolvedByEmail: null, resolvedAt: null, createdByEmail: me.email, createdAt: new Date().toISOString(),
+      };
+      complaints.set(complaint.id, complaint);
+      auditEntry('COMPLAINT_CREATED', 'COMPLAINT', complaint.id, reason, me);
+      return send(ok(complaintDetail(complaint)));
+    }
     if (p.startsWith('/api/rides/admin') || p.startsWith('/api/auth/admin') || p.startsWith('/api/payments/admin')) {
       if (!me || me.role !== 'ADMIN') return send({ success: false, message: 'Forbidden' }, 403);
       const page = Number(u.searchParams.get('page') ?? 0);
@@ -293,6 +311,32 @@ const api = http.createServer(async (req, res) => {
         const pay = payments.get(mm[1]);
         return send(ok(pay ? { id: pay.id, rideId: pay.rideId, riderId: pay.riderId, driverId: pay.driverId, amount: pay.amount, currency: pay.currency, status: pay.status, createdAt: pay.createdAt } : null));
       }
+      if (p === '/api/rides/admin/complaints') {
+        const status = u.searchParams.get('status');
+        let list = [...complaints.values()].filter((x) => !status || x.status === status);
+        list = list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return send(ok({ items: list.slice(page * size, page * size + size), total: list.length, page, size }));
+      }
+      if ((mm = p.match(/^\/api\/rides\/admin\/complaints\/([^/]+)\/status$/))) {
+        const complaint = complaints.get(mm[1]);
+        if (!complaint) return send({ success: false, message: 'Complaint not found' }, 404);
+        const next = String(b.status ?? '').trim().toUpperCase();
+        if (complaint.status === 'RESOLVED' || complaint.status === 'DISMISSED') return send({ success: false, message: 'This complaint is already ' + complaint.status }, 409);
+        const resolution = String(b.resolution ?? '').trim();
+        if ((next === 'RESOLVED' || next === 'DISMISSED') && !resolution) return send({ success: false, message: 'Closing a complaint needs what was decided' }, 400);
+        complaint.status = next;
+        if (resolution) {
+          complaint.resolution = resolution;
+          complaint.resolvedByEmail = me.email;
+          complaint.resolvedAt = new Date().toISOString();
+        }
+        auditEntry('COMPLAINT_' + next, 'COMPLAINT', complaint.id, resolution || ('Complaint moved to ' + next), me);
+        return send(ok(complaintDetail(complaint)));
+      }
+      if ((mm = p.match(/^\/api\/rides\/admin\/complaints\/([^/]+)$/))) {
+        const complaint = complaints.get(mm[1]);
+        return complaint ? send(ok(complaintDetail(complaint))) : send({ success: false, message: 'Complaint not found' }, 404);
+      }
       if (p === '/api/payments/admin/settings') {
         return send(ok({ commissionPercent: moneySettings.commissionPercent }));
       }
@@ -355,6 +399,12 @@ console.log('mock on 8090/8888');
 const adminAudit = [];
 const moneyAudit = [];
 const moneySettings = { commissionPercent: 20 };
+const complaints = new Map();
+
+function complaintDetail(complaint) {
+  const actions = adminAudit.filter((a) => a.targetType === 'COMPLAINT' && a.targetId === complaint.id);
+  return { complaint, adminActions: actions };
+}
 const payoutMarks = new Map();
 let adminRideSeq = 0;
 
@@ -427,8 +477,9 @@ function rideDetail(ride) {
   if (ride.acceptedAt) steps.push({ status: 'ACCEPTED', at: ride.acceptedAt, actor: 'DRIVER', note: null });
   if (ride.startedAt) steps.push({ status: 'IN_PROGRESS', at: ride.startedAt, actor: 'DRIVER', note: null });
   if (ride.completedAt) steps.push({ status: 'COMPLETED', at: ride.completedAt, actor: 'DRIVER', note: null });
-  if (ride.cancellation) steps.push({ status: 'CANCELLED', at: ride.cancellation.cancelledAt, actor: ride.cancellation.cancelledBy, note: ride.cancellation.reason });
   const actions = adminAudit.filter((a) => a.targetType === 'RIDE' && a.targetId === ride.id);
+  const cancelledByOperator = actions.some((a) => a.action === 'RIDE_FORCE_CANCEL');
+  if (ride.cancellation && !cancelledByOperator) steps.push({ status: 'CANCELLED', at: ride.cancellation.cancelledAt, actor: ride.cancellation.cancelledBy, note: ride.cancellation.reason });
   for (const a of actions) steps.push({ status: a.action, at: a.createdAt, actor: 'ADMIN', note: a.reason });
   steps.sort((a, b) => String(a.at).localeCompare(String(b.at)));
   return { ride: rideRow(ride), proposedFare: ride.proposedFare ?? null, negotiatedAmount: ride.negotiatedAmount ?? null, routeIndex: ride.routeIndex ?? null, promoCode: ride.promoCode ?? null, timeline: steps, adminActions: actions };
@@ -468,6 +519,18 @@ function ensureAdminData() {
   payments.set(older.id, { id: 'pay-' + older.id, rideId: older.id, riderId: r1.id, driverId: d1.id, amount: 41, currency: 'EGP', status: 'SUCCEEDED', createdAt: at(2839) });
   const big = add({ riderId: r2.id, driverId: d3.id, status: 'COMPLETED', requestedAt: at(4300), acceptedAt: at(4295), startedAt: at(4290), completedAt: at(4250), fare: { baseFare: 130, distanceKm: 12.2, surgeMultiplier: 1, totalAmount: 130, currency: 'EGP' } });
   payments.set(big.id, { id: 'pay-' + big.id, rideId: big.id, riderId: r2.id, driverId: d3.id, amount: 130, currency: 'EGP', status: 'SUCCEEDED', createdAt: at(4249) });
+  const seedComplaint = (ride, category, body, status, resolution) => {
+    const complaint = {
+      id: 'cmp-' + (complaints.size + 1) + '-a1b2', rideId: ride.id, riderId: ride.riderId, driverId: ride.driverId ?? null,
+      category, body, status, resolution: resolution ?? null,
+      resolvedByEmail: resolution ? 'ops@ryde.local' : null, resolvedAt: resolution ? at(600) : null,
+      createdByEmail: 'ops@ryde.local', createdAt: at(700 + complaints.size * 30),
+    };
+    complaints.set(complaint.id, complaint);
+  };
+  seedComplaint(stuck, 'SAFETY', 'Rider says the driver was on the phone the whole way and missed the turn.', 'OPEN', null);
+  seedComplaint(paid, 'FARE', 'Rider was charged more than the quote shown before the trip.', 'IN_REVIEW', null);
+  seedComplaint(older, 'ROUTE', 'Driver took a long detour through the market street.', 'RESOLVED', 'Fare adjusted by 15 EGP and the driver was reminded of the route policy.');
   return stuck;
 }
 ensureAdminData();

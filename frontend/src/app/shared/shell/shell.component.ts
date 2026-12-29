@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TPipe } from '../t.pipe';
 import { ToastHostComponent } from '../toast/toast-host.component';
 import { ThemeService } from '../../core/theme.service';
@@ -54,6 +54,7 @@ import { ProfileService } from '../../core/profile.service';
         </div>
       }
       <app-toast-host />
+      @if (!inConsole()) {
       <nav class="bottom-nav" [attr.aria-label]="'aria.mainNav' | t">
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V21H3Z"/></svg>
@@ -80,6 +81,7 @@ import { ProfileService } from '../../core/profile.service';
           <span>{{ 'nav.profile' | t }}</span>
         </a>
       </nav>
+      }
     </div>
   `,
   styles: `
@@ -143,6 +145,12 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly notifications = inject(NotificationService);
   readonly auth = inject(AuthService);
   private profile = inject(ProfileService);
+  private router = inject(Router);
+
+  /** The operations console carries its own chrome, so the consumer tab bar stays out of it. */
+  inConsole(): boolean {
+    return this.router.url.startsWith('/admin');
+  }
 
   ngOnInit(): void {
     this.notifications.refreshUnread().subscribe({ error: () => {} });
