@@ -198,6 +198,8 @@ try {
     if (combo.lang === 'ar') {
       const arabicIndic = text.match(/[\u0660-\u0669]+/g);
       ok(!arabicIndic, `${combo.tag}: every number stays Latin in Arabic (${arabicIndic ? arabicIndic.join(',') : 'none'})`);
+      ok(text.includes('الأجرة التقديرية'), `${combo.tag}: the fare is the estimated fare, not a trial one`);
+      ok(!text.includes('الأجرة التجريبية'), `${combo.tag}: the fare label never says trial or experimental`);
     }
     ok(/\d/.test((await page.locator('[data-testid=req-pickup-distance]').innerText())), `${combo.tag}: distance to pickup reads as a number`);
     console.log('CARD', combo.tag, JSON.stringify(text.replace(/\s+/g, ' ').slice(0, 400)));
