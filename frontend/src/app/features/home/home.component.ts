@@ -271,7 +271,7 @@ const TIERS: TierOption[] = [
             }
           </div>
         }
-        <button type="button" class="ghost danger" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
+        <button type="button" class="ghost danger" data-testid="cancel-ride" (click)="cancelRide()">{{ 'home.cancelRide' | t }}</button>
         @if (cancelError()) {
           <span class="trip-error" role="alert" data-testid="cancel-error">{{ cancelError() }}</span>
         }
