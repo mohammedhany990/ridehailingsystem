@@ -309,6 +309,22 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
+  // The same card in Arabic: the colour is a resolved attribute and must follow the interface
+  // language, while the make, the model and the driver's name stay as they are.
+  await rider.click('[data-testid=lang-toggle]');
+  await settled(rider, () => (document.documentElement.dir || document.body.dir) === 'rtl',
+    'the rider card re-rendered in Arabic');
+  await settled(rider, () => {
+    const car = document.querySelector('[data-testid=driver-car]')?.textContent?.trim() ?? '';
+    return /[\u0600-\u06FF]/.test(car);
+  }, 'the Arabic driver card carries a colour in Arabic');
+  await tallShot(rider, 'rider-07b-driver-card-ar', 1000);
+  const arCar = (await rider.locator('[data-testid=driver-car]').innerText()).trim();
+  await rider.click('[data-testid=lang-toggle]');
+  await settled(rider, () => (document.documentElement.dir || document.body.dir) !== 'rtl',
+    'the rider card re-rendered in English');
+  expect(/[\u0600-\u06FF]/.test(arCar), `rider: the Arabic card's colour is Arabic, not the stored key (${arCar})`);
+
   await settled(rider, () => {
     const name = document.querySelector('[data-testid=driver-name]')?.textContent?.trim() ?? '';
     const plate = document.querySelector('[data-testid=driver-plate]')?.textContent?.trim() ?? '';
