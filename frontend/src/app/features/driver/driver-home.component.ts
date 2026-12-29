@@ -695,9 +695,13 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
         // "You're offline" while dispatch still counts this driver as available: the rider's request
         // is routed to a driver whose phone says they are off duty, and the rider waits for nothing.
         // A ride in hand comes back first; otherwise a driver the server has online comes back online.
-        const online = String(p.status ?? '').toUpperCase() === 'ONLINE';
+        const status = String(p.driverStatus ?? '').toUpperCase();
+        const online = status !== '' && status !== 'OFFLINE';
         this.resumeActiveRide(() => {
-          if (!online) return;
+          // Without a location of their own there is nothing to ping with, and pinging a default
+          // point would put a driver the dispatch can reach in the middle of the map: they stay
+          // offline until they set one, which is the one thing the online button needs.
+          if (!online || !this.locSet()) return;
           this.stage.set('online');
           this.startLocationLoop();
           this.startRequestPolling();

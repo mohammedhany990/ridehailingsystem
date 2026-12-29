@@ -25,7 +25,9 @@ export interface DriverVehicle {
 
 export interface DriverProfile {
   id: string;
-  status: string;
+  // The API names it driverStatus (AVAILABLE / ON_RIDE / BUSY / OFFLINE). Reading `status` here
+  // returned undefined and made every reload look like an off-duty driver.
+  driverStatus: string;
   vehicle?: DriverVehicle | null;
 }
 
