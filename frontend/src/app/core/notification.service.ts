@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { I18nService } from './i18n.service';
@@ -15,6 +15,7 @@ export class NotificationService {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
+  private zone = inject(NgZone);
   private toasts = inject(ToastService);
 
   readonly unreadCount = signal(0);
@@ -94,7 +95,11 @@ export class NotificationService {
       heartbeatOutgoing: 10000,
       onConnect: () => {
         this.catchUp();
-        this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => {
+        // stompjs is not zone-patched, so a frame arrives outside Angular's zone: the state changes and
+        // nothing re-renders, because no change-detection pass is scheduled. Everything the socket
+        // delivers is handed back to the zone here, at the one boundary where the event enters the app,
+        // so every consumer (the bell, the toast, the rider's sheet) renders for the same reason.
+        this.stomp?.subscribe(`/topic/notifications.${userId}`, (frame) => this.zone.run(() => {
           let notification: AppNotification;
           try {
             notification = JSON.parse(frame.body) as AppNotification;
@@ -112,7 +117,7 @@ export class NotificationService {
           this.unreadCount.update((n) => n + 1);
           this.showToast(notification);
           this.incomingSubject.next(notification);
-        });
+        }));
       },
     });
     this.stomp.activate();
