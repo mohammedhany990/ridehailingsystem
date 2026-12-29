@@ -294,14 +294,16 @@ const api = http.createServer(async (req, res) => {
         if (!reason) return send({ success: false, message: 'A reason is required' }, 400);
         target.suspended = mm[2] === 'suspend';
         target.suspensionReason = mm[2] === 'suspend' ? reason : null;
-        auditEntry(mm[2] === 'suspend' ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_REINSTATED',
+        const accountEntry = auditEntry(mm[2] === 'suspend' ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_REINSTATED',
           target.role === 'DRIVER' ? 'DRIVER' : 'RIDER', target.id, reason, me);
+        adminAudit.shift();
+        accountAudit.unshift(accountEntry);
         return send(ok(userRow(target)));
       }
       if (p === '/api/auth/admin/audit') {
         const targetId = u.searchParams.get('targetId');
         const targetType = u.searchParams.get('targetType');
-        const list = [...adminAudit]
+        const list = [...accountAudit]
           .filter((x) => !targetId || x.targetId === targetId)
           .filter((x) => !targetType || x.targetType === targetType)
           .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -397,6 +399,7 @@ api.listen(8888); web.listen(8090);
 console.log('mock on 8090/8888');
 
 const adminAudit = [];
+const accountAudit = [];
 const moneyAudit = [];
 const moneySettings = { commissionPercent: 20 };
 const complaints = new Map();

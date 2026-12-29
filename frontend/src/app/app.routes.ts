@@ -101,6 +101,10 @@ export const routes: Routes = [
             path: 'complaints',
             loadComponent: () => import('./features/admin/admin-complaints.component').then((m) => m.AdminComplaintsComponent),
           },
+          {
+            path: 'audit',
+            loadComponent: () => import('./features/admin/admin-audit.component').then((m) => m.AdminAuditComponent),
+          },
         ],
       },
     ],

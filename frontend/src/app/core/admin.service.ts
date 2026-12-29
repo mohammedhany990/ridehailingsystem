@@ -270,6 +270,10 @@ export class AdminService {
     return this.api.get('/api/auth/admin/audit', { targetType, targetId, size: 50 });
   }
 
+  peopleAudit(size = 200): Observable<AdminPage<AdminAuditRow>> {
+    return this.api.get('/api/auth/admin/audit', { size });
+  }
+
   driverProfile(userId: string): Observable<AdminDriverProfile | null> {
     return this.api.get('/api/drivers/admin/' + userId);
   }

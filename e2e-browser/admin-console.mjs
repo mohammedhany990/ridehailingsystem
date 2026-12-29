@@ -268,6 +268,27 @@ ok(await page.locator('[data-testid=complaints-list] .complaint').count() === 4,
 await clearToasts(page);
 await shot(page, '31-complaint-logged');
 
+await page.goto(`${BASE}/admin/audit`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=audit-list]', { timeout: 15000 });
+const auditLines = await page.locator('[data-testid=audit-list] .audit-line').count();
+ok(auditLines >= 6, `the audit page merges the operator actions from every area (${auditLines} entries)`);
+const areas = await page.locator('[data-testid=audit-list] .svc').allInnerTexts();
+ok(new Set(areas).size >= 2, `entries come from more than one area (${[...new Set(areas)].join(', ')})`);
+ok(/can be edited or deleted/.test(await page.locator('[data-testid=audit-immutable]').innerText()), 'the page says the trail cannot be edited');
+await shot(page, '35-audit-desktop');
+
+await page.click('[data-testid=audit-service-MONEY]');
+await page.waitForTimeout(700);
+const moneyAreas = await page.locator('[data-testid=audit-list] .svc').allInnerTexts();
+ok(moneyAreas.length > 0 && moneyAreas.every((t) => /Money/.test(t)), 'the area filter narrows the trail to money actions');
+await page.click('[data-testid=audit-service-all]');
+await page.waitForTimeout(400);
+await page.fill('[data-testid=audit-search]', 'refund');
+await page.waitForTimeout(700);
+const refundLines = await page.locator('[data-testid=audit-list] .audit-line').count();
+ok(refundLines >= 1 && refundLines < auditLines, `searching the trail narrows it (${refundLines})`);
+await shot(page, '36-audit-filtered');
+
 await page.click('[data-testid=admin-tab-rides]');
 await page.waitForSelector('[data-testid=rides-list]', { timeout: 15000 });
 await page.click('[data-testid=lang-toggle]');
@@ -322,6 +343,11 @@ const arabicComplaints = await page.locator('.content').innerText();
 ok(!/Complaint|Resolve|Dismiss|Logged|Category|Resolution|Open|In review/.test(arabicComplaints), 'no English labels left on the Arabic complaints screen');
 ok(/الشكاوى|الشكوى/.test(arabicComplaints), 'the Arabic complaints screen shows its Arabic sections');
 await shot(page, '33-complaints-arabic');
+await page.goto(`${BASE}/admin/audit`, { waitUntil: 'networkidle' });
+await page.waitForSelector('[data-testid=audit-list]', { timeout: 15000 });
+const arabicAudit = await page.locator('.content').innerText();
+ok(!/Action|Operator|Reason|Rides|People|Money|When|entries/.test(arabicAudit), 'no English labels left on the Arabic audit page');
+await shot(page, '37-audit-arabic');
 await page.click('[data-testid=lang-toggle]');
 await page.waitForTimeout(600);
 await page.click('[data-testid=theme-toggle]');

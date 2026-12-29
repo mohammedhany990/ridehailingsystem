@@ -22,6 +22,7 @@ import { ADMIN_STYLES } from './admin.styles';
         <a routerLink="/admin/riders" routerLinkActive="active" data-testid="admin-tab-riders">{{ 'admin.tabRiders' | t }}</a>
         <a routerLink="/admin/money" routerLinkActive="active" data-testid="admin-tab-money">{{ 'admin.tabMoney' | t }}</a>
         <a routerLink="/admin/complaints" routerLinkActive="active" data-testid="admin-tab-complaints">{{ 'admin.tabComplaints' | t }}</a>
+        <a routerLink="/admin/audit" routerLinkActive="active" data-testid="admin-tab-audit">{{ 'admin.tabAudit' | t }}</a>
       </nav>
       <router-outlet />
     </div>
