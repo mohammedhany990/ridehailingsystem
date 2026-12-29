@@ -452,7 +452,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     .offer-btn:active { transform: scale(0.95); }
     .end-reason {
       width: 100%; padding: 12px 16px; margin: 4px 0 2px; min-height: 46px;
-      border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg-card); color: var(--text);
+      border-radius: var(--radius-md); border: 1px solid var(--field-line); background: var(--bg-card); color: var(--text);
       font: inherit; font-weight: 700; text-align: start; cursor: pointer;
       appearance: none; -webkit-appearance: none;
       background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa7bd' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");

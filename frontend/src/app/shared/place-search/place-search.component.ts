@@ -56,7 +56,7 @@ import { TPipe } from '../t.pipe';
   `,
   styles: `
     :host { display: block; }
-    .ps { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; }
+    .ps { background: var(--bg-elev); border: 1px solid var(--field-line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; }
     .row { display: flex; align-items: center; gap: 8px; padding-inline: 14px 6px; }
     .icon { color: var(--text-dim); flex: none; }
     input { flex: 1; min-width: 0; padding: 13px 4px; border: none; background: transparent; color: var(--text); font-size: 15px; min-height: 46px; }

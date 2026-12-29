@@ -40,7 +40,7 @@ import { CurPipe } from '../../shared/cur.pipe';
     .amount { text-align: center; font-size: 30px; font-weight: 800; margin: 0 0 14px; }
     .amount span { font-size: 15px; color: var(--text-dim); font-weight: 600; }
     .card-box {
-      background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md);
+      background: var(--bg); border: 1px solid var(--field-line); border-radius: var(--radius-md);
       padding: 14px 12px; margin-bottom: 12px;
     }
     .pay-error { color: #ff6b6b; font-size: 13px; text-align: center; margin: 0 0 10px; }
