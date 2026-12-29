@@ -5,7 +5,7 @@ import { Subscription, finalize, forkJoin, interval } from 'rxjs';
 import { MapComponent } from '../../shared/map/map.component';
 import { DriverService, DriverVehicle, VehicleType } from '../../core/driver.service';
 import { RideService } from '../../core/ride.service';
-import { AddressService, composeAddress, firstPart, formatAddress, isolate, placeLanguage, storedLabel } from '../../core/address.service';
+import { AddressService, placeLanguage, resolveRouteEnds } from '../../core/address.service';
 import { VEHICLE_COLORS, colorKey } from '../../core/vehicle-colors';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -1012,26 +1012,18 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resolveAddresses(ride: Ride): void {
-    this.resolveAddress(ride.pickupLat, ride.pickupLng, ride.pickupAddress, ride.pickupAddressLanguage, this.pickupText, this.pickupFallback);
-    this.resolveAddress(ride.dropoffLat, ride.dropoffLng, ride.dropoffAddress, ride.dropoffAddressLanguage, this.dropoffText, this.dropoffFallback);
-  }
-
-  private resolveAddress(
-    lat: number, lng: number, stored: string | null | undefined, storedLang: string | null | undefined,
-    text: { set: (v: string) => void }, fallback: { set: (v: Lang | null) => void },
-  ): void {
     const lang = this.i18n.lang();
-    const place = stored ? firstPart(stored) : '';
-    text.set(place ? formatAddress(isolate(place), lang) : '');
-    fallback.set(stored ? placeLanguage(stored, lang) : null);
-    void this.addresses.label(lat, lng, lang).then((found) => {
-      if (!found) {
-        if (stored) text.set(storedLabel(stored, lang));
-        else text.set(this.coords(lat, lng));
-        return;
-      }
-      text.set(composeAddress(place, stored ?? '', found.text, lang));
-      fallback.set(stored ? placeLanguage(stored, lang) : null);
+    const pickupStored = ride.pickupAddress ?? null;
+    const dropoffStored = ride.dropoffAddress ?? null;
+    void Promise.all([
+      this.addresses.label(ride.pickupLat, ride.pickupLng, lang).catch(() => null),
+      this.addresses.label(ride.dropoffLat, ride.dropoffLng, lang).catch(() => null),
+    ]).then(([from, to]) => {
+      const ends = resolveRouteEnds(pickupStored, from?.text ?? '', dropoffStored, to?.text ?? '', lang);
+      this.pickupText.set(ends.from || this.coords(ride.pickupLat, ride.pickupLng));
+      this.dropoffText.set(ends.to || this.coords(ride.dropoffLat, ride.dropoffLng));
+      this.pickupFallback.set(pickupStored ? placeLanguage(pickupStored, lang) : null);
+      this.dropoffFallback.set(dropoffStored ? placeLanguage(dropoffStored, lang) : null);
     });
   }
 

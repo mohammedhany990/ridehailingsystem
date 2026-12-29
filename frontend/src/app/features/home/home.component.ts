@@ -22,7 +22,7 @@ import { ApiService } from '../../core/api.service';
 import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
-import { AddressService, languageOf } from '../../core/address.service';
+import { AddressService, languageOf, resolveRouteEnds } from '../../core/address.service';
 
 type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -1313,19 +1313,20 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     if (this.labelsRideId === ride.id) return;
     this.labelsRideId = ride.id;
     const lang = this.i18n.lang();
-    const pickupStored = ride.pickupAddressLanguage === lang;
-    const dropoffStored = ride.dropoffAddressLanguage === lang;
-    const pickup = this.pickupLabel();
-    if (pickup) this.pickupText.set(pickup);
-    else if (pickupStored && ride.pickupAddress) this.pickupText.set(ride.pickupAddress);
-    else void this.addresses.label(ride.pickupLat, ride.pickupLng, lang).then((label) => {
-      this.pickupText.set(label?.text ?? this.coordsOf(ride.pickupLat, ride.pickupLng));
-      this.pickupFallback.set(label?.fallback ? label.language : null);
-    });
-    if (dropoffStored && ride.dropoffAddress) this.dropoffText.set(ride.dropoffAddress);
-    else void this.addresses.label(ride.dropoffLat, ride.dropoffLng, lang).then((label) => {
-      this.dropoffText.set(label?.text ?? this.coordsOf(ride.dropoffLat, ride.dropoffLng));
-      this.dropoffFallback.set(label?.fallback ? label.language : null);
+    const ownPickup = this.pickupLabel();
+    void Promise.all([
+      this.addresses.label(ride.pickupLat, ride.pickupLng, lang).catch(() => null),
+      this.addresses.label(ride.dropoffLat, ride.dropoffLng, lang).catch(() => null),
+    ]).then(([from, to]) => {
+      const ends = resolveRouteEnds(
+        ownPickup || ride.pickupAddress, from?.text ?? '',
+        ride.dropoffAddress, to?.text ?? '',
+        lang,
+      );
+      this.pickupText.set(ends.from || this.coordsOf(ride.pickupLat, ride.pickupLng));
+      this.dropoffText.set(ends.to || this.coordsOf(ride.dropoffLat, ride.dropoffLng));
+      this.pickupFallback.set(from?.fallback ? from.language : null);
+      this.dropoffFallback.set(to?.fallback ? to.language : null);
     });
   }
 

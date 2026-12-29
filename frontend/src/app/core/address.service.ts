@@ -78,10 +78,6 @@ export function composeAddress(place: string, stored: string, resolved: string, 
     return script === null || script === lang;
   };
   const mine = (part: string) => {
-    // An empty place matched every part, because every string contains "". That silently dropped the
-    // geocoded parts of a row whose stored label was unusable, and the row then fell back to the
-    // stored string - which for a pickup was the postcode alone.
-    if (!lower) return false;
     const p = part.toLowerCase();
     return p === lower || p.includes(lower) || lower.includes(p);
   };
@@ -90,16 +86,7 @@ export function composeAddress(place: string, stored: string, resolved: string, 
   // it is the name they picked and it does not get translated.
   const resolvedRest = split(resolved).filter((part) => !mine(part) && inLanguage(part));
   const storedRest = split(stored).slice(1).filter(inLanguage);
-  const chosen = resolvedRest.length ? resolvedRest : storedRest;
-  // A geocoder can answer the same part twice (a district that is also the city), and a row that
-  // reads "القاهرة, القاهرة" looks like a mistake to the person reading it.
-  const seen = new Set<string>();
-  const parts = chosen.filter((part) => {
-    const key = part.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const parts = resolvedRest.length ? resolvedRest : storedRest;
   return formatAddress([place ? isolate(place) : '', ...parts].filter(Boolean).join(', '), lang);
 }
 
@@ -108,6 +95,78 @@ export function placeLanguage(text: string, lang: Lang): Lang | null {
   const place = text.split(/[,،]/)[0]?.trim() ?? '';
   const script = scriptOf(place);
   return script && script !== lang ? script : null;
+}
+
+/** A geocoder can answer the same part twice; a row that reads القاهرة, القاهرة looks like a bug. */
+export function dedupeParts(text: string, lang: Lang): string {
+  const seen = new Set<string>();
+  const parts = text
+    .split(/[,،]/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => {
+      const key = part.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  return parts.join(lang === 'ar' ? '، ' : ', ');
+}
+
+function hasLettersIn(text: string, lang: Lang): boolean {
+  return (lang === 'ar' ? /[\u0600-\u06FF]/ : /[A-Za-z]/).test(text);
+}
+
+/**
+ * The one rule every surface uses to print one end of a route.
+ *
+ * <p>A stored label is the rider's own words, so it is worth showing - but only when it is written in
+ * the interface language. A stored label in the other script, or one that carries no letters at all
+ * (a postcode), is not something this interface can print, so the geocoder's answer in the interface
+ * language carries that end. When the stored label is usable, the geocoder still contributes the
+ * parts it answered in this language: a stored label is never a reason to throw the geocode away.</p>
+ */
+export function resolveEndText(
+  stored: string | null | undefined,
+  geocoded: string | null | undefined,
+  lang: Lang,
+): string {
+  const text = (stored ?? '').trim();
+  const geo = (geocoded ?? '').trim();
+  const usable = !!text && /[A-Za-z\u0600-\u06FF]/.test(text) && (languageOf(text) === lang || languageOf(text) === null);
+  const fromGeo = geo ? dedupeParts(cleanLabel(geo, lang) || geo, lang) : '';
+  if (usable) {
+    const composed = geo ? composeAddress(firstPart(text), text, geo, lang) : '';
+    return dedupeParts(composed || text, lang);
+  }
+  if (fromGeo) return fromGeo;
+  const cleaned = cleanLabel(text, lang) ?? '';
+  return dedupeParts(hasLettersIn(cleaned, lang) ? cleaned : text, lang);
+}
+
+/**
+ * Both ends of one route, resolved by the same rule.
+ *
+ * <p>The two ends must never print the same string when the geocoder says the places differ: a sheet
+ * that shows one address twice is worse than one that shows a coarser address, because the driver
+ * cannot tell which end is which. When the stored labels collapse onto the same text, the second end
+ * takes the geocoder's own answer instead.</p>
+ */
+export function resolveRouteEnds(
+  fromStored: string | null | undefined,
+  fromGeocoded: string | null | undefined,
+  toStored: string | null | undefined,
+  toGeocoded: string | null | undefined,
+  lang: Lang,
+): { from: string; to: string } {
+  const from = resolveEndText(fromStored, fromGeocoded, lang);
+  let to = resolveEndText(toStored, toGeocoded, lang);
+  if (from && from === to) {
+    const geoTo = (toGeocoded ?? '').trim();
+    const onlyGeo = geoTo ? dedupeParts(cleanLabel(geoTo, lang) || geoTo, lang) : '';
+    if (onlyGeo && onlyGeo !== from) to = onlyGeo;
+  }
+  return { from, to };
 }
 
 @Injectable({ providedIn: 'root' })

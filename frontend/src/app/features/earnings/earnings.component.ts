@@ -10,7 +10,7 @@ import {
   EarningsTotals,
 } from '../../core/earnings.service';
 import { I18nService, Lang } from '../../core/i18n.service';
-import { AddressService, cleanLabel, composeAddress, languageOf } from '../../core/address.service';
+import { AddressService, resolveRouteEnds } from '../../core/address.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { EarningsChartComponent } from './earnings-chart.component';
@@ -594,71 +594,23 @@ export class EarningsComponent implements OnInit {
 
   private async resolveRouteLabels(trips: EarningsTrip[], lang: Lang): Promise<void> {
     const page = trips.slice(0, 12);
+    const geocode = async (lat: number | null | undefined, lng: number | null | undefined): Promise<string> =>
+      lat !== null && lat !== undefined && lng !== null && lng !== undefined
+        ? ((await this.address.label(lat, lng, lang).catch(() => null))?.text ?? '')
+        : '';
     const resolved = await Promise.all(
       page.map(async (trip) => {
-        const [from, to] = await Promise.all([
-          this.routeLabel(trip.fromLabel, trip.pickupLat, trip.pickupLng, lang),
-          this.routeLabel(trip.toLabel, trip.dropoffLat, trip.dropoffLng, lang),
+        const [geoFrom, geoTo] = await Promise.all([
+          geocode(trip.pickupLat, trip.pickupLng),
+          geocode(trip.dropoffLat, trip.dropoffLng),
         ]);
-        return { id: trip.id, from, to };
+        const ends = resolveRouteEnds(trip.fromLabel, geoFrom, trip.toLabel, geoTo, lang);
+        return { id: trip.id, from: ends.from || null, to: ends.to || null };
       }),
     );
     const next: Record<string, { from: string | null; to: string | null }> = {};
     for (const entry of resolved) next[entry.id] = { from: entry.from, to: entry.to };
     this.routeLabels.set(next);
-  }
-
-  private async routeLabel(
-    stored: string | null | undefined,
-    lat: number | null | undefined,
-    lng: number | null | undefined,
-    lang: Lang,
-  ): Promise<string | null> {
-    const text = (stored ?? '').trim();
-    // A label with no letters is not an address. A stored value of "11513" used to pass the
-    // "already in this language" test because digits carry no script, and that is how the Arabic
-    // pickup rendered as a postcode. Such a value is no label at all: the geocode carries the row.
-    const labelled = /[A-Za-z\u0600-\u06FF]/.test(text);
-    if (text && labelled && (languageOf(text) === lang || languageOf(text) === null)) return this.withoutRepeats(text, lang);
-    const geocoded =
-      lat !== null && lat !== undefined && lng !== null && lng !== undefined
-        ? ((await this.address.label(lat, lng, lang).catch(() => null))?.text ?? '').trim()
-        : '';
-    // A stored address is finer than a reverse geocode usually is, and replacing it with one can
-    // collapse two different ends of a trip onto the same label. Keep the place the rider picked and
-    // let the geocoder contribute only the parts it answered in this language, the same way the ride
-    // sheet does, so the destination never reads identical to the origin.
-    if (text) {
-      // The heading is a stored part only when it is already in this language. A stored place name in
-      // the other script would put an English run inside an Arabic row (or the reverse), so in that
-      // case the geocode carries the row and the stored parts are used only where they match.
-      const parts = text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
-      const heading = parts.find((part) => languageOf(part) === lang) ?? '';
-      const composed = geocoded ? composeAddress(heading, text, geocoded, lang) : '';
-      // cleanLabel keeps parts that carry no script at all, which for an address that leads with a
-      // postcode is the postcode: that is how an Arabic row lost its pickup and read "11513". Only a
-      // label with a letter in this language is worth showing in place of the geocode.
-      const cleaned = cleanLabel(text, lang) ?? '';
-      const readable = (lang === 'ar' ? /[\u0600-\u06FF]/ : /[A-Za-z]/).test(cleaned) ? cleaned : '';
-      return composed || readable || geocoded || text;
-    }
-    return geocoded || null;
-  }
-
-  /** A geocoder can answer the same part twice; a row that reads القاهرة, القاهرة looks like a bug. */
-  private withoutRepeats(text: string, lang: Lang): string {
-    const seen = new Set<string>();
-    const parts = text
-      .split(/[,،]/)
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .filter((part) => {
-        const key = part.toLowerCase();
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    return parts.join(lang === 'ar' ? '، ' : ', ');
   }
 
   hasDistance(trip: EarningsTrip): boolean {
