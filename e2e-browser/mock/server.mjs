@@ -76,6 +76,15 @@ const api = http.createServer(async (req, res) => {
       if (process.env.REVERSE_DELAY) await new Promise((r) => setTimeout(r, Number(process.env.REVERSE_DELAY)));
       const lang = (u.searchParams.get('lang') ?? '').toLowerCase();
       const langParam = ['en', 'de', 'fr', 'it'].includes(lang) ? `&lang=${lang}` : '';
+      // the map service asks Nominatim for a localized reverse, because Photon leaves administrative
+      // names (city, country) in the local script; the stand-in backend mirrors that
+      const accept = lang || 'en,ar';
+      const nom = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&zoom=14&addressdetails=0&accept-language=${accept}`, {
+        headers: { 'User-Agent': 'ridehailing-system/1.0 (portfolio project)' },
+      }).then((r) => r.json()).catch(() => null);
+      if (nom && nom.display_name) {
+        return send({ results: [{ name: nom.name || nom.display_name.split(',')[0].trim(), displayName: nom.display_name, lat: Number(nom.lat), lng: Number(nom.lon) }] });
+      }
       const root = await photon(`https://photon.komoot.io/reverse?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lng')}&limit=1${langParam}`);
       return send({ results: toPlaces(root) });
     }

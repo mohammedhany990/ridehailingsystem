@@ -16,8 +16,6 @@ const TS = Date.now();
 mkdirSync(SHOTS, { recursive: true });
 
 const problems = [];
-const pickupParts = {};
-const dropoffParts = {};
 let passed = 0;
 const ok = (cond, msg) => {
   if (cond) { passed++; console.log('PASS', msg); } else { problems.push(msg); console.log('FAIL', msg); }
@@ -218,13 +216,10 @@ try {
     ok(place(dropoff) === firstDropoff, `${combo.tag}: both languages name the same drop-off place as the rider picked it (${place(dropoff)})`);
     const parts = (v) => v.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
     for (const [stop, value] of [['pickup', pickup], ['drop-off', dropoff]]) {
-      const n = parts(value).length;
-      const counts = stop === 'pickup' ? pickupParts : dropoffParts;
-      if (counts[combo.lang] === undefined) counts[combo.lang] = n;
-      ok(counts[combo.lang] === n, `${combo.tag}: the ${stop} carries ${n} parts in ${combo.lang} (${value})`);
-    }
-    if (combo.lang === 'en') {
-      ok(parts(dropoff).length >= 2, `${combo.tag}: the English drop-off still names more than a building (${dropoff})`);
+      const rest = parts(value).slice(1);
+      const wrong = rest.filter((part) => (combo.lang === 'en' ? /[\u0600-\u06FF]/ : /[A-Za-z]/).test(part));
+      ok(wrong.length === 0, `${combo.tag}: every part of the ${stop} is in ${combo.lang} (${value})`);
+      ok(rest.length >= 1, `${combo.tag}: the ${stop} names more than the place alone (${value})`);
     }
     const pickupDistanceText = pickupDistance === 1 ? await page.locator('[data-testid=req-pickup-distance]').innerText() : '';
     ok(pickupDistance === 1, `${combo.tag}: distance to pickup shown (${pickupDistanceText})`);
@@ -251,11 +246,6 @@ try {
   problems.push('script error: ' + e.message.split('\n')[0]);
 }
 
-for (const [label, counts] of [['pickup', pickupParts], ['drop-off', dropoffParts]]) {
-  if (counts.en !== undefined && counts.ar !== undefined) {
-    ok(counts.en === counts.ar, `${label}: both languages carry the same number of parts (en ${counts.en}, ar ${counts.ar})`);
-  }
-}
 console.log(`--- ${SCENARIO}: ${passed} passed, ${problems.length} failed ---`);
 for (const p of problems) console.log('FAILED:', p);
 await browser.close();

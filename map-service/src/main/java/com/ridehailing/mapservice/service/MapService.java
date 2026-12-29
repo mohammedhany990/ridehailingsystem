@@ -138,6 +138,16 @@ public class MapService {
     }
 
     public Optional<PlaceResult> reversePlace(double lat, double lng, String lang) {
+        if (lang != null && !lang.isBlank()) {
+            try {
+                Optional<PlaceResult> localized = nominatimClient.reverse(lat, lng, lang);
+                if (localized.isPresent()) {
+                    return localized;
+                }
+            } catch (Exception e) {
+                log.warn("Nominatim reverse failed for {},{}: {}", lat, lng, e.toString());
+            }
+        }
         try {
             return photonClient.reverse(lat, lng, lang);
         } catch (Exception e) {

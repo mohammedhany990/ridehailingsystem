@@ -73,20 +73,20 @@ export function isolate(text: string): string {
 export function composeAddress(place: string, stored: string, resolved: string, lang: Lang): string {
   const split = (text: string) => text.split(/[,،]/).map((part) => part.trim()).filter(Boolean);
   const lower = place.toLowerCase();
+  const inLanguage = (part: string) => {
+    const script = scriptOf(part);
+    return script === null || script === lang;
+  };
   const mine = (part: string) => {
     const p = part.toLowerCase();
     return p === lower || p.includes(lower) || lower.includes(p);
   };
-  const storedRest = split(stored).slice(1);
-  const resolvedRest = split(resolved).filter((part) => !mine(part));
-  // Both languages show the same parts, so neither sheet carries less of the address than the other.
-  // A part the geocoder answered in this language replaces the rider's wording; a part it did not
-  // answer in this language stays as the rider had it rather than disappearing.
-  const aligned = resolvedRest.length === storedRest.length;
-  const parts = storedRest.map((part, i) => {
-    const alt = aligned ? resolvedRest[i] : '';
-    return alt && scriptOf(alt) === lang ? alt : part;
-  });
+  // The sheet speaks one language: a part the geocoder could not answer in this language is left
+  // out rather than shown in the other script. The rider's own place name is the exception, because
+  // it is the name they picked and it does not get translated.
+  const resolvedRest = split(resolved).filter((part) => !mine(part) && inLanguage(part));
+  const storedRest = split(stored).slice(1).filter(inLanguage);
+  const parts = resolvedRest.length ? resolvedRest : storedRest;
   return formatAddress([place ? isolate(place) : '', ...parts].filter(Boolean).join(', '), lang);
 }
 
