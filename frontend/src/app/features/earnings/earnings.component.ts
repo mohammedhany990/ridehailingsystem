@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
@@ -9,7 +9,8 @@ import {
   EarningsTrip,
   EarningsTotals,
 } from '../../core/earnings.service';
-import { I18nService } from '../../core/i18n.service';
+import { I18nService, Lang } from '../../core/i18n.service';
+import { AddressService, cleanLabel, languageOf } from '../../core/address.service';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
 import { EarningsChartComponent } from './earnings-chart.component';
@@ -249,9 +250,9 @@ const NO_TOTALS: EarningsTotals = {
                       <div class="t-main">
                         <span class="t-time">{{ tripTime(t.startedAt) }}</span>
                         <span class="t-route">
-                          <span class="t-from">{{ t.fromLabel || ('ern.trip.noRoute' | t) }}</span>
+                          <span class="t-from" data-testid="trip-from">{{ routeFrom(t) || ('ern.trip.noRoute' | t) }}</span>
                           <span class="t-arrow" aria-hidden="true">→</span>
-                          <span class="t-to">{{ t.toLabel || ('ern.trip.noRoute' | t) }}</span>
+                          <span class="t-to" data-testid="trip-to">{{ routeTo(t) || ('ern.trip.noRoute' | t) }}</span>
                         </span>
                       </div>
                       <div class="t-meta">
@@ -412,6 +413,21 @@ const NO_TOTALS: EarningsTotals = {
 export class EarningsComponent implements OnInit {
   private earningsService = inject(EarningsService);
   private i18n = inject(I18nService);
+  private address = inject(AddressService);
+
+  private readonly routeLabels = signal<Record<string, { from: string | null; to: string | null }>>({});
+
+  constructor() {
+    effect(() => {
+      const lang = this.i18n.lang();
+      const trips = this.trips();
+      if (!trips.length) {
+        this.routeLabels.set({});
+        return;
+      }
+      void this.resolveRouteLabels(trips, lang);
+    });
+  }
 
   readonly periods: PeriodKey[] = ['today', 'week', 'month', 'custom'];
 
@@ -563,6 +579,41 @@ export class EarningsComponent implements OnInit {
     if (Number.isNaN(date.getTime())) return '';
     const locale = this.i18n.lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
     return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+  }
+
+  routeFrom(trip: EarningsTrip): string | null {
+    return this.routeLabels()[trip.id]?.from ?? (trip.fromLabel || null);
+  }
+
+  routeTo(trip: EarningsTrip): string | null {
+    return this.routeLabels()[trip.id]?.to ?? (trip.toLabel || null);
+  }
+
+  private async resolveRouteLabels(trips: EarningsTrip[], lang: Lang): Promise<void> {
+    const next: Record<string, { from: string | null; to: string | null }> = {};
+    for (const trip of trips.slice(0, 12)) {
+      next[trip.id] = {
+        from: await this.routeLabel(trip.fromLabel, trip.pickupLat, trip.pickupLng, lang),
+        to: await this.routeLabel(trip.toLabel, trip.dropoffLat, trip.dropoffLng, lang),
+      };
+    }
+    this.routeLabels.set(next);
+  }
+
+  private async routeLabel(
+    stored: string | null | undefined,
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+    lang: Lang,
+  ): Promise<string | null> {
+    const text = (stored ?? '').trim();
+    if (text && (languageOf(text) === lang || languageOf(text) === null)) return text;
+    if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+      const resolved = await this.address.label(lat, lng, lang).catch(() => null);
+      if (resolved?.text) return resolved.text;
+    }
+    if (text) return cleanLabel(text, lang) ?? text;
+    return null;
   }
 
   hasDistance(trip: EarningsTrip): boolean {

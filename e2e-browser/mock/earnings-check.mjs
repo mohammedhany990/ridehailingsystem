@@ -66,6 +66,10 @@ function buildTrips() {
       const startedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0);
       trips.push({
         id: `trip-${iso(day)}-${i}`,
+        pickupLat: round2(30.02 + rnd() * 0.14),
+        pickupLng: round2(31.2 + rnd() * 0.16),
+        dropoffLat: round2(30.02 + rnd() * 0.14),
+        dropoffLng: round2(31.2 + rnd() * 0.16),
         startedAt: startedAt.toISOString(),
         dayKey: iso(day),
         fromLabel: route[0],
@@ -200,8 +204,17 @@ const api = http.createServer((req, res) => {
       net: t.net,
       paymentMethod: t.paymentMethod,
       currency: 'EGP',
+      pickupLat: t.pickupLat,
+      pickupLng: t.pickupLng,
+      dropoffLat: t.dropoffLat,
+      dropoffLng: t.dropoffLng,
     }));
     return send(ok({ items: slice, page, size, total: list.length, currency: 'EGP' }));
+  }
+  if (url.pathname === '/api/maps/reverse') {
+    const lang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
+    const name = lang === 'ar' ? 'شارع الجامع، كفر طحا' : 'El Gamaa Street, Kafr Taha';
+    return send({ success: true, message: 'ok', data: { results: [{ name, displayName: name }] } });
   }
   if (url.pathname === '/api/auth/profile/me') {
     return send(ok({ id: DRIVER_ID, name: 'Mohamed Hany', email: 'driver@ryde.test', phone: '+201000000002', rating: 4.9, role: 'DRIVER', avatarUrl: null, createdAt: '2026-01-04T10:00:00Z' }));
@@ -283,7 +296,7 @@ const shot = async (page, name) => {
   console.log('shot ' + name);
 };
 
-const text = (page, sel) => page.locator(sel).innerText().catch(() => '');
+const text = (page, sel) => page.locator(sel).first().innerText().catch(() => '');
 
 const views = [
   { tag: 'desktop-en-light', width: 1280, height: 1500, lang: 'en', theme: 'light' },
@@ -334,6 +347,28 @@ for (const view of views) {
         await text(page, '.col-label'),
       ].join(' ');
       expect(!/[\u0660-\u0669]/.test(appDigits), `${view.tag}: app-rendered dates and numbers use Latin digits (${appDigits.slice(0, 60)})`);
+      await page
+        .waitForFunction(
+          () => {
+            const el = document.querySelector('[data-testid=trip-from]');
+            return !!el && (el.textContent ?? '').trim().length > 0;
+          },
+          null,
+          { timeout: 8000 },
+        )
+        .catch(() => {});
+      const fromLabel = await text(page, '[data-testid=trip-from]');
+      if (!fromLabel.length) {
+        const count = await page.locator('.trip').count();
+        const sample = await page.locator('.trip').first().innerText().catch(() => 'none');
+        console.log('DEBUG', view.tag, 'rows', count, 'sample', sample.replace(/\s+/g, ' ').slice(0, 120));
+      }
+      expect(fromLabel.length > 0, `${view.tag}: the trip route has a label`);
+      if (view.lang === 'ar') {
+        expect(!/[A-Za-z]/.test(fromLabel), `${view.tag}: the route label is Arabic in the Arabic interface (${fromLabel.slice(0, 40)})`);
+      } else {
+        expect(!/[\u0600-\u06FF]/.test(fromLabel), `${view.tag}: the route label is English in the English interface (${fromLabel.slice(0, 40)})`);
+      }
     }
     const bars = await page.locator('.col').count();
     expect(bars > 0, `${view.tag}: chart draws ${bars} day columns`);
