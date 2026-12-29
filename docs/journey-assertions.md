@@ -19,10 +19,14 @@ It is now two assertions:
 - `rider: no cancel control once the trip is IN_PROGRESS` - and it is gone once it cannot work. This runs
   after the journey restores the rider's ride polling, because the journey aborts that GET on purpose to
   prove the socket carries the accept. With the abort in place the screen cannot leave `ACCEPTED`, so
-  asserting there tests the abort rather than the rule. Worth knowing: with polling aborted, the rider's
-  screen stayed on "Driver on the way" with a cancel control for more than thirty seconds after the driver
-  pressed Start trip while the API already reported `IN_PROGRESS`, so the start transition is not reaching
-  the screen over the socket the way the accept does.
+  asserting there tests the abort rather than the rule.
+
+  It sits behind the polling restore only because of a defect being fixed on its own branch: with polling
+  aborted, the rider's screen stayed on "Driver on the way" with a cancel control for more than thirty
+  seconds after the driver pressed Start trip while the API already reported `IN_PROGRESS`. The start
+  transition does not reach the screen over the socket the way the accept does, and polling cannot be what
+  keeps a live trip correct. When that is fixed, move this assertion back inside the abort window - it is
+  the check that proves the socket carries the start.
 
 The refusal itself is a fact about the server, so it is asserted against the API:
 `PUT /api/rides/{id}/cancel` with the rider's own token must answer 4xx with the "already started"
