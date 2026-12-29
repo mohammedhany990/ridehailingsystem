@@ -737,6 +737,14 @@ try {
 
         await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
         await rider.waitForSelector('.stats', { timeout: 30000 });
+        // The member-since month goes through the ldate pipe with no digit argument, so this is the
+        // check that the pipe's default is Latin digits in Arabic rather than the locale's own.
+        const memberSince = (await rider.locator('.stats .stat').nth(1).locator('strong').innerText()).trim();
+        if (combo.lang === 'ar') {
+          expect(!/[\u0660-\u0669\u06F0-\u06F9]/.test(memberSince), `tour ${combo.tag}: the member-since date renders Latin digits in Arabic (${memberSince})`);
+        } else {
+          expect(memberSince.length > 0, `tour ${combo.tag}: the profile shows the member-since month (${memberSince})`);
+        }
         await rider.evaluate(() => document.querySelector('.content')?.scrollTo(0, 99999));
         await rider.waitForTimeout(800);
         await shot(rider, label('profile'));
