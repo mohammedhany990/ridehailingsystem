@@ -584,6 +584,14 @@ try {
   await rider.waitForSelector('[data-testid=ended-early-rider]', { timeout: 90000 });
   const riderNote = (await rider.locator('[data-testid=ended-early-rider]').innerText()).replace(/\s+/g, ' ').trim();
   expect(/Breakdown/i.test(riderNote), `rider: the receipt says why the trip ended early ("${riderNote}")`);
+  // The receipt carries the money as well as the reason: the fare the driver was shown for the same
+  // ride. A receipt with no total is what the screen showed when the socket carried the completion
+  // and the poll had already stopped.
+  const riderTotal = (await rider.locator('.fare-total').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(riderTotal), `rider: the early-end receipt shows a total (${riderTotal || 'none'})`);
+  const driverFareNum = (shortFare.match(/[\d.]+/) ?? [''])[0];
+  expect(!!driverFareNum && riderTotal.includes(driverFareNum),
+    `rider: the receipt total is the fare the driver was shown (${riderTotal} vs ${shortFare})`);
   await shot(rider, 'rider-11c-ended-early');
   await driver.click('button:has-text("Back online")');
   await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });

@@ -1263,10 +1263,13 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Applies one ride state to the screen. The poll and the socket both land here, so the screen
-   * cannot behave differently depending on which one delivered the change.
+   * cannot behave differently depending on which one delivered the change. `complete` says this
+   * object is the ride as the API has it: a socket frame carries only the status change, and a trip
+   * that ends on the socket would otherwise stop the poll while the fare and the early-end reason
+   * were still missing from it.
    */
-  private applyRide(ride: Ride): void {
-    console.debug('[applyRide]', ride.id, ride.status);
+  private applyRide(ride: Ride, complete = true): void {
+    console.debug('[applyRide]', ride.id, ride.status, complete ? 'complete' : 'status-only');
     this.ride.set(ride);
     if (ride.status === 'REQUESTED') this.refreshOffers(ride.id);
     if (ride.status === 'ACCEPTED' || ride.status === 'IN_PROGRESS') {
@@ -1276,12 +1279,28 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       if (ride.driverId) this.trackDriver(ride.driverId);
     } else if (ride.status === 'COMPLETED') {
       this.stage.set('done');
-      this.stopPolling();
+      if (complete) this.stopPolling();
       setTimeout(() => this.map?.fitAll(0.5), 300);
     } else if (ride.status === 'CANCELLED') {
       this.stopPolling();
       this.reset();
     }
+  }
+
+  /**
+   * The event carries the transition; the ride itself is the API's to state. Called when the screen
+   * has just moved on a status-only frame and the poll is about to stop, so the receipt it is showing
+   * gets its total and its early-end reason. The poll is still running until this lands, so a failed
+   * read reconciles on its next tick instead of leaving the receipt blank.
+   */
+  private reconcile(rideId: string): void {
+    this.rideService.get(rideId).subscribe({
+      next: (full) => {
+        if (full?.id !== rideId) return;
+        this.applyRide(full, full.status === 'COMPLETED');
+      },
+      error: () => {},
+    });
   }
 
   private startPolling(rideId: string): void {
@@ -1302,7 +1321,10 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       console.debug('[ride-socket]', n.type, 'wanted=', status ?? 'none', 'current=', current?.status ?? 'no-ride',
         'id-match=', current?.id === rideId, 'same=', current?.status === status);
       if (!status || !current || current.id !== rideId || current.status === status) return;
-      this.applyRide({ ...current, status });
+      this.applyRide({ ...current, status }, false);
+      // A finished trip is the one transition with no next poll tick to fill in the rest: the frame
+      // says COMPLETED, the receipt needs the fare and whether the driver ended it short.
+      if (status === 'COMPLETED') this.reconcile(rideId);
       // Diagnostic, test-only: whether the state reached the DOM a tick later. This is what separates
       // "the handler never ran" from "the state changed and the view did not re-render".
       setTimeout(() => {
