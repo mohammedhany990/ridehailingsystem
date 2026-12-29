@@ -422,8 +422,15 @@ try {
     await rider.click('.locate-btn');
     await rider.waitForSelector('.hint-card >> text=Dropoff', { timeout: 15000 });
     await rider.waitForTimeout(1300);
-    const mb = await rider.locator('.map-host').boundingBox();
-    await rider.mouse.click(mb.x + mb.width / 2 + Math.min(120, mb.width / 4), mb.y + mb.height / 2 - 80);
+    // A rider picks a destination by naming it, not by tapping a patch of road. Tapping the map made
+    // both ends reverse-geocode to the same district, which is honest but proves nothing about the
+    // addresses, so this ride names its destination like a person would.
+    await rider.fill('#destination-search', 'Tahrir');
+    await rider.waitForSelector('.search-result', { timeout: 40000 });
+    await rider.locator('.search-result').first().click();
+    await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 15000 });
+    await rider.click('[data-testid=dest-confirm-btn]');
+    await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
     await riderPickVehicle(rider, 'STANDARD');
     await rider.click('.sheet .cta');
   };
