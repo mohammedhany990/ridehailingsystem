@@ -21,7 +21,7 @@ export const ADMIN_STYLES = `
   .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .field > span { font-size: 11.5px; color: var(--text-dim); font-weight: 600; letter-spacing: 0.02em; }
   input, select, textarea {
-    background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--bg); border: 1px solid var(--field-line); border-radius: var(--radius-sm);
     padding: 9px 11px; font-size: 13.5px; color: var(--text); width: 100%; min-width: 0;
   }
   textarea { min-height: 84px; resize: vertical; }

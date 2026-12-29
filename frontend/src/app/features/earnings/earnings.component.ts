@@ -305,7 +305,7 @@ const NO_TOTALS: EarningsTotals = {
     .custom { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 16px; }
     .custom label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-dim); }
     .custom input {
-      background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-sm);
+      background: var(--bg-card); border: 1px solid var(--field-line); border-radius: var(--radius-sm);
       padding: 9px 11px; font-size: 13px;
     }
     .range-error { margin: 0; font-size: 12px; color: var(--danger); }

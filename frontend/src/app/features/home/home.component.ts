@@ -580,7 +580,7 @@ const TIERS: TierOption[] = [
     .promo-row { display: flex; gap: 8px; margin-bottom: 6px; }
     .promo-row input {
       flex: 1; padding: 11px 14px; border-radius: var(--radius-md);
-      background: var(--bg); border: 1px solid var(--line); color: var(--text);
+      background: var(--bg); border: 1px solid var(--field-line); color: var(--text);
       text-transform: uppercase; letter-spacing: 1px; font-size: 13px;
     }
     .promo-row input:focus { outline: none; border-color: var(--brand); }
@@ -655,7 +655,7 @@ const TIERS: TierOption[] = [
     .offer-row { display: flex; gap: 8px; margin-bottom: 10px; }
     .offer-row input {
       flex: 1; padding: 11px 14px; border-radius: var(--radius-md);
-      background: var(--bg); border: 1px solid var(--line); color: var(--text); font-size: 13.5px;
+      background: var(--bg); border: 1px solid var(--field-line); color: var(--text); font-size: 13.5px;
     }
     .offer-row input:focus { outline: none; border-color: var(--brand); }
     .chip {

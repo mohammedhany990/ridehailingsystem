@@ -39,7 +39,7 @@ import { AUTH_STYLES } from './auth.styles';
     .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
     .field span { font-size: 12.5px; color: var(--text-dim); font-weight: 600; }
     input {
-      background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm);
+      background: var(--bg); border: 1px solid var(--field-line); border-radius: var(--radius-sm);
       padding: 12px 14px; font-size: 14.5px; color: var(--text); width: 100%;
     }
     .submit { width: 100%; margin-top: 6px; border-radius: var(--radius-sm); border: none; padding: 13px; background: var(--brand); color: #fff; font-weight: 700; font-size: 14.5px; }

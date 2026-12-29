@@ -26,6 +26,7 @@
   --text-dim: #9aa7bd;
   --text-faint: #67738a;
   --line: rgba(255, 255, 255, 0.08);
+  --field-line: #5b6a80;
   --brand: #2b57e6;
   --brand-strong: #6d92ff;
   --brand-deep: #3a63e8;
@@ -50,6 +51,7 @@
   --text-dim: #4a5568;
   --text-faint: #8a94a8;
   --line: rgba(16, 21, 31, 0.09);
+  --field-line: #7a8699;
   --brand: #2f5cf0;
   --brand-strong: #2449c9;
   --brand-deep: #2449c9;
@@ -81,6 +83,8 @@ html, body {
 [dir='rtl'] body, [dir='rtl'] { font-family: var(--font-ar); }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+
+::placeholder { color: var(--text-dim); opacity: 1; }
 
 button { cursor: pointer; }
 

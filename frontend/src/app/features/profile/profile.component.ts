@@ -100,7 +100,7 @@ import { I18nService } from '../../core/i18n.service';
     label { font-size: 12.5px; font-weight: 600; color: var(--text-dim); margin: 12px 0 6px 2px; }
     input {
       padding: 13px 15px; border-radius: var(--radius-md);
-      background: var(--bg-card); border: 1px solid var(--line); color: var(--text);
+      background: var(--bg-card); border: 1px solid var(--field-line); color: var(--text);
     }
     input:focus { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
     input:disabled { opacity: 0.5; }

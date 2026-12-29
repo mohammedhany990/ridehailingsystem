@@ -342,7 +342,7 @@ type DriverStage = 'loading' | 'error' | 'setup' | 'offline' | 'online' | 'reque
     label { display: block; text-align: start; font-size: 12.5px; font-weight: 600; color: var(--text-dim); margin: 0 0 6px 2px; }
     input {
       width: 100%; padding: 13px 15px; border-radius: var(--radius-md); margin-bottom: 14px;
-      background: var(--bg); border: 1px solid var(--line); color: var(--text);
+      background: var(--bg); border: 1px solid var(--field-line); color: var(--text);
     }
     input:focus { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
     .cta {

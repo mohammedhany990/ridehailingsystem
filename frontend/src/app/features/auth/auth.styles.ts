@@ -22,7 +22,7 @@ export const AUTH_STYLES = `
   .field { margin-bottom: 16px; }
   input {
     width: 100%; padding: 13px 15px; border-radius: var(--radius-md);
-    background: var(--bg); border: 1px solid var(--line); color: var(--text);
+    background: var(--bg); border: 1px solid var(--field-line); color: var(--text);
     transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
   }
   input:focus { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
