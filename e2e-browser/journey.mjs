@@ -440,12 +440,21 @@ try {
   socketLog.forEach((l) => console.log(`  ${l}`));
   // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.
   // The sheet has to become something else, and lose the cancel control, on the socket alone.
-  await settled(rider, () => {
-    const now = (document.querySelector('.sheet')?.textContent ?? '').trim();
-    const cancel = document.querySelectorAll('[data-testid=cancel-ride]').length;
-    return now.length > 0 && now !== sheetBefore && cancel === 0;
-  }, 'the rider screen followed the start with the REST poll aborted', 25000);
-  expect(true, 'rider: the screen leaves the on-the-way state with the REST poll aborted, so the socket carried it');
+  // The predicate runs inside the page, so the "before" text is passed in as an argument. A closure
+  // over a variable that only exists in node throws a ReferenceError in the page and the wait rejects
+  // at once, which is what made this assertion fail for the wrong reason twice.
+  let followedOnSocket = true;
+  try {
+    await rider.waitForFunction((before) => {
+      const now = (document.querySelector('.sheet')?.textContent ?? '').trim();
+      const cancel = document.querySelectorAll('[data-testid=cancel-ride]').length;
+      return now.length > 0 && now !== before && cancel === 0;
+    }, sheetBefore, { timeout: 25000 });
+  } catch (e) {
+    followedOnSocket = false;
+    problem(`rider: the screen never left the on-the-way state on the socket alone (${String(e.message).split('\n')[0]})`);
+  }
+  expect(followedOnSocket, 'rider: the screen leaves the on-the-way state with the REST poll aborted, so the socket carried it');
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
