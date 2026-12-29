@@ -422,6 +422,43 @@ ok(await rp.locator('.bottom-nav').count() === 1, 'a rider still gets their own 
 ok(await rp.locator('.bottom-nav').evaluate((el) => getComputedStyle(el).backdropFilter === 'none'), 'the rider tab bar stays opaque, not translucent');
 await shot(rp, '13-rider-blocked');
 
+const anon = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+const ap = await anon.newPage();
+await ap.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+await ap.waitForSelector('#email', { timeout: 20000 });
+ok(/\/login/.test(ap.url()) && /console=1/.test(ap.url()), `an unauthenticated visitor to /admin is sent to the console sign-in (landed on ${ap.url()})`);
+ok(await ap.locator('#email').count() === 1, 'the console sign-in still asks for the operator email and password');
+ok(await ap.locator('#forgot-password').count() === 0, 'the console sign-in offers no forgot-password link');
+ok(await ap.locator('a[href="/register"]').count() === 0, 'the console sign-in offers no create-account link');
+ok(!/create an account|don't have an account|forgot password/i.test(await ap.locator('body').innerText()), 'no create-account or forgot-password copy is rendered on the console sign-in');
+await shot(ap, '35-console-login');
+await ap.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+await ap.waitForSelector('#email', { timeout: 20000 });
+ok(await ap.locator('#forgot-password').count() === 1, "the app own sign-in keeps its forgot-password link");
+ok(await ap.locator('a[href="/register"]').count() === 1, "the app own sign-in keeps its create-account link");
+await ap.goto(`${BASE}/login?console=1`, { waitUntil: 'domcontentloaded' });
+await ap.waitForSelector('#email', { timeout: 20000 });
+await ap.fill('#email', 'ops@ryde.local');
+await ap.fill('#password', 'Ryde-Ops-2026!');
+await ap.click('button.submit');
+await ap.waitForSelector('.bottom-nav', { timeout: 20000 });
+await ap.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+await ap.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 20000 });
+const exitStyle = await ap.locator('[data-testid=admin-exit]').evaluate((el) => {
+  const cs = getComputedStyle(el);
+  const box = el.getBoundingClientRect();
+  return { border: cs.borderTopWidth, radius: cs.borderTopLeftRadius, bg: cs.backgroundColor, cursor: cs.cursor, w: box.width, h: box.height, tag: el.tagName, deco: cs.textDecorationLine, arrow: el.querySelectorAll('svg').length };
+});
+ok(exitStyle.tag === 'A' && exitStyle.cursor === 'pointer' && exitStyle.h >= 24, `"Back to the app" is a real control (${Math.round(exitStyle.w)}x${Math.round(exitStyle.h)}, cursor ${exitStyle.cursor})`);
+ok(parseFloat(exitStyle.border) > 0 && parseFloat(exitStyle.radius) > 0, `"Back to the app" carries a border and rounded shape (border ${exitStyle.border}, radius ${exitStyle.radius})`);
+ok(exitStyle.arrow === 1, '"Back to the app" carries a direction arrow');
+ok(await ap.locator('[data-testid=admin-exit]').isVisible(), '"Back to the app" is visible on the console shell');
+await shot(ap, '36-exit-control');
+await ap.click('[data-testid=admin-exit]');
+await ap.waitForTimeout(1200);
+ok(!/\/admin/.test(ap.url()), `"Back to the app" actually leaves the console (landed on ${ap.url()})`);
+await anon.close();
+
 await browser.close();
 console.log(`\n${passed} passed, ${problems.length} failed`);
 if (problems.length) { console.log(problems.join('\n')); process.exit(1); }

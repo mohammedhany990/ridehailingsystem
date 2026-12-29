@@ -11,21 +11,15 @@ async function signIn(page) {
   await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#email', { timeout: 20000 });
   await page.fill('#email', 'ops@ryde.local');
-  await page.fill('#password', 'RydeAdmin!2026');
+  await page.fill('#password', 'Ryde-Ops-2026!');
   await page.click('button.submit');
   await page.waitForTimeout(2500);
-  if (/change-password/.test(page.url())) {
-    await page.fill('#current', 'RydeAdmin!2026');
-    await page.fill('#next', 'Ryde-Ops-2026!');
-    await page.click('[data-testid=change-password-submit]');
-    await page.waitForTimeout(2500);
-  }
 }
 
 const desktop = await browser.newContext({ viewport: { width: 1366, height: 900 } });
 const page = await desktop.newPage();
 
-await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/login?console=1`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('#email', { timeout: 20000 });
 await page.waitForTimeout(700);
 await page.screenshot({ path: `${OUT}/admin-login.png` });

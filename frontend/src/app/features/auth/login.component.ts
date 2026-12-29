@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { TPipe } from '../../shared/t.pipe';
 import { I18nService } from '../../core/i18n.service';
@@ -33,9 +33,11 @@ import { GoogleButtonComponent } from './google-button/google-button.component';
             {{ loading() ? ('common.loading' | t) + '…' : ('auth.login' | t) }}
           </button>
         </form>
-        <p class="alt"><a id="forgot-password" routerLink="/forgot-password">{{ 'auth.forgotPassword' | t }}</a></p>
-        <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set(i18n.t($event))"></app-google-button>
-        <p class="alt">{{ 'auth.noAccount' | t }} <a routerLink="/register">{{ 'auth.register' | t }}</a></p>
+        @if (!forConsole()) {
+          <p class="alt"><a id="forgot-password" routerLink="/forgot-password">{{ 'auth.forgotPassword' | t }}</a></p>
+          <app-google-button (credential)="onGoogleCredential($event)" (failed)="error.set(i18n.t($event))"></app-google-button>
+          <p class="alt">{{ 'auth.noAccount' | t }} <a routerLink="/register">{{ 'auth.register' | t }}</a></p>
+        }
       </div>
     </div>
   `,
@@ -45,7 +47,10 @@ export class LoginComponent {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   protected i18n = inject(I18nService);
+
+  readonly forConsole = signal(this.route.snapshot.queryParamMap.get('console') === '1');
 
   readonly loading = signal(false);
   readonly error = signal('');
