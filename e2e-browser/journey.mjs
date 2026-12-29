@@ -303,15 +303,7 @@ try {
   await driver.click('.request-card .cta');
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await shot(driver, 'driver-07-accepted');
-  // Diagnostics for the socket question: what the rider's socket actually received, and what the
-  // console said, printed before the assertion so a failure still shows them.
-  const socketFrames = [];
-  const consoleLines = [];
-  rider.on('websocket', (ws) => {
-    ws.on('framereceived', (f) => socketFrames.push(`recv ${String(f.payload).slice(0, 180)}`));
-    ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
-  });
-  rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
+
   await rider.waitForSelector('text=/on (the|his|her) way|On the way|Driver/i', { timeout: 60000 }).catch(() => {});
   await rider.waitForTimeout(6000);
   await shot(rider, 'rider-07-driver-assigned');
@@ -436,6 +428,16 @@ try {
   await driver.click('button:has-text("Back online")');
 
   await rider.click('.rate ~ .ghost, button.ghost >> text=/Back/').catch(() => {});
+  // Diagnostics for the socket question, attached before the rider's first navigation: a listener
+  // added after the page has connected sees nothing, because the socket is already open.
+  const socketFrames = [];
+  const consoleLines = [];
+  rider.on('websocket', (ws) => {
+    ws.on('framereceived', (f) => socketFrames.push(`recv ${String(f.payload).slice(0, 180)}`));
+    ws.on('framesent', (f) => socketFrames.push(`sent ${String(f.payload).slice(0, 180)}`));
+  });
+  rider.on('console', (m) => consoleLines.push(`${m.type()}: ${m.text().slice(0, 180)}`));
+
   await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.ride-card', { timeout: 30000 });
   expect(true, 'rider: trips history lists the ride');
