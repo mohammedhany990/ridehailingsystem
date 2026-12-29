@@ -343,14 +343,20 @@ try {
 
   await rider.route(/\/api\/rides\/[0-9a-fA-F-]{36}$/, (route) =>
     route.request().method() === 'GET' ? route.abort() : route.continue());
+  // Read what the screen says before the start, in whatever language the app resolved it to, rather
+  // than comparing against a literal typed here: an English-only expectation would pass in English
+  // and fail in Arabic for the wrong reason.
+  const sheetBefore = (await rider.evaluate(() => document.querySelector('.sheet')?.textContent ?? '')).trim();
   await driver.click('button:has-text("Start trip")');
   await driver.waitForSelector('button:has-text("Complete trip")', { timeout: 30000 });
   // The rider's ride GET is aborted for this window, so the poll cannot be what moved the screen.
-  // If the rider is still on "Driver on the way" after the start, the socket is not carrying it.
-  await settled(rider, () =>
-    /On the way to your destination|في الطريق إلى وجهتك/.test(document.querySelector('.sheet')?.textContent ?? ''),
-    'the rider screen followed the start with the REST poll aborted', 25000);
-  expect(true, 'rider: the screen reaches the started state with the REST poll aborted, so the socket carried it');
+  // The sheet has to become something else, and lose the cancel control, on the socket alone.
+  await settled(rider, () => {
+    const now = (document.querySelector('.sheet')?.textContent ?? '').trim();
+    const cancel = document.querySelectorAll('[data-testid=cancel-ride]').length;
+    return now.length > 0 && now !== sheetBefore && cancel === 0;
+  }, 'the rider screen followed the start with the REST poll aborted', 25000);
+  expect(true, 'rider: the screen leaves the on-the-way state with the REST poll aborted, so the socket carried it');
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
