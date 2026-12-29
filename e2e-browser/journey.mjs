@@ -443,7 +443,9 @@ try {
   await driver.click('[data-testid=cancel-ride]');
   await driver.click('[data-testid=cancel-ride-yes]');
   await driver.waitForSelector('[data-testid=driver-notice]', { timeout: 20000 });
-  expect(/cancelled/i.test(await driver.locator('[data-testid=driver-notice]').innerText()), 'driver: confirmed cancel clears the ride and shows a notice (real stack)');
+  const cancelNotices = await driver.locator('[data-testid=driver-notice]').allInnerTexts();
+  expect(/cancelled/i.test(cancelNotices.join(' ')), `driver: confirmed cancel clears the ride and shows a notice (real stack) [${cancelNotices.length} notice(s)]`);
+  expect(cancelNotices.length === 1, `driver: one cancelled ride produces exactly one notice, not two [${cancelNotices.length}]`);
   await shot(driver, 'driver-12b-you-cancelled');
   await driver.evaluate(() => {
     window.__behindClicks = 0;
@@ -452,7 +454,7 @@ try {
       if (!(t instanceof Element) || !t.closest('.toast')) window.__behindClicks++;
     }, true);
   });
-  const noticeBox = await driver.locator('[data-testid=driver-notice]').boundingBox();
+  const noticeBox = await driver.locator('[data-testid=driver-notice]').first().boundingBox();
   const noticeY = noticeBox.y + noticeBox.height / 2;
   const noticeX = noticeBox.x + noticeBox.width / 2;
   await driver.mouse.move(noticeX, noticeY);
