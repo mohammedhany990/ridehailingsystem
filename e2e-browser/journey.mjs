@@ -2,6 +2,17 @@
 // networkidle: the app holds a live notification socket and polls it, so the page can legitimately
 // never be idle, and waiting for idle turns a working screen into a 30-second timeout.
 import { chromium } from 'playwright';
+
+// A screen can render its boxes before the data that fills them arrives, so a read taken the moment a
+// selector exists can legitimately see an empty string or a zero count. Every read of fetched data
+// waits for the data to have settled, or for the screen to say itself empty, before it asserts.
+async function settled(page, fn, what, timeout = 30000) {
+  try {
+    await page.waitForFunction(fn, null, { timeout });
+  } catch {
+    throw new Error(`the screen never settled: ${what}`);
+  }
+}
 import { mkdirSync } from 'fs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:8080';
@@ -286,6 +297,11 @@ try {
   const eta = await rider.textContent('.sheet').catch(() => '');
   expect(!/Finding/i.test(eta ?? ''), 'rider: UI left the searching state after driver accepted');
 
+  await settled(rider, () => {
+    const name = document.querySelector('[data-testid=driver-name]')?.textContent?.trim() ?? '';
+    const plate = document.querySelector('[data-testid=driver-plate]')?.textContent?.trim() ?? '';
+    return name.length > 0 && plate.length > 0;
+  }, 'the driver card shows its name and plate');
   const cardName = (await rider.textContent('[data-testid=driver-name]').catch(() => '')) ?? '';
   const cardPlate = (await rider.textContent('[data-testid=driver-plate]').catch(() => '')) ?? '';
   const cardCar = (await rider.textContent('[data-testid=driver-car]').catch(() => '')) ?? '';
@@ -401,6 +417,7 @@ try {
   await driver.selectOption('[data-testid=end-early-reason]', 'BREAKDOWN');
   await driver.click('[data-testid=end-early-yes]');
   await driver.waitForSelector('[data-testid=ended-early-note]', { timeout: 30000 });
+  await settled(driver, () => /\d/.test(document.querySelector('.fare')?.textContent ?? ''), 'the early-end fare is a figure');
   const shortFare = (await driver.locator('.fare').first().innerText()).replace(/\s+/g, ' ').trim();
   expect(/\d/.test(shortFare), `driver: an early end completes with a fare for the distance driven (${shortFare})`);
   expect(/Breakdown/i.test(await driver.locator('[data-testid=ended-early-note]').innerText()), 'driver: the completed screen says why the trip ended short');
@@ -703,6 +720,7 @@ try {
   }
   await driver.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.stats', { timeout: 30000 });
+  await settled(driver, () => /\d\.\d/.test(document.querySelector('.stats')?.textContent ?? ''), 'the driver rating is a figure');
   const driverStats = ((await driver.textContent('.stats').catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
   expect(/3\.0/.test(driverStats), `driver: profile shows the real rating average (${driverStats})`);
   await shot(driver, 'driver-16-profile-rating');
@@ -972,6 +990,8 @@ try {
         await rider.waitForSelector('.stats', { timeout: 30000 });
         // The member-since month goes through the ldate pipe with no digit argument, so this is the
         // check that the pipe's default is Latin digits in Arabic rather than the locale's own.
+        await settled(rider, () => (document.querySelectorAll('.stats .stat strong')[1]?.textContent ?? '').trim().length > 0,
+          'the member-since line is filled');
         const memberSince = (await rider.locator('.stats .stat').nth(1).locator('strong').innerText()).trim();
         if (combo.lang === 'ar') {
           expect(!/[\u0660-\u0669\u06F0-\u06F9]/.test(memberSince), `tour ${combo.tag}: the member-since date renders Latin digits in Arabic (${memberSince})`);
