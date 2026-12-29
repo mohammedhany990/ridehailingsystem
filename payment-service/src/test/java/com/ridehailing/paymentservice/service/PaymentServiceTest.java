@@ -6,6 +6,8 @@ import com.ridehailing.paymentservice.event.PaymentEvent;
 import com.ridehailing.paymentservice.event.RideEvent;
 import com.ridehailing.paymentservice.exception.PaymentNotFoundException;
 import com.ridehailing.paymentservice.kafka.PaymentEventPublisher;
+import com.ridehailing.paymentservice.entity.AppSetting;
+import com.ridehailing.paymentservice.repository.AppSettingRepository;
 import com.ridehailing.paymentservice.repository.PaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,13 +44,57 @@ class PaymentServiceTest {
     @Mock
     private PaymentEventPublisher publisher;
 
+    @Mock
+    private AppSettingRepository settings;
+
     private PaymentService service;
 
     @BeforeEach
     void setUp() {
-        service = new PaymentService(repository, stripeGateway, publisher);
+        service = new PaymentService(repository, stripeGateway, publisher, settings);
         ReflectionTestUtils.setField(service, "defaultCurrency", "EGP");
         ReflectionTestUtils.setField(service, "defaultAmount", new BigDecimal("85.50"));
+        ReflectionTestUtils.setField(service, "fallbackCommissionPercent", new BigDecimal("20"));
+    }
+
+    @Test
+    void theServiceFeeIsTheAdminCommissionSettingFrozenOntoThePayment() {
+        UUID rideId = UUID.randomUUID();
+        RideEvent event = new RideEvent("RIDE_COMPLETED", rideId, UUID.randomUUID(), UUID.randomUUID(),
+                null, Instant.now(), new BigDecimal("28.00"), "EGP");
+        when(settings.findById("commission_percent"))
+                .thenReturn(Optional.of(new AppSetting("commission_percent", "20", Instant.now())));
+        when(repository.save(any(Payment.class))).thenAnswer((call) -> call.getArgument(0));
+
+        Payment payment = service.handleRideCompleted(event);
+
+        assertThat(payment.getServiceFeeAmount()).isEqualByComparingTo("5.60");
+    }
+
+    @Test
+    void aFailedSettingsReadFreezesTheFallbackRatherThanZero() {
+        UUID rideId = UUID.randomUUID();
+        RideEvent event = new RideEvent("RIDE_COMPLETED", rideId, UUID.randomUUID(), UUID.randomUUID(),
+                null, Instant.now(), new BigDecimal("28.00"), "EGP");
+        when(settings.findById("commission_percent")).thenThrow(new IllegalStateException("settings down"));
+        when(repository.save(any(Payment.class))).thenAnswer((call) -> call.getArgument(0));
+
+        Payment payment = service.handleRideCompleted(event);
+
+        assertThat(payment.getServiceFeeAmount()).isEqualByComparingTo("5.60");
+    }
+
+    @Test
+    void aMissingCommissionRowFallsBackInsteadOfPayingTheWholeFare() {
+        UUID rideId = UUID.randomUUID();
+        RideEvent event = new RideEvent("RIDE_COMPLETED", rideId, UUID.randomUUID(), UUID.randomUUID(),
+                null, Instant.now(), new BigDecimal("28.00"), "EGP");
+        when(settings.findById("commission_percent")).thenReturn(Optional.empty());
+        when(repository.save(any(Payment.class))).thenAnswer((call) -> call.getArgument(0));
+
+        Payment payment = service.handleRideCompleted(event);
+
+        assertThat(payment.getServiceFeeAmount()).isEqualByComparingTo("5.60");
     }
 
     private RideEvent completedRide(UUID rideId, UUID rider, UUID driver) {

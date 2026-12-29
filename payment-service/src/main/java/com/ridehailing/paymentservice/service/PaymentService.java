@@ -8,6 +8,8 @@ import com.ridehailing.paymentservice.event.PaymentEvent;
 import com.ridehailing.paymentservice.event.RideEvent;
 import com.ridehailing.paymentservice.exception.PaymentNotFoundException;
 import com.ridehailing.paymentservice.kafka.PaymentEventPublisher;
+import com.ridehailing.paymentservice.entity.AppSetting;
+import com.ridehailing.paymentservice.repository.AppSettingRepository;
 import com.ridehailing.paymentservice.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,9 +27,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PaymentService {
 
+    private static final java.math.BigDecimal HUNDRED = new java.math.BigDecimal("100");
+
     private final PaymentRepository repository;
     private final StripeGateway stripeGateway;
     private final PaymentEventPublisher publisher;
+    private final AppSettingRepository settings;
 
     @Value("${app.payments.currency:EGP}")
     private String defaultCurrency;
@@ -38,9 +43,13 @@ public class PaymentService {
     @Value("${stripe.publishable-key:}")
     private String publishableKey;
 
-    /** Commission rate applied to each fare. Zero by default: the platform takes no cut today. */
-    @Value("${app.earnings.service-fee-rate:0}")
-    private java.math.BigDecimal serviceFeeRate;
+    /**
+     * Used only when the commission setting cannot be read. It is deliberately not zero: a failed
+     * read must not silently pay the driver the whole fare, which is exactly how the two ledgers
+     * drifted apart. An operator who wants the platform to take nothing sets the setting to 0.
+     */
+    @Value("${app.earnings.commission-fallback-percent:20}")
+    private java.math.BigDecimal fallbackCommissionPercent;
 
     public java.util.Optional<com.ridehailing.paymentservice.entity.DriverEarningsDaily> earningsToday(UUID driverId) {
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
@@ -100,13 +109,46 @@ public class PaymentService {
      * Commission on a fare, frozen onto the payment when it is created so a later rate change
      * never rewrites history. The rider is still charged the fare: the fee comes out of the
      * driver's side of it.
+     *
+     * <p>The rate is the operator's single setting, {@code app_settings.commission_percent} — the same
+     * row the admin money screen writes and the payout ledger reads — so the driver's earnings and the
+     * admin's commission cannot disagree. It is read here, once per payment, and the answer is frozen
+     * onto the row. If the read fails the payment still goes through at the fallback rate rather than
+     * blocking or, worse, freezing zero.
      */
     private java.math.BigDecimal serviceFeeFor(java.math.BigDecimal amount) {
-        java.math.BigDecimal rate = serviceFeeRate == null ? java.math.BigDecimal.ZERO : serviceFeeRate;
-        if (amount == null || rate.signum() <= 0) {
-            return java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        if (amount == null) return java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        return amount.multiply(commissionRate()).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private java.math.BigDecimal commissionRate() {
+        String why = null;
+        try {
+            java.util.Optional<AppSetting> row = settings.findById("commission_percent");
+            if (row.isEmpty()) {
+                why = "the commission_percent row is missing from app_settings";
+            } else {
+                String raw = row.get().getValue() == null ? "" : row.get().getValue().trim();
+                try {
+                    java.math.BigDecimal percent = new java.math.BigDecimal(raw);
+                    if (percent.signum() < 0) {
+                        why = "commission_percent is out of range (" + raw + ")";
+                    } else {
+                        return percent.divide(HUNDRED, 6, java.math.RoundingMode.HALF_UP);
+                    }
+                } catch (NumberFormatException e) {
+                    why = "commission_percent is not a number (" + raw + ")";
+                }
+            }
+        } catch (RuntimeException e) {
+            why = "reading commission_percent failed (" + e.getClass().getSimpleName() + ")";
         }
-        return amount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+        java.math.BigDecimal fallback = fallbackCommissionPercent == null
+                ? new java.math.BigDecimal("20") : fallbackCommissionPercent;
+        // A bare "using 20" cannot be told apart from a rate that legitimately is 20, so the reason
+        // is part of the warning.
+        log.warn("Commission rate fallback: {} - freezing this payment at {}%", why, fallback);
+        return fallback.divide(HUNDRED, 6, java.math.RoundingMode.HALF_UP);
     }
 
     @Transactional

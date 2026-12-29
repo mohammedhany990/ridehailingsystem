@@ -64,9 +64,10 @@ app:
     map-base-url: ${MAP_SERVICE_BASE_URL:http://localhost:8089}
   earnings:
     time-zone: ${EARNINGS_TIME_ZONE:Africa/Cairo}
-    # Commission on each fare, frozen onto the payment when the trip is paid. 0 = the platform
-    # takes nothing, which is the case today.
-    service-fee-rate: ${EARNINGS_SERVICE_FEE_RATE:0}
+    # The commission is no longer configured here: the payment service freezes the rate from
+    # app_settings.commission_percent, the one row the admin money screen writes. This value is used
+    # only when that read fails, and it is deliberately not zero.
+    commission-fallback-percent: ${EARNINGS_COMMISSION_FALLBACK_PERCENT:20}
     max-range-days: ${EARNINGS_MAX_RANGE_DAYS:366}
     geocoding:
       enabled: ${EARNINGS_GEOCODING_ENABLED:true}
