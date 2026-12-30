@@ -168,6 +168,14 @@ async function measure(page, label) {
         copy.querySelectorAll('.map-host').forEach((n) => n.remove());
         return copy.innerText.slice(0, 4000);
       })(),
+      // The app's own chrome, without the things the server or the map supply: a pickup address can
+      // legitimately come back from the geocoder in Arabic on an English screen, and that is the
+      // geocoder's data, not a label the interface got wrong.
+      uiText: (() => {
+        const copy = document.body.cloneNode(true);
+        copy.querySelectorAll('.map-host, [data-testid=req-pickup-address], [data-testid=req-dropoff-address], [data-testid=req-rider-name], [data-testid=driver-name], [data-testid=driver-car], [data-testid=toast-stack]').forEach((n) => n.remove());
+        return copy.innerText.slice(0, 4000);
+      })(),
     };
   });
   expect(m.scrollWidth <= m.clientWidth + 1, `${label}: no horizontal scroll (${m.scrollWidth}/${m.clientWidth})`);
@@ -241,7 +249,8 @@ for (const lang of ['en', 'ar']) {
     expect(offer.dir === (lang === 'ar' ? 'rtl' : 'ltr'), `${tag}: the offer sheet is laid out in the right direction (${offer.dir})`);
     expect(offer.theme === theme, `${tag}: the offer sheet uses the chosen theme (${offer.theme})`);
     if (lang === 'en') {
-      expect(!/[\u0600-\u06FF]/.test(offer.text), `${tag}: the English offer sheet carries no Arabic`);
+      const arabic = offer.uiText.match(/[\u0600-\u06FF][^\n]{0,30}/);
+      expect(!arabic, `${tag}: the English offer sheet carries no Arabic in its own labels${arabic ? ` (found "${arabic[0]}")` : ''}`);
     } else {
       expect(/[\u0600-\u06FF]/.test(offer.text), `${tag}: the Arabic offer sheet is in Arabic`);
     }
