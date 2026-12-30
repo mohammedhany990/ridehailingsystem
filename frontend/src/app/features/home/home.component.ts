@@ -3,7 +3,7 @@ import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, compute
 import { colorKey } from '../../core/vehicle-colors';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
+import { EMPTY, catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
 
 const PAYMENT_WAIT_ATTEMPTS = 10;
 const PAYMENT_WAIT_MS = 1000;
@@ -24,6 +24,7 @@ import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
 import { AddressService, languageOf, resolveRouteEnds } from '../../core/address.service';
+import { ConnectivityService } from '../../core/connectivity.service';
 
 type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -39,6 +40,8 @@ const MIN_TRIP_KM = 0.1;
 // A route or a fare that never comes back leaves the rider looking at a sheet that never fills in, with
 // nothing to tap and no idea whether to wait. Both are bounded so the failure is visible and retryable.
 const FARE_TIMEOUT_MS = 10000;
+// Two failed ticks in a row raise the connection banner, so this is a few seconds, not the poll interval.
+const POLL_TIMEOUT_MS = 6000;
 
 function straightKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const r = Math.PI / 180;
@@ -832,6 +835,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   private geo = inject(GeoService);
+  private connectivity = inject(ConnectivityService);
   @ViewChild('setter') setter?: LocationSetterComponent;
   @ViewChild('pickupSearch') pickupSearch?: PlaceSearchComponent;
   @ViewChild('destSearch') destSearch?: PlaceSearchComponent;
@@ -1321,9 +1325,22 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
 
   private startPolling(rideId: string): void {
     this.stopPolling();
+    // A tick that has not answered by the next one is cancelled, so a poll that hangs would leave the
+    // screen frozen with no message at all. Each tick is bounded on its own and reports the failure,
+    // which is what raises the connection banner.
     this.pollSub = interval(3000)
-      .pipe(switchMap(() => this.rideService.get(rideId)))
-      .subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
+      .pipe(
+        switchMap(() =>
+          this.rideService.get(rideId).pipe(
+            timeout(POLL_TIMEOUT_MS),
+            catchError(() => {
+              this.connectivity.failed();
+              return EMPTY;
+            }),
+          ),
+        ),
+      )
+      .subscribe({ next: (ride) => this.applyRide(ride) });
     // The poll is the safety net, not the carrier: the server already sends the rider a notification
     // for every ride transition, so the screen follows the trip the moment the event arrives. The
     // event itself carries the new state - re-reading the ride over REST here would put the screen

@@ -9,6 +9,7 @@ import { notificationText } from '../../core/notification-text';
 import { AppNotification } from '../../core/models';
 import { AuthService } from '../../core/auth.service';
 import { ProfileService } from '../../core/profile.service';
+import { ConnectivityService } from '../../core/connectivity.service';
 
 @Component({
   selector: 'app-shell',
@@ -43,6 +44,12 @@ import { ProfileService } from '../../core/profile.service';
           </button>
         </div>
       </header>
+      @if (connectivity.offline()) {
+        <div class="conn-banner" data-testid="offline-banner" role="status">
+          <span>{{ 'conn.offline' | t }}</span>
+          <button type="button" class="conn-retry" data-testid="offline-retry" (click)="connectivity.retry()">{{ 'conn.retry' | t }}</button>
+        </div>
+      }
       <main class="content">
         <router-outlet />
       </main>
@@ -128,6 +135,17 @@ import { ProfileService } from '../../core/profile.service';
     .icon-btn:hover { transform: translateY(-1px); }
     .icon-btn:active { transform: scale(0.94); }
     .content { flex: 1; min-height: 0; position: relative; overflow-y: auto; }
+    .conn-banner {
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 62px); inset-inline: 12px; z-index: 640;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 14px; border-radius: var(--radius-md);
+      background: var(--bg-elev); border: 1px solid var(--danger, #e5484d);
+      box-shadow: var(--shadow-lg); font-size: 12.5px; font-weight: 600;
+    }
+    .conn-retry {
+      border: 1px solid var(--line); background: var(--bg-glass); color: var(--text);
+      border-radius: var(--radius-sm, 10px); padding: 6px 12px; font-weight: 700; font-size: 12px;
+    }
     .bell { position: relative; }
     .badge { position: absolute; top: -3px; inset-inline-end: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger, #e5484d); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
     .notif-panel {
@@ -162,6 +180,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly theme = inject(ThemeService);
   readonly i18n = inject(I18nService);
   readonly notifications = inject(NotificationService);
+  readonly connectivity = inject(ConnectivityService);
   readonly auth = inject(AuthService);
   private profile = inject(ProfileService);
   private router = inject(Router);

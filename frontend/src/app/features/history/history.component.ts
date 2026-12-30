@@ -18,6 +18,11 @@ import { CurPipe } from '../../shared/cur.pipe';
       <h1>{{ 'trip.history' | t }}</h1>
       @if (loading()) {
         <p class="dim">{{ 'common.loading' | t }}…</p>
+      } @else if (failed()) {
+        <div class="empty" data-testid="history-error">
+          <p>{{ 'trip.loadFailed' | t }}</p>
+          <button type="button" class="cta" data-testid="history-retry" (click)="reload()">{{ 'common.retry' | t }}</button>
+        </div>
       } @else if (rides().length === 0) {
         <div class="empty">
           <p>{{ 'trip.empty' | t }}</p>
@@ -94,7 +99,15 @@ export class HistoryComponent implements OnInit {
   }
   readonly loading = signal(true);
 
+  readonly failed = signal(false);
+
   ngOnInit(): void {
+    this.reload();
+  }
+
+  reload(): void {
+    this.loading.set(true);
+    this.failed.set(false);
     const driverId = this.auth.currentUserId();
     const source = this.auth.currentRole() === 'DRIVER' && driverId
       ? this.driverService.rides(driverId)
@@ -104,7 +117,10 @@ export class HistoryComponent implements OnInit {
         this.rides.set(rides);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        this.loading.set(false);
+        this.failed.set(true);
+      },
     });
   }
 }
