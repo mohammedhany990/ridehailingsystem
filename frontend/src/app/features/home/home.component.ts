@@ -3,7 +3,7 @@ import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, compute
 import { colorKey } from '../../core/vehicle-colors';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
+import { EMPTY, catchError, forkJoin, of, Subscription, TimeoutError, interval, switchMap, timeout } from 'rxjs';
 
 const PAYMENT_WAIT_ATTEMPTS = 10;
 const PAYMENT_WAIT_MS = 1000;
@@ -24,6 +24,7 @@ import { GeoFix, GeoService } from '../../core/geo.service';
 import { LocationSetterComponent, ChosenLocation } from '../../shared/location-setter/location-setter.component';
 import { PlaceSearchComponent } from '../../shared/place-search/place-search.component';
 import { AddressService, languageOf, resolveRouteEnds } from '../../core/address.service';
+import { ConnectivityService } from '../../core/connectivity.service';
 
 type Stage = 'pickup' | 'dropoff' | 'vehicle' | 'estimate' | 'requested' | 'active' | 'done';
 
@@ -39,6 +40,10 @@ const MIN_TRIP_KM = 0.1;
 // A route or a fare that never comes back leaves the rider looking at a sheet that never fills in, with
 // nothing to tap and no idea whether to wait. Both are bounded so the failure is visible and retryable.
 const FARE_TIMEOUT_MS = 10000;
+// Each tick is bounded below the interval: switchMap replaces a tick that is still in flight, so a
+// deadline longer than the interval would never be reached and a hung poll would stay silent.
+const POLL_INTERVAL_MS = 3000;
+const POLL_TIMEOUT_MS = 2500;
 
 function straightKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const r = Math.PI / 180;
@@ -310,6 +315,16 @@ const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
     @if (stage() === 'active') {
       <div class="sheet trip-sheet" role="dialog" data-testid="trip-sheet" [attr.aria-label]="statusKey() | t">
         <div class="grabber"></div>
+
+        @if (refreshFailed()) {
+          <!-- The trip on screen is the last one the server sent, and the poll behind it is failing.
+               The ride is not gone, so this is a line on the sheet with a way to retry, not an error
+               screen, and it is not the connection banner: the rest of the app is still answering. -->
+          <p class="refresh-warn" role="status" data-testid="ride-refresh-failed">
+            <span>{{ 'home.refreshFailed' | t }}</span>
+            <button type="button" class="chip" data-testid="ride-refresh-retry" (click)="refreshNow()">{{ 'common.retry' | t }}</button>
+          </p>
+        }
 
         <div class="trip-head">
           <span class="live-dot" [class.on]="ride()?.status === 'ACCEPTED'" aria-hidden="true"></span>
@@ -748,6 +763,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly paying = signal(false);
   readonly payError = signal('');
   readonly cancelError = signal('');
+  readonly refreshFailed = signal(false);
   readonly preparingPayment = signal(false);
   readonly stripeSession = signal<{ clientSecret: string; publishableKey: string; paymentId: string; amount: number; currency: string } | null>(null);
   readonly paid = signal(false);
@@ -832,6 +848,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   private geo = inject(GeoService);
+  private connectivity = inject(ConnectivityService);
   @ViewChild('setter') setter?: LocationSetterComponent;
   @ViewChild('pickupSearch') pickupSearch?: PlaceSearchComponent;
   @ViewChild('destSearch') destSearch?: PlaceSearchComponent;
@@ -1319,11 +1336,41 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  refreshNow(): void {
+    const ride = this.ride();
+    if (!ride) return;
+    this.rideService.get(ride.id).subscribe({
+      next: (fresh) => {
+        this.refreshFailed.set(false);
+        this.applyRide(fresh);
+      },
+      error: () => this.refreshFailed.set(true),
+    });
+  }
+
   private startPolling(rideId: string): void {
     this.stopPolling();
-    this.pollSub = interval(3000)
-      .pipe(switchMap(() => this.rideService.get(rideId)))
-      .subscribe({ next: (ride) => this.applyRide(ride), error: () => {} });
+    // A tick that has not answered by the next one is cancelled, so a poll that hangs would leave the
+    // screen frozen with no message at all. Each tick is bounded on its own and reports the failure,
+    // which is what raises the connection banner.
+    this.pollSub = interval(POLL_INTERVAL_MS)
+      .pipe(
+        switchMap(() =>
+          this.rideService.get(rideId).pipe(
+            timeout(POLL_TIMEOUT_MS),
+            catchError(() => {
+              this.refreshFailed.set(true);
+              return EMPTY;
+            }),
+          ),
+        ),
+      )
+      .subscribe({
+        next: (ride) => {
+          this.refreshFailed.set(false);
+          this.applyRide(ride);
+        },
+      });
     // The poll is the safety net, not the carrier: the server already sends the rider a notification
     // for every ride transition, so the screen follows the trip the moment the event arrives. The
     // event itself carries the new state - re-reading the ride over REST here would put the screen

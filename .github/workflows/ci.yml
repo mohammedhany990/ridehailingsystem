@@ -160,6 +160,10 @@ jobs:
         env:
           SHOT_TOUR: "1"
         run: node journey.mjs
+      - name: Run the degraded-network checks
+        working-directory: e2e-browser
+        run: node network.mjs
+
       - name: Run the cross-user authorisation matrix
         run: ./scripts/authz-matrix.sh
 

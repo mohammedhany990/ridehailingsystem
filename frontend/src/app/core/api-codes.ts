@@ -22,6 +22,7 @@ export const API_CODES: Record<string, CodeText> = {
   AUTH_GOOGLE_LOGIN_UNAVAILABLE: { en: 'Google sign-in is unavailable right now', ar: 'تسجيل الدخول بجوجل غير متاح الآن' },
   AUTH_AVATAR_INVALID: { en: 'Use a JPG, PNG or WEBP image under 5 MB', ar: 'استخدم صورة JPG أو PNG أو WEBP أقل من 5 ميجابايت' },
   AUTH_EMAIL_SEND_FAILED: { en: 'The email could not be sent, try again', ar: 'تعذّر إرسال البريد، حاول مرة أخرى' },
+  REQUEST_TIMEOUT: { en: 'The server did not answer in time. Check your connection and try again', ar: 'لم يستجب الخادم في الوقت المناسب. تحقق من الاتصال وحاول مرة أخرى' },
   REQUEST_REJECTED: { en: 'That request could not be completed, try again', ar: 'تعذّر تنفيذ الطلب، حاول مرة أخرى' },
   VALIDATION_FAILED: { en: 'Check the fields and try again', ar: 'راجع البيانات وحاول مرة أخرى' },
   SERVER_ERROR: { en: 'Something went wrong, try again', ar: 'حدث خطأ في الخادم، حاول مرة أخرى' },
