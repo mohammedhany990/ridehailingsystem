@@ -36,6 +36,9 @@ interface TierOption {
 }
 
 const MIN_TRIP_KM = 0.1;
+// A route or a fare that never comes back leaves the rider looking at a sheet that never fills in, with
+// nothing to tap and no idea whether to wait. Both are bounded so the failure is visible and retryable.
+const FARE_TIMEOUT_MS = 10000;
 
 function straightKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const r = Math.PI / 180;
@@ -947,6 +950,14 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   confirmDestination(): void {
     const place = this.pendingDest();
     if (!place) return;
+    if (!this.pickup) {
+      // Confirming a destination without a pickup used to do nothing at all: no sheet, no message, no
+      // request. Say what is missing and put the rider back on the step that fixes it.
+      this.tripError.set('home.setPickupFirst');
+      this.stage.set('pickup');
+      this.setter?.showHint();
+      return;
+    }
     this.pendingDest.set(null);
     this.onTap({ lat: place.lat, lng: place.lng });
   }
@@ -1041,7 +1052,8 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     }
     if (this.stage() === 'dropoff') this.stage.set('vehicle');
     const { pickup, dropoff } = this;
-    this.rideService.route(pickup.lat, pickup.lng, dropoff.lat, dropoff.lng).subscribe({
+    this.rideService.route(pickup.lat, pickup.lng, dropoff.lat, dropoff.lng)
+      .pipe(timeout(FARE_TIMEOUT_MS)).subscribe({
       next: (res) => {
         const route = res?.route;
         if (!route || !(route.distanceKm >= MIN_TRIP_KM)) {
@@ -1115,7 +1127,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
           durationMin: this.routeMin() || undefined,
           promoCode,
         })
-        .pipe(catchError(() => of(undefined))),
+        .pipe(timeout(FARE_TIMEOUT_MS), catchError(() => of(undefined))),
     );
     forkJoin(calls).subscribe((estimates) => {
       this.tiers.update((list) => list.map((t, i) => ({ ...t, estimate: estimates[i] })));

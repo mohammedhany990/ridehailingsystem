@@ -185,12 +185,14 @@ async function driverSetup(p, type = 'STANDARD', tag = Date.now()) {
   await p.click('button:has-text("Continue")');
 }
 
-async function riderPickVehicle(p, type = 'STANDARD') {
+async function riderPickVehicle(p, type = 'STANDARD', { expectFare = true } = {}) {
   await p.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
   await p.click(`[data-vehicle=${type}]`);
   await p.waitForFunction(() => { const b = document.querySelector('[data-testid=vehicle-continue]'); return b && !b.disabled; }, null, { timeout: 60000 });
   await p.click('[data-testid=vehicle-continue]');
-  await p.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 1, null, { timeout: 60000 });
+  // The failure path deliberately holds the fares open, so it asks for the sheet without waiting for a
+  // price to land; every other caller still requires one.
+  if (expectFare) await p.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 1, null, { timeout: 60000 });
 }
 
 async function tapTargets(page, selector, label, min = 36) {
@@ -311,7 +313,7 @@ try {
     expect((await rider.locator('.sheet .cta').count()) === 0, 'rider: no ride can be requested for a 0 km trip');
     await shot(rider, 'rider-04b-too-close');
   }
-  // Destination search must return real places through the real backend, near the pickup.
+  // Destination search must return real places through the real backend.
   await rider.fill('#destination-search', 'Tahrir');
   await rider.waitForSelector('.search-result', { timeout: 40000 });
   const nResults = await rider.locator('.search-result').count();
@@ -320,19 +322,53 @@ try {
   const hintBox = await rider.locator('.hint-card').boundingBox();
   const searchBox = await rider.locator('app-place-search').boundingBox();
   expect(hintBox.y + hintBox.height <= searchBox.y, 'rider: hint card does not overlap the search box');
-  await rider.locator('.search-result').first().click();
-  await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 10000 });
-  expect(await rider.locator('.leaflet-marker-icon').count() >= 2, 'rider: picking a suggestion drops a marker on the place');
-  await rider.waitForTimeout(1200);
-  await shot(rider, 'rider-04c-destination-marker');
-  await rider.click('[data-testid=dest-confirm-btn]');
+  // The half of this app that had never been walked: what the rider sees when the fare does not arrive.
+  // The pricing call is held open - the same thing a bad connection does - and the fare sheet has to say
+  // so and offer a retry instead of shimmering forever with nothing to tap.
+  await rider.route('**/api/pricing/estimate', async () => { /* never answered */ });
+  // The search is proximity-ordered, so the first suggestion can be the place the pickup sits in, which
+  // the app correctly refuses as too close. Try the results in order and take the first that is a trip;
+  // waiting for the sheet or the refusal means a rejected destination reads as that, not as a timeout.
+  let confirmOutcome = 'none';
+  for (let i = 0; i < 3 && confirmOutcome !== 'vehicle'; i++) {
+    if (i > 0) {
+      await rider.fill('#destination-search', 'Tahrir');
+      await rider.waitForSelector('.search-result', { timeout: 40000 });
+    }
+    await rider.locator('.search-result').nth(i).click();
+    await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 10000 });
+    if (i === 0) {
+      expect(await rider.locator('.leaflet-marker-icon').count() >= 2, 'rider: picking a suggestion drops a marker on the place');
+      await rider.waitForTimeout(1200);
+      await shot(rider, 'rider-04c-destination-marker');
+    }
+    await rider.click('[data-testid=dest-confirm-btn]');
+    confirmOutcome = await rider.waitForFunction(() => (
+      document.querySelector('[data-testid=vehicle-sheet]') ? 'vehicle'
+        : document.querySelector('[data-testid=trip-error]') ? 'refused' : null
+    ), null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => 'timeout');
+  }
+  expect(confirmOutcome === 'vehicle',
+    `rider: a searched destination opens the vehicle sheet (${confirmOutcome})`);
   await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier').count() === 5, 'rider: vehicle choice step lists 5 vehicle types');
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
   await shot(rider, 'rider-04d-vehicle-choice');
   await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', 'rider vehicle sheet 1440x800');
-  await riderPickVehicle(rider, 'MOTO');
-  expect(await rider.locator('.tier-price strong').count() === 1, 'rider: after choosing, only that vehicle fare is shown');
+  await riderPickVehicle(rider, 'MOTO', { expectFare: false });
+  const fareError = await rider.waitForSelector('[data-testid=fare-error]', { timeout: 40000 })
+    .then(() => true).catch(() => false);
+  expect(fareError, 'rider: a fare that never comes back says so instead of shimmering forever');
+  expect(await rider.locator('[data-testid=fare-retry]').count() === 1,
+    'rider: the failed fare offers a retry');
+  await shot(rider, 'rider-04c2-fare-unavailable');
+  await rider.unroute('**/api/pricing/estimate');
+  await rider.click('[data-testid=fare-retry]');
+  const fareRecovered = await rider.waitForFunction(() =>
+    document.querySelectorAll('[data-testid=fare-error]').length === 0
+    && document.querySelectorAll('.tier-price strong').length === 1,
+  null, { timeout: 30000 }).then(() => true).catch(() => false);
+  expect(fareRecovered, 'rider: retrying once the fares come back clears the error and prices the ride');
   expectNoDriver = true;
   await rider.click('.sheet .cta');
   await rider.waitForSelector('[data-testid=request-error]', { timeout: 30000 });
