@@ -322,16 +322,20 @@ try {
   // the language the screen is in. Giza is the case that caught this - an English search was answered
   // "الجيزة", and that label then travelled to an English earnings screen.
   {
-    const asEn = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=en`);
-    const enBody = await asEn.json().catch(() => null);
-    const enNames = (enBody?.data?.results ?? []).map((r) => r.name ?? '');
-    expect(enNames.length > 0 && enNames.every((n) => !/[\u0600-\u06FF]/.test(n)),
-      `map search: an English search answers in Latin script (${enNames.join(' | ') || 'none'})`);
-    const asAr = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=ar`);
-    const arBody = await asAr.json().catch(() => null);
-    const arNames = (arBody?.data?.results ?? []).map((r) => r.name ?? '');
-    expect(arNames.length > 0 && arNames.some((n) => /[\u0600-\u06FF]/.test(n)),
-      `map search: an Arabic search answers in Arabic script (${arNames.join(' | ') || 'none'})`);
+    const searchIn = async (lang) => {
+      const res = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=${lang}`, { timeout: 60000 });
+      const text = await res.text().catch(() => '');
+      let body = null;
+      try { body = JSON.parse(text); } catch { /* reported below */ }
+      const names = (body?.data?.results ?? []).map((r) => r.name ?? '');
+      return { status: res.status(), names, text: text.slice(0, 160).replace(/\s+/g, ' ') };
+    };
+    const en = await searchIn('en');
+    expect(en.status === 200 && en.names.length > 0 && en.names.every((n) => !/[\u0600-\u06FF]/.test(n)),
+      `map search: an English search answers in Latin script (${en.status} ${en.names.join(' | ') || en.text || 'empty'})`);
+    const ar = await searchIn('ar');
+    expect(ar.status === 200 && ar.names.length > 0 && ar.names.some((n) => /[\u0600-\u06FF]/.test(n)),
+      `map search: an Arabic search answers in Arabic script (${ar.status} ${ar.names.join(' | ') || ar.text || 'empty'})`);
   }
   // Destination search must return real places through the real backend.
   await rider.fill('#destination-search', 'Tahrir');
