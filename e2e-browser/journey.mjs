@@ -322,8 +322,12 @@ try {
   // the language the screen is in. Giza is the case that caught this - an English search was answered
   // "الجيزة", and that label then travelled to an English earnings screen.
   {
+    // The API request context does not share the page's storage, so the token has to be passed: without it
+    // the gateway answers 401 and the check measures nothing.
+    const searchToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
     const searchIn = async (lang) => {
-      const res = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=${lang}`, { timeout: 60000 });
+      const res = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=${lang}`,
+        { headers: { Authorization: `Bearer ${searchToken}` }, timeout: 60000 });
       const text = await res.text().catch(() => '');
       let body = null;
       try { body = JSON.parse(text); } catch { /* reported below */ }
