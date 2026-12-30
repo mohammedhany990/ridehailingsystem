@@ -313,10 +313,8 @@ try {
     expect((await rider.locator('.sheet .cta').count()) === 0, 'rider: no ride can be requested for a 0 km trip');
     await shot(rider, 'rider-04b-too-close');
   }
-  // Destination search must return real places through the real backend. The query is deliberately a
-  // place away from the pickup: the search is proximity-ordered, so asking for the neighbourhood the
-  // pickup sits in can return the pickup itself, which the app correctly refuses as too close.
-  await rider.fill('#destination-search', 'Giza');
+  // Destination search must return real places through the real backend.
+  await rider.fill('#destination-search', 'Tahrir');
   await rider.waitForSelector('.search-result', { timeout: 40000 });
   const nResults = await rider.locator('.search-result').count();
   expect(nResults > 0, `rider: destination search shows ${nResults} places`);
@@ -324,24 +322,34 @@ try {
   const hintBox = await rider.locator('.hint-card').boundingBox();
   const searchBox = await rider.locator('app-place-search').boundingBox();
   expect(hintBox.y + hintBox.height <= searchBox.y, 'rider: hint card does not overlap the search box');
-  await rider.locator('.search-result').first().click();
-  await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 10000 });
-  expect(await rider.locator('.leaflet-marker-icon').count() >= 2, 'rider: picking a suggestion drops a marker on the place');
-  await rider.waitForTimeout(1200);
-  await shot(rider, 'rider-04c-destination-marker');
   // The half of this app that had never been walked: what the rider sees when the fare does not arrive.
   // The pricing call is held open - the same thing a bad connection does - and the fare sheet has to say
   // so and offer a retry instead of shimmering forever with nothing to tap.
   await rider.route('**/api/pricing/estimate', async () => { /* never answered */ });
-  await rider.click('[data-testid=dest-confirm-btn]');
-  // Either the sheet opens or the app refuses the trip. Waiting for both at once means a rejected
-  // destination reads as "the search returned a place too close", not as a 60s mystery.
-  const confirmOutcome = await rider.waitForFunction(() => (
-    document.querySelector('[data-testid=vehicle-sheet]') ? 'vehicle'
-      : document.querySelector('[data-testid=trip-error]') ? 'refused' : null
-  ), null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => 'timeout');
+  // The search is proximity-ordered, so the first suggestion can be the place the pickup sits in, which
+  // the app correctly refuses as too close. Try the results in order and take the first that is a trip;
+  // waiting for the sheet or the refusal means a rejected destination reads as that, not as a timeout.
+  let confirmOutcome = 'none';
+  for (let i = 0; i < 3 && confirmOutcome !== 'vehicle'; i++) {
+    if (i > 0) {
+      await rider.fill('#destination-search', 'Tahrir');
+      await rider.waitForSelector('.search-result', { timeout: 40000 });
+    }
+    await rider.locator('.search-result').nth(i).click();
+    await rider.waitForSelector('[data-testid=dest-confirm]', { timeout: 10000 });
+    if (i === 0) {
+      expect(await rider.locator('.leaflet-marker-icon').count() >= 2, 'rider: picking a suggestion drops a marker on the place');
+      await rider.waitForTimeout(1200);
+      await shot(rider, 'rider-04c-destination-marker');
+    }
+    await rider.click('[data-testid=dest-confirm-btn]');
+    confirmOutcome = await rider.waitForFunction(() => (
+      document.querySelector('[data-testid=vehicle-sheet]') ? 'vehicle'
+        : document.querySelector('[data-testid=trip-error]') ? 'refused' : null
+    ), null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => 'timeout');
+  }
   expect(confirmOutcome === 'vehicle',
-    `rider: confirming the searched destination opens the vehicle sheet (${confirmOutcome})`);
+    `rider: a searched destination opens the vehicle sheet (${confirmOutcome})`);
   await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier').count() === 5, 'rider: vehicle choice step lists 5 vehicle types');
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
