@@ -12,8 +12,9 @@ eureka:
 
   server:
     enable-self-preservation: false
-    # The server answers registry reads from a snapshot it rebuilds on a timer, 30s by default, so a
-    # deregistered instance keeps being handed out for up to that long even though it is gone. The
-    # gateway fetches every 5s and caches for 5s; this closes the third gap in the same chain.
+    # Third of the three caches described in config-repo/gateway-service.yml, and the one nobody
+    # measures: the server answers registry reads from a snapshot it rebuilds on a timer, 30s by
+    # default, so an instance it has already deregistered keeps being handed out for up to that
+    # long. A gateway fetching every 5s cannot see past it. 5s here closes the chain.
     response-cache-update-interval-ms: 5000
     eviction-interval-timer-in-ms: 5000
