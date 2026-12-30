@@ -24,6 +24,13 @@ const PASS = 'Password123!';
 const RIDER = { name: 'Journey Rider', email: `jr_${TS}@e2e.test`, phone: '+201000000001' };
 const DRIVER = { name: 'Journey Driver', email: `jd_${TS}@e2e.test`, phone: '+201000000002' };
 const CAIRO = { latitude: 30.0444, longitude: 31.2357 };
+// Seeded by auth-service's DevAdminSeeder (dev profile) from ADMIN_SEED_PASSWORD in the e2e stack.
+// The console had only ever been walked against the mock backend, so this is its first real sign-in.
+const ADMIN = {
+  email: process.env.ADMIN_SEED_EMAIL ?? 'admin@ryde.local',
+  password: process.env.ADMIN_SEED_PASSWORD ?? 'Ryde-E2E-Admin-2026!',
+  next: 'Ryde-Ops-2026!',
+};
 
 mkdirSync(SHOTS, { recursive: true });
 
@@ -39,6 +46,9 @@ let paidSeed = false;
 // that window is the restart doing what the journey asked for, and the recovery is asserted right
 // after it; a 5xx anywhere else, or any other status, is still a problem.
 let restartWindow = false;
+// Set when the rider's own page gets a 200 from /api/notifications/me after the restart: that is the
+// client being back, rather than a probe standing in for it.
+let riderNotifyAnswered = false;
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -46,6 +56,7 @@ function watch(page, label) {
     if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
+    if (label === 'rider' && r.status() === 200 && /\/api\/notifications\/me$/.test(u)) riderNotifyAnswered = true;
     const expectedRestart = restartWindow && r.status() === 503 && /\/api\/notifications/.test(u);
     if (u.includes('/api/') && r.status() >= 500 && !expectedRestart
       && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
@@ -515,6 +526,13 @@ try {
   await rider.waitForFunction(() => /RCT-/.test(document.querySelector('.paid-ok')?.textContent ?? ''), null, { timeout: 30000 });
   expect(true, 'rider: simulated test-mode payment and receipt shown');
   paidSeed = true;
+  const riderPaidText = (await rider.locator('.fare-total').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  const paidToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const paidHistory = await rider.request.get(`${BASE}/api/rides/rider/history`, {
+    headers: { Authorization: `Bearer ${paidToken}` },
+  }).then((r) => r.json()).catch(() => null);
+  const paidRide = (paidHistory?.data ?? []).find((r) => r.status === 'COMPLETED' && r.fare);
+  const paidRideId = paidRide?.id ?? '';
   expect(await rider.locator('button:has-text("Pay (test mode)")').count() === 0, 'rider: the pay button is gone once the ride is paid');
   const paymentMail = await mailFor((m) => `${m.To[0].Mailbox}@${m.To[0].Domain}` === RIDER.email
     && /payment/i.test(m.Content.Headers.Subject?.[0] ?? ''));
@@ -1270,7 +1288,11 @@ try {
   // The shift is the server's state, not the tab's. A driver who reloads while online must come back
   // online, otherwise dispatch routes requests to a phone that says it is off duty and the rider sits
   // in "Finding your driver" until the offer expires.
-  expect(await driver.locator('[data-testid=go-online]').count() === 0,
+  // The screen has to ask the server who the driver is before it can know their shift is still open,
+  // so this waits for the answer instead of reading the first frame after the reload.
+  const cameBackOnline = await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 })
+    .then(() => true).catch(() => false);
+  expect(cameBackOnline,
     'driver: reloading the page keeps an online driver online, because the shift lives on the server');
 
   // Losing the service is not the same failure as losing the network: the client comes back to a
@@ -1285,6 +1307,7 @@ try {
   expect(true, 'restart: the rider is on an accepted ride before the service goes down');
   mark('RESTART START');
   restartWindow = true;
+  riderNotifyAnswered = false;
   const restartAt = Date.now();
   let restartOk = true;
   try {
@@ -1307,18 +1330,13 @@ try {
   }
   // The window stays open until the service actually answers: docker restart returns before Spring
   // has finished booting, so a 503 a few seconds later is still the restart the journey asked for.
-  // One 200 is not "back": while Eureka still lists the instance it just replaced, the gateway
-  // load-balances between the live one and the dead one, so single requests alternate. Three
-  // consecutive answers is what says the old instance is out of the rotation.
-  const notifyToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  // The window closes on the rider's own successful notification poll, which is the client being
+  // back rather than a probe standing in for it. While Eureka still lists the instance the restart
+  // replaced the gateway splits between the live one and the dead one, so single requests alternate
+  // and a probe can succeed while the app's next poll fails.
   const notifyDeadline = Date.now() + 120000;
-  let answered = 0;
-  while (Date.now() < notifyDeadline && answered < 3) {
-    const probe = await rider.request.get(`${BASE}/api/notifications/me`, {
-      headers: { Authorization: `Bearer ${notifyToken}` },
-    }).catch(() => null);
-    answered = probe && probe.status() === 200 ? answered + 1 : 0;
-    if (answered < 3) await rider.waitForTimeout(2000);
+  while (Date.now() < notifyDeadline && !riderNotifyAnswered) {
+    await rider.waitForTimeout(2000);
   }
   restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
@@ -1358,6 +1376,81 @@ try {
   await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
   expect(true, 'dispatch: the same driver receives the next offer once their app pings again');
   await riderCancel();
+
+  // The admin console, against the real services. The only walker it had was written for the mock
+  // backend and never ran in CI, so no operator had ever signed in to the real stack.
+  const adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const admin = await adminCtx.newPage();
+  watch(admin, 'admin');
+  await admin.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+  await admin.fill('#email', ADMIN.email);
+  await admin.fill('#password', ADMIN.password);
+  await admin.click('button.submit');
+  await admin.waitForTimeout(2500);
+  if (/change-password/.test(admin.url())) {
+    expect(true, 'admin: a seeded operator lands on the forced password change');
+    await admin.fill('#current', ADMIN.password);
+    await admin.fill('#next', ADMIN.next);
+    await admin.click('[data-testid=change-password-submit]');
+    await admin.waitForTimeout(2500);
+  }
+  await admin.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+  await admin.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 30000 });
+  expect(true, 'admin: a seeded operator signs in to the real stack and the console opens');
+  // The overview draws a loading line until the stats arrive, so the figures are waited for rather
+  // than read the instant the console opens.
+  await settled(admin, () => document.querySelectorAll('.page .card .value').length >= 3,
+    'admin: the overview finishes loading its figures');
+  const overviewValues = (await admin.locator('.page .card .value').allInnerTexts()).map((v) => v.trim()).filter(Boolean);
+  const overviewNumbers = overviewValues.map((v) => Number(v.replace(/[^\d.]/g, '')));
+  expect(overviewValues.length >= 3 && overviewValues.every((v) => /\d/.test(v)),
+    `admin: the overview renders real figures (${overviewValues.slice(0, 4).join(', ')})`);
+  // Zeros on a database with rides would be a console that renders and reports nothing.
+  expect(overviewNumbers.some((n) => Number.isFinite(n) && n > 0),
+    `admin: the overview's figures are not all zero (${overviewValues.slice(0, 4).join(', ')})`);
+  await admin.screenshot({ path: `${SHOTS}/admin-01-overview-1280.png` });
+
+  await admin.click('[data-testid=admin-tab-rides]');
+  await admin.waitForSelector('[data-testid=rides-list]', { timeout: 30000 });
+  const adminRides = await admin.locator('[data-testid=rides-list] a.row').count();
+  expect(adminRides >= 4, `admin: the rides list shows the rides this journey made (${adminRides})`);
+  await admin.screenshot({ path: `${SHOTS}/admin-02-rides-1280.png` });
+
+  if (paidRideId) {
+    await admin.fill('[data-testid=filter-search]', paidRideId);
+    await admin.click('[data-testid=filter-apply]');
+    await admin.waitForTimeout(1200);
+    const found = await admin.locator('[data-testid=rides-list] a.row').count();
+    expect(found === 1, `admin: searching the ride the rider paid returns exactly it (${found})`);
+    await admin.locator('[data-testid=rides-list] a.row').first().click();
+    await admin.waitForSelector('[data-testid=ride-id]', { timeout: 30000 });
+    const adminFare = (await admin.locator('[data-testid=ride-fare]').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+    const paidNum = (riderPaidText.match(/[\d.]+/) ?? [''])[0];
+    expect(!!paidNum && adminFare.includes(paidNum),
+      `admin: the ride detail carries the fare the rider actually paid (${adminFare} vs ${riderPaidText})`);
+    const steps = await admin.locator('[data-testid=ride-timeline] li').count();
+    expect(steps >= 3, `admin: the ride detail shows the status timeline (${steps})`);
+    await admin.screenshot({ path: `${SHOTS}/admin-03-ride-detail-1280.png` });
+  }
+
+  await admin.goto(`${BASE}/admin/money`, { waitUntil: 'domcontentloaded' });
+  await admin.waitForSelector('[data-testid=money-commission-current]', { timeout: 30000 });
+  const commission = (await admin.locator('[data-testid=money-commission-current]').innerText()).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(commission), `admin: the money screen states the live commission (${commission})`);
+  await admin.screenshot({ path: `${SHOTS}/admin-04-money-1280.png` });
+
+  // The console in Arabic, right to left, and at phone width.
+  await admin.evaluate(() => { localStorage.setItem('rh.lang', 'ar'); localStorage.setItem('rh.theme', 'dark'); });
+  await admin.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+  await admin.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 30000 });
+  const adminDir = await admin.evaluate(() => document.documentElement.dir || document.body.dir);
+  expect(adminDir === 'rtl', `admin: the console renders right to left in Arabic (${adminDir})`);
+  await admin.screenshot({ path: `${SHOTS}/admin-05-overview-ar-dark-1280.png` });
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await admin.waitForTimeout(700);
+  await admin.screenshot({ path: `${SHOTS}/admin-06-overview-ar-dark-390.png` });
+  const adminHScroll = await admin.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+  expect(!adminHScroll, 'admin: the console does not scroll sideways at phone width');
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {

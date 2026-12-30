@@ -3,3 +3,10 @@ spring:
     name: auth-service
   config:
     import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8889}
+
+app:
+  dev-admin:
+    # Read by DevAdminSeeder (dev profile only). Without this binding the seeder always generated a
+    # random password, so a stack that set ADMIN_SEED_PASSWORD still had no operator anyone knew.
+    email: ${ADMIN_SEED_EMAIL:admin@ryde.local}
+    password: ${ADMIN_SEED_PASSWORD:}

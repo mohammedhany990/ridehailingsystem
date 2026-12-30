@@ -10,6 +10,9 @@ services:
 
   auth-service:
     environment:
+      # Test-only: DevAdminSeeder creates this operator on the dev profile, which is what lets the
+      # journey sign in to the admin console against the real services instead of a mock.
+      ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD:-Ryde-E2E-Admin-2026!}
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-mailhog}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-1025}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-e2e}
