@@ -481,6 +481,12 @@ try {
     problem(`rider: the screen never left the on-the-way state on the socket alone (${String(e.message).split('\n')[0]})`);
   }
   expect(followedOnSocket, 'rider: the screen leaves the on-the-way state with the REST poll aborted, so the socket carried it');
+  // The slot has two fallbacks and they are not interchangeable: before the trip starts the app is
+  // locating the driver, once it is under way the driver is in the car. A started trip that still
+  // says "Locating driver" tells the rider something the app does not mean.
+  const etaState = await rider.getAttribute('[data-testid=trip-eta]', 'data-eta-state').catch(() => null);
+  expect(etaState === 'estimate' || etaState === 'estimating',
+    `rider: a started trip never shows the pre-start ETA fallback (${etaState ?? 'missing'})`);
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
