@@ -316,6 +316,16 @@ const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
       <div class="sheet trip-sheet" role="dialog" data-testid="trip-sheet" [attr.aria-label]="statusKey() | t">
         <div class="grabber"></div>
 
+        @if (refreshFailed()) {
+          <!-- The trip on screen is the last one the server sent, and the poll behind it is failing.
+               The ride is not gone, so this is a line on the sheet with a way to retry, not an error
+               screen, and it is not the connection banner: the rest of the app is still answering. -->
+          <p class="refresh-warn" role="status" data-testid="ride-refresh-failed">
+            <span>{{ 'home.refreshFailed' | t }}</span>
+            <button type="button" class="chip" data-testid="ride-refresh-retry" (click)="refreshNow()">{{ 'common.retry' | t }}</button>
+          </p>
+        }
+
         <div class="trip-head">
           <span class="live-dot" [class.on]="ride()?.status === 'ACCEPTED'" aria-hidden="true"></span>
           <strong class="trip-status" data-testid="trip-status">{{ statusKey() | t }}</strong>
@@ -753,6 +763,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   readonly paying = signal(false);
   readonly payError = signal('');
   readonly cancelError = signal('');
+  readonly refreshFailed = signal(false);
   readonly preparingPayment = signal(false);
   readonly stripeSession = signal<{ clientSecret: string; publishableKey: string; paymentId: string; amount: number; currency: string } | null>(null);
   readonly paid = signal(false);
@@ -1325,6 +1336,18 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  refreshNow(): void {
+    const ride = this.ride();
+    if (!ride) return;
+    this.rideService.get(ride.id).subscribe({
+      next: (fresh) => {
+        this.refreshFailed.set(false);
+        this.applyRide(fresh);
+      },
+      error: () => this.refreshFailed.set(true),
+    });
+  }
+
   private startPolling(rideId: string): void {
     this.stopPolling();
     // A tick that has not answered by the next one is cancelled, so a poll that hangs would leave the
@@ -1336,13 +1359,18 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
           this.rideService.get(rideId).pipe(
             timeout(POLL_TIMEOUT_MS),
             catchError(() => {
-              this.connectivity.failed();
+              this.refreshFailed.set(true);
               return EMPTY;
             }),
           ),
         ),
       )
-      .subscribe({ next: (ride) => this.applyRide(ride) });
+      .subscribe({
+        next: (ride) => {
+          this.refreshFailed.set(false);
+          this.applyRide(ride);
+        },
+      });
     // The poll is the safety net, not the carrier: the server already sends the rider a notification
     // for every ride transition, so the screen follows the trip the moment the event arrives. The
     // event itself carries the new state - re-reading the ride over REST here would put the screen

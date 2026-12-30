@@ -199,24 +199,28 @@ await page.unroute('**/api/**');
 await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid=driver-name]', { timeout: 40000 });
 await page.route('**/api/rides/*', () => {});
-let bannerWhileHung = true;
+// A poll that hangs while the rest of the app still answers is not a dead connection, so the message
+// belongs on the ride, not in the connection banner: the ride is still there, it is just not moving.
+let noticed = true;
 try {
-  await page.waitForSelector('[data-testid=offline-banner]', { timeout: 40000 });
+  await page.waitForSelector('[data-testid=ride-refresh-failed]', { timeout: 25000 });
 } catch {
-  bannerWhileHung = false;
+  noticed = false;
 }
-expect(bannerWhileHung, 'network: a poll that never answers raises the connection banner instead of freezing silently');
+expect(noticed, 'network: a poll that never answers says so on the ride itself instead of freezing silently');
+expect(await page.locator('[data-testid=ride-refresh-retry]').count() === 1, 'network: the ride that stopped updating offers a retry');
+expect(await page.locator('[data-testid=offline-banner]').count() === 0, 'network: a stuck ride is not reported as a dead connection while the rest of the app still answers');
 expect(await page.locator('[data-testid=driver-name]').count() === 1, 'network: the hung poll keeps the last known ride on screen');
 await noRawError(page, 'network: the screen with a hung poll');
 await shot(page, 'network-04-poll-hangs');
 await page.unroute('**/api/rides/*');
-let bannerCleared = true;
+let noticeCleared = true;
 try {
-  await page.waitForSelector('[data-testid=offline-banner]', { state: 'detached', timeout: 40000 });
+  await page.waitForSelector('[data-testid=ride-refresh-failed]', { state: 'detached', timeout: 25000 });
 } catch {
-  bannerCleared = false;
+  noticeCleared = false;
 }
-expect(bannerCleared, 'network: the banner clears once the server answers again');
+expect(noticeCleared, 'network: the notice clears once the ride updates again');
 
 // 6. The browser itself goes offline.
 await context.setOffline(true);
