@@ -35,6 +35,10 @@ const expect = (cond, m) => { if (cond) note(m); else problem(m); return cond; }
 
 let expectNoDriver = false;
 let paidSeed = false;
+// True only while the journey itself has notification-service down. A 503 on its own endpoints in
+// that window is the restart doing what the journey asked for, and the recovery is asserted right
+// after it; a 5xx anywhere else, or any other status, is still a problem.
+let restartWindow = false;
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -42,7 +46,9 @@ function watch(page, label) {
     if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
-    if (u.includes('/api/') && r.status() >= 500 && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
+    const expectedRestart = restartWindow && r.status() === 503 && /\/api\/notifications/.test(u);
+    if (u.includes('/api/') && r.status() >= 500 && !expectedRestart
+      && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
   page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));
   // A map asked to draw a point it does not have throws and draws nothing. It reached the console 18
@@ -909,17 +915,20 @@ try {
     await noHScroll(rider, `profile ${tag}`);
   }
 
+  // The driver's request card is the screen a driver acts on, so it is opened on purpose and measured
+  // at every size. Measuring it only when a pending offer happened to be up meant six layout checks
+  // silently did not run on the run that merged the socket work.
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
   for (const [w, h] of VIEWPORTS) {
     const tag = `${w}x${h}`;
     await driver.setViewportSize({ width: w, height: h });
-    await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await driver.waitForSelector('.sheet, .pill', { timeout: 30000 });
     await driver.waitForTimeout(500);
     await shot(driver, `matrix-${tag}-driver-home`);
     await noHScroll(driver, `driver home ${tag}`);
-    const hasSheet = await driver.$('.sheet');
-    if (hasSheet) await noOverlapWithNav(driver, '.sheet .cta', `driver sheet ${tag}`);
+    await noOverlapWithNav(driver, '.request-card .cta', `driver request card ${tag}`);
   }
+  await riderCancel();
   await driver.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.stats', { timeout: 30000 });
   await settled(driver, () => /\d\.\d/.test(document.querySelector('.stats')?.textContent ?? ''), 'the driver rating is a figure');
@@ -1275,6 +1284,7 @@ try {
   await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 60000 });
   expect(true, 'restart: the rider is on an accepted ride before the service goes down');
   mark('RESTART START');
+  restartWindow = true;
   const restartAt = Date.now();
   let restartOk = true;
   try {
@@ -1295,6 +1305,22 @@ try {
     caughtUp = await rider.evaluate(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0);
     if (!caughtUp) await rider.waitForTimeout(2000);
   }
+  // The window stays open until the service actually answers: docker restart returns before Spring
+  // has finished booting, so a 503 a few seconds later is still the restart the journey asked for.
+  // One 200 is not "back": while Eureka still lists the instance it just replaced, the gateway
+  // load-balances between the live one and the dead one, so single requests alternate. Three
+  // consecutive answers is what says the old instance is out of the rotation.
+  const notifyToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const notifyDeadline = Date.now() + 120000;
+  let answered = 0;
+  while (Date.now() < notifyDeadline && answered < 3) {
+    const probe = await rider.request.get(`${BASE}/api/notifications/me`, {
+      headers: { Authorization: `Bearer ${notifyToken}` },
+    }).catch(() => null);
+    answered = probe && probe.status() === 200 ? answered + 1 : 0;
+    if (answered < 3) await rider.waitForTimeout(2000);
+  }
+  restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
   await shot(rider, 'rider-13-after-restart');
   mark('RESTART CAUGHT UP');
@@ -1302,6 +1328,36 @@ try {
   socketLog.slice(-30).forEach((l) => console.log(`  ${l}`));
   await driver.click('button:has-text("Complete trip")').catch(() => {});
   await driver.waitForSelector('text=Trip completed', { timeout: 60000 }).catch(() => {});
+
+  // A driver whose app stopped talking is not available, and nobody has to write them offline for
+  // that to be true. The tab goes away without going offline: dispatch must stop offering to it, and
+  // the same driver must be back the moment their app pings again.
+  await driver.click('button:has-text("Back online")').catch(() => {});
+  await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 });
+  await driver.goto('about:blank');
+  mark('GHOST START');
+  // The window is the production 90 s on purpose: shortening it for the test would leave the value
+  // that actually ships unproven, and the API-level suite seeds a driver with a single location
+  // update, so a short window made that suite refuse its own ride.
+  await rider.waitForTimeout(95000);
+  const ghostToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const ghostRes = await rider.request.post(`${BASE}/api/rides/request`, {
+    headers: { Authorization: `Bearer ${ghostToken}`, 'Content-Type': 'application/json' },
+    data: {
+      pickupLat: 30.0444, pickupLng: 31.2357, dropoffLat: 30.0444, dropoffLng: 31.2400,
+      vehicleType: 'STANDARD', searchRadiusKm: 10,
+    },
+  });
+  const ghostBody = await ghostRes.json().catch(() => null);
+  expect(ghostRes.status() === 503 || ghostBody?.code === 'RIDE_NO_DRIVER_AVAILABLE',
+    `dispatch: a driver whose app went silent is not offered the ride (${ghostRes.status()} ${ghostBody?.code ?? ''})`);
+  await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 });
+  await rider.waitForTimeout(7000);
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  expect(true, 'dispatch: the same driver receives the next offer once their app pings again');
+  await riderCancel();
 } catch (e) {
   problem('journey aborted: ' + e.message);
   for (const p of browser.contexts().flatMap((c) => c.pages())) {

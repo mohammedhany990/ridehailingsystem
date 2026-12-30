@@ -21,6 +21,7 @@ public class StaleDriverScheduler {
 
     private final DriverLocationRepository locationRepository;
     private final UserServiceClient userServiceClient;
+    private final com.ridehailing.locationservice.service.RedisLocationService redisLocationService;
 
     @org.springframework.beans.factory.annotation.Value("${app.internal-token:}")
     private String internalToken;
@@ -43,9 +44,16 @@ public class StaleDriverScheduler {
                 .map(location -> UUID.fromString(location.getDriverId()))
                 .toList();
 
-        userServiceClient.markDriversOffline(internalToken, driverIds);
+        // Taking a silent driver out of the dispatch index is enough to stop offers reaching them,
+        // and it is what the next ping undoes. Writing them offline would flip the driver's own
+        // switch while their phone is merely in a pocket, which is the opposite of what they chose.
+        driverIds.forEach(id -> redisLocationService.delete(id.toString()));
 
-        log.info("Marked {} stale drivers offline.", driverIds.size());
+        // The one status this sweep still settles is a ride nobody is driving any more: an abandoned
+        // trip must not hold the driver out of service for good.
+        userServiceClient.releaseStaleRides(internalToken, driverIds);
+
+        log.info("Dropped {} stale drivers from dispatch.", driverIds.size());
     }
 
     public void fallback(Throwable t) {

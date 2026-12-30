@@ -73,6 +73,12 @@ public class InternalDriverController {
                 UserCode.VEHICLE_TYPES, "Vehicle types", driverProfileService.vehicleTypesFor(driverIds)));
     }
 
+    @PostMapping("/release-stale")
+    public ResponseEntity<ApiResponse<String>> releaseStaleRides(@RequestBody List<UUID> driverIds) {
+        driverProfileService.releaseStaleRides(driverIds);
+        return ResponseEntity.ok(ApiResponse.success(UserCode.DRIVERS_MARKED_OFFLINE, "Abandoned rides released", "OK"));
+    }
+
     @PostMapping("/mark-offline")
     public ResponseEntity<ApiResponse<String>> markDriversOffline(@RequestBody List<UUID> driverIds) {
         driverProfileService.markDriversOffline(driverIds);
