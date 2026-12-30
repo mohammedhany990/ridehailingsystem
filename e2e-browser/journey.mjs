@@ -1424,6 +1424,10 @@ try {
     expect(found === 1, `admin: searching the ride the rider paid returns exactly it (${found})`);
     await admin.locator('[data-testid=rides-list] a.row').first().click();
     await admin.waitForSelector('[data-testid=ride-id]', { timeout: 30000 });
+    // The detail renders while the list is still animating out, so a shot taken on the first frame
+    // stacks the two views and reads as an overlap that is not there.
+    await admin.waitForFunction(() => !document.querySelector('[data-testid=rides-list]'), null, { timeout: 15000 }).catch(() => {});
+    await admin.waitForTimeout(400);
     const adminFare = (await admin.locator('[data-testid=ride-fare]').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
     const paidNum = (riderPaidText.match(/[\d.]+/) ?? [''])[0];
     expect(!!paidNum && adminFare.includes(paidNum),
