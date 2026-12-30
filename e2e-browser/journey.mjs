@@ -35,6 +35,10 @@ const expect = (cond, m) => { if (cond) note(m); else problem(m); return cond; }
 
 let expectNoDriver = false;
 let paidSeed = false;
+// True only while the journey itself has notification-service down. A 503 on its own endpoints in
+// that window is the restart doing what the journey asked for, and the recovery is asserted right
+// after it; a 5xx anywhere else, or any other status, is still a problem.
+let restartWindow = false;
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -42,7 +46,9 @@ function watch(page, label) {
     if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
-    if (u.includes('/api/') && r.status() >= 500 && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
+    const expectedRestart = restartWindow && r.status() === 503 && /\/api\/notifications/.test(u);
+    if (u.includes('/api/') && r.status() >= 500 && !expectedRestart
+      && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
   page.on('pageerror', (e) => problem(`${label}: page error ${e.message}`));
   // A map asked to draw a point it does not have throws and draws nothing. It reached the console 18
@@ -1278,6 +1284,7 @@ try {
   await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 60000 });
   expect(true, 'restart: the rider is on an accepted ride before the service goes down');
   mark('RESTART START');
+  restartWindow = true;
   const restartAt = Date.now();
   let restartOk = true;
   try {
@@ -1298,6 +1305,7 @@ try {
     caughtUp = await rider.evaluate(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0);
     if (!caughtUp) await rider.waitForTimeout(2000);
   }
+  restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
   await shot(rider, 'rider-13-after-restart');
   mark('RESTART CAUGHT UP');
