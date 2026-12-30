@@ -46,6 +46,9 @@ let paidSeed = false;
 // that window is the restart doing what the journey asked for, and the recovery is asserted right
 // after it; a 5xx anywhere else, or any other status, is still a problem.
 let restartWindow = false;
+// Set when the rider's own page gets a 200 from /api/notifications/me after the restart: that is the
+// client being back, rather than a probe standing in for it.
+let riderNotifyAnswered = false;
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -53,6 +56,7 @@ function watch(page, label) {
     if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
+    if (label === 'rider' && r.status() === 200 && /\/api\/notifications\/me$/.test(u)) riderNotifyAnswered = true;
     const expectedRestart = restartWindow && r.status() === 503 && /\/api\/notifications/.test(u);
     if (u.includes('/api/') && r.status() >= 500 && !expectedRestart
       && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
@@ -1284,7 +1288,11 @@ try {
   // The shift is the server's state, not the tab's. A driver who reloads while online must come back
   // online, otherwise dispatch routes requests to a phone that says it is off duty and the rider sits
   // in "Finding your driver" until the offer expires.
-  expect(await driver.locator('[data-testid=go-online]').count() === 0,
+  // The screen has to ask the server who the driver is before it can know their shift is still open,
+  // so this waits for the answer instead of reading the first frame after the reload.
+  const cameBackOnline = await driver.waitForSelector('[data-testid=go-offline]', { timeout: 30000 })
+    .then(() => true).catch(() => false);
+  expect(cameBackOnline,
     'driver: reloading the page keeps an online driver online, because the shift lives on the server');
 
   // Losing the service is not the same failure as losing the network: the client comes back to a
@@ -1299,6 +1307,7 @@ try {
   expect(true, 'restart: the rider is on an accepted ride before the service goes down');
   mark('RESTART START');
   restartWindow = true;
+  riderNotifyAnswered = false;
   const restartAt = Date.now();
   let restartOk = true;
   try {
@@ -1321,18 +1330,13 @@ try {
   }
   // The window stays open until the service actually answers: docker restart returns before Spring
   // has finished booting, so a 503 a few seconds later is still the restart the journey asked for.
-  // One 200 is not "back": while Eureka still lists the instance it just replaced, the gateway
-  // load-balances between the live one and the dead one, so single requests alternate. Three
-  // consecutive answers is what says the old instance is out of the rotation.
-  const notifyToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  // The window closes on the rider's own successful notification poll, which is the client being
+  // back rather than a probe standing in for it. While Eureka still lists the instance the restart
+  // replaced the gateway splits between the live one and the dead one, so single requests alternate
+  // and a probe can succeed while the app's next poll fails.
   const notifyDeadline = Date.now() + 120000;
-  let answered = 0;
-  while (Date.now() < notifyDeadline && answered < 3) {
-    const probe = await rider.request.get(`${BASE}/api/notifications/me`, {
-      headers: { Authorization: `Bearer ${notifyToken}` },
-    }).catch(() => null);
-    answered = probe && probe.status() === 200 ? answered + 1 : 0;
-    if (answered < 3) await rider.waitForTimeout(2000);
+  while (Date.now() < notifyDeadline && !riderNotifyAnswered) {
+    await rider.waitForTimeout(2000);
   }
   restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
