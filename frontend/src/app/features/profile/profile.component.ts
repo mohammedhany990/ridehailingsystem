@@ -86,7 +86,7 @@ import { I18nService } from '../../core/i18n.service';
       border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center;
       font-size: 13px; border: 2px solid var(--bg-elev);
     }
-    .link { background: none; border: none; color: var(--brand-strong); font-weight: 600; font-size: 13.5px; }
+    .link { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 10px; background: none; border: none; color: var(--brand-strong); font-weight: 600; font-size: 13.5px; }
     .error { color: var(--danger); font-size: 12.5px; margin: 0; }
     .stats { display: flex; gap: 10px; margin-bottom: 22px; }
     .stat {

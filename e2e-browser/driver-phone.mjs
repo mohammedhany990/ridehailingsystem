@@ -135,7 +135,11 @@ async function measure(page, label) {
     const wide = [];
     const small = [];
     const clipped = [];
+    // The map is a third-party widget: its tiles are larger than the viewport on purpose and its zoom
+    // and attribution controls are Leaflet's, not ours. Its labels are map data, not interface text.
+    const inMap = (el) => !!(el.closest('.map-host') || el.classList.contains('leaflet-container'));
     for (const el of Array.from(document.querySelectorAll('body *'))) {
+      if (inMap(el)) continue;
       const style = getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
       const r = el.getBoundingClientRect();
@@ -159,8 +163,11 @@ async function measure(page, label) {
       wide: wide.slice(0, 6),
       small: small.slice(0, 6),
       clipped: clipped.slice(0, 6),
-      arabicInEnglish: null,
-      text: document.body.innerText.slice(0, 4000),
+      text: (() => {
+        const copy = document.body.cloneNode(true);
+        copy.querySelectorAll('.map-host').forEach((n) => n.remove());
+        return copy.innerText.slice(0, 4000);
+      })(),
     };
   });
   expect(m.scrollWidth <= m.clientWidth + 1, `${label}: no horizontal scroll (${m.scrollWidth}/${m.clientWidth})`);

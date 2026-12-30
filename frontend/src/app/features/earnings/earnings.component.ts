@@ -293,11 +293,11 @@ const NO_TOTALS: EarningsTotals = {
     .titles h1 { font-size: 26px; letter-spacing: -0.03em; margin: 0; }
     .range { margin: 4px 0 0; font-size: 13px; color: var(--text-dim); }
     .periods {
-      display: flex; gap: 4px; padding: 4px; border-radius: 999px;
-      background: var(--bg-card); border: 1px solid var(--line); overflow-x: auto;
+      display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--radius-md);
+      background: var(--bg-card); border: 1px solid var(--line);
     }
     .period {
-      flex: 1; border: 0; background: none; color: var(--text-dim);
+      flex: 1 1 auto; min-height: 36px; border: 0; background: none; color: var(--text-dim);
       padding: 8px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 650; white-space: nowrap;
       transition: background var(--dur-fast), color var(--dur-fast);
     }
