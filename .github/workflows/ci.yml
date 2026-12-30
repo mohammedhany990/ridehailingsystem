@@ -167,6 +167,10 @@ jobs:
       - name: Run the cross-user authorisation matrix
         run: ./scripts/authz-matrix.sh
 
+      - name: Run the driver's phone-width walk
+        working-directory: e2e-browser
+        run: node driver-phone.mjs
+
       - name: Load test (k6)
         continue-on-error: true
         run: |
