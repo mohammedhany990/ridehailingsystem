@@ -185,12 +185,14 @@ async function driverSetup(p, type = 'STANDARD', tag = Date.now()) {
   await p.click('button:has-text("Continue")');
 }
 
-async function riderPickVehicle(p, type = 'STANDARD') {
+async function riderPickVehicle(p, type = 'STANDARD', { expectFare = true } = {}) {
   await p.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
   await p.click(`[data-vehicle=${type}]`);
   await p.waitForFunction(() => { const b = document.querySelector('[data-testid=vehicle-continue]'); return b && !b.disabled; }, null, { timeout: 60000 });
   await p.click('[data-testid=vehicle-continue]');
-  await p.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 1, null, { timeout: 60000 });
+  // The failure path deliberately holds the fares open, so it asks for the sheet without waiting for a
+  // price to land; every other caller still requires one.
+  if (expectFare) await p.waitForFunction(() => document.querySelectorAll('.tier-price strong').length >= 1, null, { timeout: 60000 });
 }
 
 async function tapTargets(page, selector, label, min = 36) {
@@ -345,7 +347,7 @@ try {
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
   await shot(rider, 'rider-04d-vehicle-choice');
   await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', 'rider vehicle sheet 1440x800');
-  await riderPickVehicle(rider, 'MOTO');
+  await riderPickVehicle(rider, 'MOTO', { expectFare: false });
   const fareError = await rider.waitForSelector('[data-testid=fare-error]', { timeout: 40000 })
     .then(() => true).catch(() => false);
   expect(fareError, 'rider: a fare that never comes back says so instead of shimmering forever');
