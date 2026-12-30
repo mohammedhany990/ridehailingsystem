@@ -12,15 +12,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import java.security.SecureRandom;
 
 @Slf4j
 @Component
 @Profile("dev")
 @RequiredArgsConstructor
 public class DevAdminSeeder implements ApplicationRunner {
-
-    private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -36,34 +33,26 @@ public class DevAdminSeeder implements ApplicationRunner {
         if (userRepository.countByRole(Role.ADMIN) > 0) {
             return;
         }
-        boolean generated = configuredPassword == null || configuredPassword.isBlank();
-        String password = generated ? generatePassword() : configuredPassword;
+        // No configured password, no operator: a generated password ends up in the log, and a log line
+        // is not a secret store - it is a terminal, a CI artifact and whatever the reader pastes when
+        // they ask for help. Anyone who wants a local operator sets ADMIN_SEED_PASSWORD.
+        if (configuredPassword == null || configuredPassword.isBlank()) {
+            log.warn("No ADMIN_SEED_PASSWORD configured, so no local operator was created.");
+            return;
+        }
 
         userRepository.save(User.builder()
                 .name("Dev Admin")
                 .email(email)
                 .phone("+201000000000")
-                .password(passwordEncoder.encode(password))
+                .password(passwordEncoder.encode(configuredPassword))
                 .role(Role.ADMIN)
                 .enabled(true)
                 .mustChangePassword(true)
                 .build());
 
-        if (generated) {
-            log.warn("DEV PROFILE ONLY: created the local admin {} with the one-time password {}. "
-                    + "It must be changed on first sign-in and never exists outside the dev profile.", email, password);
-        } else {
-            log.warn("DEV PROFILE ONLY: created the local admin {} from ADMIN_SEED_PASSWORD. "
-                    + "It must be changed on first sign-in and never exists outside the dev profile.", email);
-        }
+        log.info("DEV PROFILE ONLY: created the local operator {} from ADMIN_SEED_PASSWORD. "
+                + "It must be changed on first sign-in and never exists outside the dev profile.", email);
     }
 
-    private String generatePassword() {
-        SecureRandom random = new SecureRandom();
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < 18; i++) {
-            out.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
-        }
-        return out.toString();
-    }
 }
