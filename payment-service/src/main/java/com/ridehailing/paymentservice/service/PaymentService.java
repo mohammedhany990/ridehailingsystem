@@ -267,10 +267,10 @@ public class PaymentService {
 
     @Transactional
     public Payment refreshFromGateway(UUID paymentId, UUID riderId) {
+        Payment payment = findOwned(paymentId, riderId);
         if (!stripeGateway.enabled()) {
             throw new IllegalStateException("Status refresh is only available with a live Stripe key");
         }
-        Payment payment = findOwned(paymentId, riderId);
         String intentId = payment.getStripePaymentIntentId();
         if (intentId == null || intentId.isBlank()) {
             throw new IllegalStateException("Payment has no Stripe intent yet");

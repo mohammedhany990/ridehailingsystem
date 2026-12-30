@@ -129,9 +129,8 @@ public class RideService {
 
         Ride ride = findRide(rideId);
 
-        if (ride.getStatus() == RideStatus.REQUESTED
-                && ride.getDriverId() == null
-                && !dispatchService.isOffered(rideId, request.getDriverId())) {
+        boolean assignedDriver = request.getDriverId().equals(ride.getDriverId());
+        if (!assignedDriver && !dispatchService.isOffered(rideId, request.getDriverId())) {
             throw new ForbiddenRideAccessException("This ride was not offered to you");
         }
 
