@@ -312,11 +312,15 @@ const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
           <span class="live-dot" [class.on]="ride()?.status === 'ACCEPTED'" aria-hidden="true"></span>
           <strong class="trip-status" data-testid="trip-status">{{ statusKey() | t }}</strong>
           @if (etaMin() !== null) {
-            <span class="trip-eta" data-testid="trip-eta">{{ etaMin() | number: '1.0-0' }} {{ (ride()?.status === 'IN_PROGRESS' ? 'home.minRemaining' : 'home.eta') | t }}</span>
+            <span class="trip-eta" data-testid="trip-eta" data-eta-state="estimate">{{ etaMin() | number: '1.0-0' }} {{ (ride()?.status === 'IN_PROGRESS' ? 'home.minRemaining' : 'home.eta') | t }}</span>
           } @else {
             <!-- The driver's position has not arrived yet. The slot says so in the interface language
-                 instead of leaving a gap or a zero: the rider is owed a reason, not a blank. -->
-            <span class="trip-eta" data-testid="trip-eta">{{ 'home.locatingDriver' | t }}</span>
+                 instead of leaving a gap or a zero: the rider is owed a reason, not a blank. The two
+                 reasons are not the same one: before the trip starts the app is locating the driver,
+                 and once it is under way the driver is in the car, so "Locating driver" there would
+                 say something the app does not mean. -->
+            <span class="trip-eta" data-testid="trip-eta"
+                  [attr.data-eta-state]="ride()?.status === 'IN_PROGRESS' ? 'estimating' : 'locating'">{{ (ride()?.status === 'IN_PROGRESS' ? 'home.estimatingTime' : 'home.locatingDriver') | t }}</span>
           }
         </div>
 
