@@ -182,10 +182,15 @@ for (const lang of ['en', 'ar']) {
     }, [lang, theme]);
     await login(page);
 
+    // The shift has to be live in the app before the ride is requested: dispatch only offers to a
+    // driver whose app has pinged recently, and the app starts pinging when it renders the online
+    // state, which is after this page load and not before it.
     await goOnline();
+    await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid=go-offline]', { timeout: 40000 }).catch(() => {});
+    await page.waitForTimeout(6000);
     let ride = await requestRide();
 
-    await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     let offered = true;
     try {
       await page.waitForSelector('[data-testid=accept-request]', { timeout: 40000 });
@@ -203,6 +208,11 @@ for (const lang of ['en', 'ar']) {
       } catch {
         offered = false;
       }
+    }
+    if (!offered) {
+      const pending = await api(`/api/rides/driver/${driverAuth.id}/pending`, { token: driverAuth.token });
+      const rideState = await api(`/api/rides/${ride.id}`, { token: riderAuth.token });
+      console.log(`DIAG ${tag}: pending=${pending.status} ${pending.text.slice(0, 200)} ride=${rideState.status} ${rideState.text.slice(0, 200)}`);
     }
     expect(offered, `${tag}: the offer reaches the driver's screen`);
     if (!offered) {
