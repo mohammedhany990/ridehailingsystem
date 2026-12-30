@@ -1385,6 +1385,9 @@ try {
   // replaced until its own cache, its registry fetch and Eureka's snapshot have all rolled over. That
   // tail is measured here rather than guessed - three restarts, each timed from the restart to the last
   // notification 503 - and the section ends one stated margin after the longest of them.
+  // Measured on main cb1cdac, three restarts in one run: 10.9s, 4.5s, 16.1s. The margin is 10s over the
+  // longest of them, so the rule resumes after the slowest tail this run actually saw rather than after a
+  // number picked in advance. Every run prints its own three tails.
   const RESTART_QUIET_MS = 12000;
   const RESTART_MARGIN_MS = 10000;
   const restartTails = [];
