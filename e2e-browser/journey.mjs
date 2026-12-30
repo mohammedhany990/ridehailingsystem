@@ -1393,8 +1393,9 @@ try {
   await admin.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
   await admin.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 30000 });
   expect(true, 'admin: a seeded operator signs in to the real stack and the console opens');
-  const overviewText = (await admin.locator('.content, main').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
-  expect(/\d/.test(overviewText), 'admin: the overview renders real figures');
+  const overviewValues = (await admin.locator('.page .card .value').allInnerTexts()).map((v) => v.trim()).filter(Boolean);
+  expect(overviewValues.length >= 3 && overviewValues.every((v) => /\d/.test(v)),
+    `admin: the overview renders real figures (${overviewValues.slice(0, 4).join(', ')})`);
   await admin.screenshot({ path: `${SHOTS}/admin-01-overview-1280.png` });
 
   await admin.click('[data-testid=admin-tab-rides]');
