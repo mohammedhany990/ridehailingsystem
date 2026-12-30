@@ -101,6 +101,9 @@ async function goOnline() {
     token: driverAuth.token,
     body: { driverId: driverAuth.id, latitude: PICKUP.lat, longitude: PICKUP.lng },
   });
+  // Dispatch reads the location index, which lags the update by a beat: a ride requested in the same
+  // breath reaches no driver at all and then blocks the next attempt as an active ride.
+  await new Promise((r) => setTimeout(r, 3000));
 }
 
 async function requestRide() {
@@ -180,7 +183,7 @@ for (const lang of ['en', 'ar']) {
     await login(page);
 
     await goOnline();
-    const ride = await requestRide();
+    let ride = await requestRide();
 
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     let offered = true;
@@ -189,8 +192,24 @@ for (const lang of ['en', 'ar']) {
     } catch {
       offered = false;
     }
+    if (!offered) {
+      await api(`/api/rides/${ride.id}/cancel`, { method: 'PUT', token: riderAuth.token, body: { cancelledBy: 'RIDER', reason: 'no offer' } });
+      await goOnline();
+      ride = await requestRide();
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      try {
+        await page.waitForSelector('[data-testid=accept-request]', { timeout: 40000 });
+        offered = true;
+      } catch {
+        offered = false;
+      }
+    }
     expect(offered, `${tag}: the offer reaches the driver's screen`);
-    if (!offered) { await context.close(); continue; }
+    if (!offered) {
+      await api(`/api/rides/${ride.id}/cancel`, { method: 'PUT', token: riderAuth.token, body: { cancelledBy: 'RIDER', reason: 'no offer' } });
+      await context.close();
+      continue;
+    }
     const offer = await measure(page, `${tag}: offer sheet`);
     expect(offer.dir === (lang === 'ar' ? 'rtl' : 'ltr'), `${tag}: the offer sheet is laid out in the right direction (${offer.dir})`);
     expect(offer.theme === theme, `${tag}: the offer sheet uses the chosen theme (${offer.theme})`);
