@@ -678,8 +678,7 @@ try {
   expect(fromPoll, 'driver: the poll alone carries a completion to the driver screen, with the socket aborted');
   await shot(driver, 'driver-11e-completed-from-poll');
   await driver.unroute('**/ws/notifications/**');
-  await driver.reload({ waitUntil: 'domcontentloaded' });
-  await driver.waitForSelector('[data-testid=go-offline], .locate-btn', { timeout: 30000 }).catch(() => {});
+  // Left on the completed screen, which is where the next section expects to find the driver.
   // The receipt carries the money as well as the reason: the fare the driver was shown for the same
   // ride. A receipt with no total is what the screen showed when the socket carried the completion
   // and the poll had already stopped.
