@@ -35,6 +35,12 @@ public class DriverProfileController {
     ) {
 
         UUID userId = jwtUtils.getUserId(jwt);
+        // The role is fixed when the account is created: a rider account that could register a driver
+        // profile would be offered rides while its own token says it may not drive them.
+        if (!"DRIVER".equals(jwt.getClaimAsString("role"))) {
+            throw new com.ridehailing.userservice.exception.DriverRoleRequiredException(
+                    "Only a driver account can register a driver profile");
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(driverProfileService.registerDriverProfile(userId, request));

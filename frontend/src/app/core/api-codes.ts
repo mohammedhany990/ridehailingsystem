@@ -28,6 +28,7 @@ export const API_CODES: Record<string, CodeText> = {
   SERVER_ERROR: { en: 'Something went wrong, try again', ar: 'حدث خطأ في الخادم، حاول مرة أخرى' },
   USER_DRIVER_PROFILE_ALREADY_EXISTS: { en: 'You already have a driver profile', ar: 'لديك ملف سائق بالفعل' },
   USER_DRIVER_PROFILE_NOT_FOUND: { en: 'Complete your driver profile first', ar: 'أكمل ملف السائق أولاً' },
+  USER_DRIVER_ROLE_REQUIRED: { en: 'Only a driver account can do that', ar: 'هذا متاح لحسابات السائقين فقط' },
   USER_DRIVER_STATE_INVALID: { en: 'That action is not allowed in your current state', ar: 'هذا الإجراء غير متاح في حالتك الحالية' },
   USER_LICENSE_NUMBER_ALREADY_EXISTS: { en: 'This licence number is already registered', ar: 'رقم الرخصة مسجل بالفعل' },
   USER_PLATE_NUMBER_ALREADY_EXISTS: { en: 'This plate number is already registered', ar: 'رقم اللوحة مسجل بالفعل' },
