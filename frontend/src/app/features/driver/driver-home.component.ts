@@ -918,6 +918,14 @@ export class DriverHomeComponent implements OnInit, AfterViewInit, OnDestroy {
               this.cancelledNoticeFor = cancelledId;
               this.toasts.show({ body: this.i18n.t('drv.riderCancelled'), tone: 'notice', testId: 'driver-notice', durationMs: 12000 });
             }
+          } else if (latest.status === 'COMPLETED') {
+            // The trip ended and this poll is the first the driver's screen hears of it - the socket can
+            // be down, or the completion can come from the office rather than from this driver's own call.
+            // A cancellation was already handled here; a completion used to fall through and leave the
+            // driver staring at a trip that was over.
+            this.activeRide.set(latest);
+            this.clearRoutes();
+            this.stage.set('completed');
           }
           return;
         }
