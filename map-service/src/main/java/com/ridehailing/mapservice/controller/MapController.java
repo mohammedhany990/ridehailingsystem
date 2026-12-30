@@ -46,7 +46,11 @@ public class MapController {
             @RequestParam @NotBlank @Size(min = 2, max = 120) String q,
             @RequestParam(defaultValue = "5") @Min(1) @Max(8) int limit,
             @RequestParam(required = false) @Min(-90) @Max(90) Double lat,
-            @RequestParam(required = false) @Min(-180) @Max(180) Double lng
+            @RequestParam(required = false) @Min(-180) @Max(180) Double lng,
+            // The search endpoint never took a language at all: the client sent lang=en and the service
+            // answered in whatever script the provider returned, which is how an English search for Giza
+            // came back as "الجيزة" and then travelled to an English screen.
+            @RequestParam(required = false) @Pattern(regexp = "(?i)en|ar|de|fr|it", message = "Unsupported language") String lang
     ) {
 
         return ApiResponse.success(MapCode.PLACES_FOUND, "Places found", PlaceSearchResponse.builder()
