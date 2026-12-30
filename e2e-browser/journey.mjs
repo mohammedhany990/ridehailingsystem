@@ -1305,6 +1305,17 @@ try {
     caughtUp = await rider.evaluate(() => document.querySelectorAll('[data-testid=cancel-ride]').length === 0);
     if (!caughtUp) await rider.waitForTimeout(2000);
   }
+  // The window stays open until the service actually answers: docker restart returns before Spring
+  // has finished booting, so a 503 a few seconds later is still the restart the journey asked for.
+  const notifyToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const notifyDeadline = Date.now() + 120000;
+  while (Date.now() < notifyDeadline) {
+    const probe = await rider.request.get(`${BASE}/api/notifications/me`, {
+      headers: { Authorization: `Bearer ${notifyToken}` },
+    }).catch(() => null);
+    if (probe && probe.status() === 200) break;
+    await rider.waitForTimeout(2000);
+  }
   restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
   await shot(rider, 'rider-13-after-restart');
