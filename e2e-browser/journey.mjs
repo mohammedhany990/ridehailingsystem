@@ -326,10 +326,16 @@ try {
   await rider.waitForTimeout(1200);
   await shot(rider, 'rider-04c-destination-marker');
   // The half of this app that had never been walked: what the rider sees when the fare does not arrive.
-  // The pricing call is held open - the same thing a bad connection does - and the sheet has to say so
-  // and offer a retry instead of shimmering forever with nothing to tap.
+  // The pricing call is held open - the same thing a bad connection does - and the fare sheet has to say
+  // so and offer a retry instead of shimmering forever with nothing to tap.
   await rider.route('**/api/pricing/estimate', async () => { /* never answered */ });
   await rider.click('[data-testid=dest-confirm-btn]');
+  await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
+  expect(await rider.locator('[data-testid=vehicle-sheet] .tier').count() === 5, 'rider: vehicle choice step lists 5 vehicle types');
+  expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
+  await shot(rider, 'rider-04d-vehicle-choice');
+  await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', 'rider vehicle sheet 1440x800');
+  await riderPickVehicle(rider, 'MOTO');
   const fareError = await rider.waitForSelector('[data-testid=fare-error]', { timeout: 40000 })
     .then(() => true).catch(() => false);
   expect(fareError, 'rider: a fare that never comes back says so instead of shimmering forever');
@@ -340,16 +346,9 @@ try {
   await rider.click('[data-testid=fare-retry]');
   const fareRecovered = await rider.waitForFunction(() =>
     document.querySelectorAll('[data-testid=fare-error]').length === 0
-    && document.querySelectorAll('[data-testid=vehicle-sheet] .shimmer').length === 0,
+    && document.querySelectorAll('.tier-price strong').length === 1,
   null, { timeout: 30000 }).then(() => true).catch(() => false);
-  expect(fareRecovered, 'rider: retrying once the fares come back clears the error and fills the sheet');
-  await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
-  expect(await rider.locator('[data-testid=vehicle-sheet] .tier').count() === 5, 'rider: vehicle choice step lists 5 vehicle types');
-  expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
-  await shot(rider, 'rider-04d-vehicle-choice');
-  await noOverlapWithNav(rider, '[data-testid=vehicle-continue]', 'rider vehicle sheet 1440x800');
-  await riderPickVehicle(rider, 'MOTO');
-  expect(await rider.locator('.tier-price strong').count() === 1, 'rider: after choosing, only that vehicle fare is shown');
+  expect(fareRecovered, 'rider: retrying once the fares come back clears the error and prices the ride');
   expectNoDriver = true;
   await rider.click('.sheet .cta');
   await rider.waitForSelector('[data-testid=request-error]', { timeout: 30000 });
