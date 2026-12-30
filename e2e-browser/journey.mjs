@@ -49,6 +49,13 @@ let restartWindow = false;
 // Set when the rider's own page gets a 200 from /api/notifications/me after the restart: that is the
 // client being back, rather than a probe standing in for it.
 let riderNotifyAnswered = false;
+// When the rider's own page last got a 503 from the notification service. The restart window stays
+// open until this has been quiet for one Eureka client refresh: the gateway keeps listing the
+// instance the restart replaced for that long, so it alternates 200/503 on the same endpoint.
+let lastNotifyFailureAt = 0;
+// The origin the rider page itself calls the gateway on, taken from a real request rather than
+// assumed, so the post-restart probe below asks the same endpoint the app does.
+let gatewayOrigin = '';
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -57,6 +64,8 @@ function watch(page, label) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
     if (label === 'rider' && r.status() === 200 && /\/api\/notifications\/me$/.test(u)) riderNotifyAnswered = true;
+    if (r.status() === 503 && /\/api\/notifications/.test(u)) lastNotifyFailureAt = Date.now();
+    if (label === 'rider' && !gatewayOrigin && u.includes('/api/')) gatewayOrigin = new URL(u).origin;
     const expectedRestart = restartWindow && r.status() === 503 && /\/api\/notifications/.test(u);
     if (u.includes('/api/') && r.status() >= 500 && !expectedRestart
       && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
@@ -1308,6 +1317,7 @@ try {
   mark('RESTART START');
   restartWindow = true;
   riderNotifyAnswered = false;
+  lastNotifyFailureAt = 0;
   const restartAt = Date.now();
   let restartOk = true;
   try {
@@ -1338,8 +1348,24 @@ try {
   while (Date.now() < notifyDeadline && !riderNotifyAnswered) {
     await rider.waitForTimeout(2000);
   }
+  // One successful poll is not the alternation ending. On main f57b98c a 200 closed the window at
+  // 455s and the rider's own next poll was answered 503 at 470s, because Eureka still listed the
+  // instance the restart replaced. The window therefore closes only after a successful poll and a
+  // quiet period of one Eureka client refresh (30s) with no notification 503, and the rider's own
+  // endpoint is then required to answer 200 rather than merely stay silent.
+  const NOTIFY_QUIET_MS = 30000;
+  while (Date.now() < restartDeadline && Date.now() - lastNotifyFailureAt < NOTIFY_QUIET_MS) {
+    await rider.waitForTimeout(2000);
+  }
   restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
+  const notifyAfter = await rider.evaluate(async (origin) => {
+    const token = window.localStorage.getItem('rh.access_token');
+    const res = await fetch(origin + '/api/notifications/me', { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    return res.status;
+  }, gatewayOrigin).catch(() => 0);
+  expect(notifyAfter === 200,
+    `restart: the rider's own notification endpoint answers 200 once the window is over (${notifyAfter})`);
   await shot(rider, 'rider-13-after-restart');
   mark('RESTART CAUGHT UP');
   console.log(`SOCKET LOG (restart, last 30 of ${socketLog.length}):`);
