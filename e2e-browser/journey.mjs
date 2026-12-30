@@ -646,6 +646,39 @@ try {
   await rider.waitForSelector('[data-testid=ended-early-rider]', { timeout: 90000 });
   const riderNote = (await rider.locator('[data-testid=ended-early-rider]').innerText()).replace(/\s+/g, ' ').trim();
   expect(/Breakdown/i.test(riderNote), `rider: the receipt says why the trip ended early ("${riderNote}")`);
+  // The completion has to reach the driver's screen even when the socket is not there to carry it: the
+  // office can end a trip, and a phone on a bad network has no socket half the time. Here the end-early
+  // call is made from outside the page and the page's socket is aborted, so the 15s poll is the only
+  // thing that can move the screen.
+  // The driver is on the completed screen from the ride above, where no offer can reach them: reload
+  // first, so this ride starts from the same place a working shift would.
+  await driver.reload({ waitUntil: 'domcontentloaded' });
+  await driver.waitForSelector('[data-testid=go-offline], .locate-btn', { timeout: 30000 });
+  await driver.route('**/ws/notifications/**', (r) => r.abort());
+  await requestStandardRide();
+  await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
+  await driver.click('.request-card .cta');
+  await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
+  await driver.click('button:has-text("Start trip")');
+  await driver.waitForSelector('[data-testid=end-early]', { timeout: 30000 });
+  const riderTok = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+  const driverTok = await driver.evaluate(() => localStorage.getItem('rh.access_token'));
+  const liveHistory = await rider.request.get(`${BASE}/api/rides/rider/history`, {
+    headers: { Authorization: `Bearer ${riderTok}` },
+  }).then((r) => r.json()).catch(() => null);
+  const liveId = (liveHistory?.data ?? []).find((x) => x.status === 'IN_PROGRESS')?.id;
+  expect(!!liveId, `driver: the live trip is on the server before the office ends it (${liveId ?? 'none'})`);
+  const officeEnd = await driver.request.put(`${BASE}/api/rides/${liveId}/end-early`, {
+    headers: { Authorization: `Bearer ${driverTok}` },
+    data: { reason: 'ROAD_CLOSED' },
+  });
+  expect(officeEnd.status() === 200, `driver: an early end made outside the page is accepted (${officeEnd.status()})`);
+  const fromPoll = await driver.waitForSelector('[data-testid=ended-early-note]', { timeout: 45000 })
+    .then(() => true).catch(() => false);
+  expect(fromPoll, 'driver: the poll alone carries a completion to the driver screen, with the socket aborted');
+  await shot(driver, 'driver-11e-completed-from-poll');
+  await driver.unroute('**/ws/notifications/**');
+  // Left on the completed screen, which is where the next section expects to find the driver.
   // The receipt carries the money as well as the reason: the fare the driver was shown for the same
   // ride. A receipt with no total is what the screen showed when the socket carried the completion
   // and the poll had already stopped.
