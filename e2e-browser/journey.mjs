@@ -1330,6 +1330,10 @@ try {
     if (!caughtUp) await rider.waitForTimeout(2000);
   }
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
+  // The section ends when the app is back, not when the process is: the gateway hands out the instance
+  // it replaced for a few seconds after it has gone, and the rider's next poll can land in that gap.
+  // One settle, no conditions, and the rule resumes after it.
+  await rider.waitForTimeout(15000);
   restartSection = false;
   await shot(rider, 'rider-13-after-restart');
   mark('RESTART CAUGHT UP');

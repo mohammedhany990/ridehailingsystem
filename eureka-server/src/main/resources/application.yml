@@ -12,3 +12,8 @@ eureka:
 
   server:
     enable-self-preservation: false
+    # The server answers registry reads from a snapshot it rebuilds on a timer, 30s by default, so a
+    # deregistered instance keeps being handed out for up to that long even though it is gone. The
+    # gateway fetches every 5s and caches for 5s; this closes the third gap in the same chain.
+    response-cache-update-interval-ms: 5000
+    eviction-interval-timer-in-ms: 5000
