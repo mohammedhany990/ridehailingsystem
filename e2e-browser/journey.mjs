@@ -650,6 +650,10 @@ try {
   // office can end a trip, and a phone on a bad network has no socket half the time. Here the end-early
   // call is made from outside the page and the page's socket is aborted, so the 15s poll is the only
   // thing that can move the screen.
+  // The driver is on the completed screen from the ride above, where no offer can reach them: reload
+  // first, so this ride starts from the same place a working shift would.
+  await driver.reload({ waitUntil: 'domcontentloaded' });
+  await driver.waitForSelector('[data-testid=go-offline], .locate-btn', { timeout: 30000 });
   await driver.route('**/ws/notifications/**', (r) => r.abort());
   await requestStandardRide();
   await driver.waitForSelector('.request-card .cta', { timeout: 90000 });
@@ -675,7 +679,7 @@ try {
   await shot(driver, 'driver-11e-completed-from-poll');
   await driver.unroute('**/ws/notifications/**');
   await driver.reload({ waitUntil: 'domcontentloaded' });
-  await driver.waitForSelector('.driver-shell, [data-testid=go-offline], .locate-btn', { timeout: 30000 }).catch(() => {});
+  await driver.waitForSelector('[data-testid=go-offline], .locate-btn', { timeout: 30000 }).catch(() => {});
   // The receipt carries the money as well as the reason: the fare the driver was shown for the same
   // ride. A receipt with no total is what the screen showed when the socket carried the completion
   // and the poll had already stopped.
