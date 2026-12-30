@@ -40,8 +40,10 @@ const MIN_TRIP_KM = 0.1;
 // A route or a fare that never comes back leaves the rider looking at a sheet that never fills in, with
 // nothing to tap and no idea whether to wait. Both are bounded so the failure is visible and retryable.
 const FARE_TIMEOUT_MS = 10000;
-// Two failed ticks in a row raise the connection banner, so this is a few seconds, not the poll interval.
-const POLL_TIMEOUT_MS = 6000;
+// Each tick is bounded below the interval: switchMap replaces a tick that is still in flight, so a
+// deadline longer than the interval would never be reached and a hung poll would stay silent.
+const POLL_INTERVAL_MS = 3000;
+const POLL_TIMEOUT_MS = 2500;
 
 function straightKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const r = Math.PI / 180;
@@ -1328,7 +1330,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     // A tick that has not answered by the next one is cancelled, so a poll that hangs would leave the
     // screen frozen with no message at all. Each tick is bounded on its own and reports the failure,
     // which is what raises the connection banner.
-    this.pollSub = interval(3000)
+    this.pollSub = interval(POLL_INTERVAL_MS)
       .pipe(
         switchMap(() =>
           this.rideService.get(rideId).pipe(
