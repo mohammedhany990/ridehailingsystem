@@ -8,6 +8,7 @@ import com.ridehailing.rideservice.dto.TrailResponse;
 import com.ridehailing.rideservice.entity.Ride;
 import com.ridehailing.rideservice.entity.RideStatus;
 import com.ridehailing.rideservice.entity.TripBreadcrumb;
+import com.ridehailing.rideservice.exception.ForbiddenRideAccessException;
 import com.ridehailing.rideservice.exception.InvalidRideStateException;
 import com.ridehailing.rideservice.exception.RideNotFoundException;
 import com.ridehailing.rideservice.repository.RideRepository;
@@ -28,9 +29,11 @@ public class TripTrailService {
     private final RideRepository rideRepository;
     private final TripBreadcrumbRepository breadcrumbRepository;
 
-    public ApiResponse<Void> addBreadcrumb(UUID rideId, BreadcrumbRequest request) {
-        Ride ride = rideRepository.findById(rideId)
-                .orElseThrow(() -> new RideNotFoundException("Ride not found"));
+    public ApiResponse<Void> addBreadcrumb(UUID rideId, UUID callerId, BreadcrumbRequest request) {
+        Ride ride = findRide(rideId);
+        if (!callerId.equals(ride.getDriverId())) {
+            throw new ForbiddenRideAccessException("Only the assigned driver can record this ride's trail");
+        }
 
         if (ride.getStatus() != RideStatus.ACCEPTED && ride.getStatus() != RideStatus.IN_PROGRESS) {
             throw new InvalidRideStateException(
@@ -47,9 +50,12 @@ public class TripTrailService {
         return ApiResponse.success(RideCode.BREADCRUMB_RECORDED, "Breadcrumb recorded", null);
     }
 
-    public ApiResponse<TrailResponse> getTrail(UUID rideId) {
-        Ride ride = rideRepository.findById(rideId)
-                .orElseThrow(() -> new RideNotFoundException("Ride not found"));
+    public ApiResponse<TrailResponse> getTrail(UUID rideId, UUID callerId) {
+        Ride ride = findRide(rideId);
+        boolean participant = callerId.equals(ride.getRiderId()) || callerId.equals(ride.getDriverId());
+        if (!participant) {
+            throw new RideNotFoundException("Ride not found");
+        }
 
         List<BreadcrumbPoint> points = breadcrumbRepository
                 .findByRideIdOrderByRecordedAtAsc(rideId)
@@ -67,5 +73,10 @@ public class TripTrailService {
                 .pointCount(points.size())
                 .points(points)
                 .build());
+    }
+
+    private Ride findRide(UUID rideId) {
+        return rideRepository.findById(rideId)
+                .orElseThrow(() -> new RideNotFoundException("Ride not found"));
     }
 }

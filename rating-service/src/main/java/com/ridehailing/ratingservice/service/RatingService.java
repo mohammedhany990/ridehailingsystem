@@ -9,6 +9,9 @@ import com.ridehailing.ratingservice.client.RideClient;
 import com.ridehailing.ratingservice.client.RideEnvelope;
 import com.ridehailing.ratingservice.client.UserClient;
 import com.ridehailing.ratingservice.dto.*;
+import com.ridehailing.ratingservice.exception.RatingAccessForbiddenException;
+import com.ridehailing.ratingservice.exception.RatingStateConflictException;
+import com.ridehailing.ratingservice.exception.RatingUpstreamUnavailableException;
 import com.ridehailing.ratingservice.entity.PartyType;
 import com.ridehailing.ratingservice.entity.Rating;
 import com.ridehailing.ratingservice.repository.RatingRepository;
@@ -44,10 +47,7 @@ public class RatingService {
             return ApiResponse.failure(RatingCode.SELF_RATING_NOT_ALLOWED, "You cannot rate yourself");
         }
 
-        String participationError = verifyParticipation(raterId, request, authorization);
-        if (participationError != null) {
-            return ApiResponse.failure(RatingCode.NOT_A_PARTICIPANT, participationError);
-        }
+        requireParticipation(raterId, request, authorization);
 
         if (ratingRepository.existsByRideIdAndRaterId(request.getRideId(), raterId)) {
             return ApiResponse.failure(RatingCode.ALREADY_RATED, "You already rated this ride");
@@ -112,23 +112,23 @@ public class RatingService {
         }
     }
 
-    private String verifyParticipation(UUID raterId, SubmitRatingRequest request, String authorization) {
+    private void requireParticipation(UUID raterId, SubmitRatingRequest request, String authorization) {
         RideEnvelope envelope;
         try {
             envelope = rideClient.getRide(request.getRideId(), authorization);
         } catch (feign.FeignException.NotFound | feign.FeignException.Forbidden e) {
-            return "You did not take part in this ride";
+            throw new RatingAccessForbiddenException("You did not take part in this ride");
         } catch (RuntimeException e) {
             log.warn("Ride lookup failed for rideId={}: {}", request.getRideId(), e.getMessage());
-            return "Ride could not be verified right now, try again shortly";
+            throw new RatingUpstreamUnavailableException("Ride could not be verified right now, try again shortly");
         }
 
         RideEnvelope.RideView ride = envelope == null ? null : envelope.getData();
         if (ride == null) {
-            return "You did not take part in this ride";
+            throw new RatingAccessForbiddenException("You did not take part in this ride");
         }
         if (!"COMPLETED".equals(ride.getStatus())) {
-            return "Only completed rides can be rated";
+            throw new RatingStateConflictException("Only completed rides can be rated");
         }
 
         UUID counterpart;
@@ -137,12 +137,11 @@ public class RatingService {
         } else if (raterId.equals(ride.getDriverId())) {
             counterpart = ride.getRiderId();
         } else {
-            return "You did not take part in this ride";
+            throw new RatingAccessForbiddenException("You did not take part in this ride");
         }
         if (counterpart == null || !counterpart.equals(request.getRateeId())) {
-            return "You can only rate the other participant of this ride";
+            throw new RatingAccessForbiddenException("You can only rate the other participant of this ride");
         }
-        return null;
     }
 
     public Page<RatingResponse> getRatingsForUser(UUID rateeId, int page, int size) {

@@ -105,7 +105,7 @@ class FareNegotiationServiceTest {
         UUID stranger = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.driverOffer(ride.getId(), stranger, new BigDecimal("60.00")))
-                .isInstanceOf(InvalidRideStateException.class);
+                .isInstanceOf(com.ridehailing.rideservice.exception.ForbiddenRideAccessException.class);
         verify(fareOfferRepository, never()).save(any());
     }
 
@@ -172,7 +172,7 @@ class FareNegotiationServiceTest {
         UUID stranger = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.listOffers(ride.getId(), stranger))
-                .isInstanceOf(InvalidRideStateException.class);
+                .isInstanceOf(com.ridehailing.rideservice.exception.ForbiddenRideAccessException.class);
     }
 
     @Test

@@ -7,13 +7,20 @@ import com.ridehailing.ratingservice.client.RideEnvelope;
 import com.ridehailing.ratingservice.dto.SubmitRatingRequest;
 import com.ridehailing.ratingservice.entity.PartyType;
 import com.ridehailing.ratingservice.entity.Rating;
+import com.ridehailing.ratingservice.exception.RatingAccessForbiddenException;
+import com.ridehailing.ratingservice.exception.RatingStateConflictException;
+import com.ridehailing.ratingservice.exception.RatingUpstreamUnavailableException;
 import com.ridehailing.ratingservice.repository.RatingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -60,35 +67,68 @@ class RatingParticipationTest {
         return r;
     }
 
+    private static feign.FeignException refusal(int status) {
+        feign.Request request = feign.Request.create(
+                feign.Request.HttpMethod.GET,
+                "http://ride-service/api/rides/" + UUID.randomUUID(),
+                Map.of(),
+                null,
+                StandardCharsets.UTF_8,
+                null);
+        feign.Response response = feign.Response.builder()
+                .status(status)
+                .reason(status == 403 ? "Forbidden" : "Not Found")
+                .request(request)
+                .headers(Map.of())
+                .build();
+        return feign.FeignException.errorStatus("RideClient#getRide", response);
+    }
+
     @Test
     void strangerCannotRateARide() {
         when(rideClient.getRide(any(), any())).thenReturn(ride("COMPLETED"));
-        var result = service.submitRating(UUID.randomUUID(), PartyType.RIDER, request(driver), "Bearer t");
-        assertThat(result.isSuccess()).isFalse();
+        assertThatThrownBy(() -> service.submitRating(UUID.randomUUID(), PartyType.RIDER, request(driver), "Bearer t"))
+                .isInstanceOf(RatingAccessForbiddenException.class);
         verify(repository, never()).save(any(Rating.class));
     }
 
     @Test
     void ratingBeforeCompletionIsRejected() {
         when(rideClient.getRide(any(), any())).thenReturn(ride("IN_PROGRESS"));
-        var result = service.submitRating(rider, PartyType.RIDER, request(driver), "Bearer t");
-        assertThat(result.isSuccess()).isFalse();
+        assertThatThrownBy(() -> service.submitRating(rider, PartyType.RIDER, request(driver), "Bearer t"))
+                .isInstanceOf(RatingStateConflictException.class);
         verify(repository, never()).save(any(Rating.class));
     }
 
     @Test
     void rateeMustBeTheOtherParticipant() {
         when(rideClient.getRide(any(), any())).thenReturn(ride("COMPLETED"));
-        var result = service.submitRating(rider, PartyType.RIDER, request(UUID.randomUUID()), "Bearer t");
-        assertThat(result.isSuccess()).isFalse();
+        assertThatThrownBy(() -> service.submitRating(rider, PartyType.RIDER, request(UUID.randomUUID()), "Bearer t"))
+                .isInstanceOf(RatingAccessForbiddenException.class);
         verify(repository, never()).save(any(Rating.class));
     }
 
     @Test
-    void rideLookupFailureRejectsInsteadOfAccepting() {
+    void upstreamForbiddenBecomesAForbidden() {
+        when(rideClient.getRide(any(), any())).thenThrow(refusal(403));
+        assertThatThrownBy(() -> service.submitRating(rider, PartyType.RIDER, request(driver), "Bearer t"))
+                .isInstanceOf(RatingAccessForbiddenException.class);
+        verify(repository, never()).save(any(Rating.class));
+    }
+
+    @Test
+    void upstreamNotFoundBecomesAForbidden() {
+        when(rideClient.getRide(any(), any())).thenThrow(refusal(404));
+        assertThatThrownBy(() -> service.submitRating(rider, PartyType.RIDER, request(driver), "Bearer t"))
+                .isInstanceOf(RatingAccessForbiddenException.class);
+        verify(repository, never()).save(any(Rating.class));
+    }
+
+    @Test
+    void rideLookupFailureIsReportedAsUnavailableNotAsARefusal() {
         when(rideClient.getRide(any(), any())).thenThrow(new RuntimeException("down"));
-        var result = service.submitRating(rider, PartyType.RIDER, request(driver), "Bearer t");
-        assertThat(result.isSuccess()).isFalse();
+        assertThatThrownBy(() -> service.submitRating(rider, PartyType.RIDER, request(driver), "Bearer t"))
+                .isInstanceOf(RatingUpstreamUnavailableException.class);
         verify(repository, never()).save(any(Rating.class));
     }
 

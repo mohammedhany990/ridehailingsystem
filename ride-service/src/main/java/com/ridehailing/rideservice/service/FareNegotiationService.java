@@ -6,6 +6,7 @@ import com.ridehailing.rideservice.entity.FareOfferStatus;
 import com.ridehailing.rideservice.entity.Ride;
 import com.ridehailing.rideservice.entity.RideStatus;
 import com.ridehailing.rideservice.event.RideEvent;
+import com.ridehailing.rideservice.exception.ForbiddenRideAccessException;
 import com.ridehailing.rideservice.exception.InvalidRideStateException;
 import com.ridehailing.rideservice.exception.RideNotFoundException;
 import com.ridehailing.rideservice.kafka.RideEventPublisher;
@@ -42,7 +43,7 @@ public class FareNegotiationService {
         boolean assigned = driverId.equals(ride.getDriverId());
         boolean offered = ride.getDriverId() == null && dispatchService.isOffered(rideId, driverId);
         if (!assigned && !offered) {
-            throw new InvalidRideStateException("Only a driver this ride was offered to can make an offer on it");
+            throw new ForbiddenRideAccessException("Only a driver this ride was offered to can make an offer on it");
         }
 
         fareOfferRepository
@@ -159,7 +160,7 @@ public class FareNegotiationService {
 
     private void assertRider(Ride ride, UUID riderId) {
         if (!riderId.equals(ride.getRiderId())) {
-            throw new InvalidRideStateException("Only the rider can manage offers on this ride");
+            throw new ForbiddenRideAccessException("Only the rider can manage offers on this ride");
         }
     }
 
