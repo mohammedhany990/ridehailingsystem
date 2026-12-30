@@ -311,8 +311,10 @@ try {
     expect((await rider.locator('.sheet .cta').count()) === 0, 'rider: no ride can be requested for a 0 km trip');
     await shot(rider, 'rider-04b-too-close');
   }
-  // Destination search must return real places through the real backend, near the pickup.
-  await rider.fill('#destination-search', 'Tahrir');
+  // Destination search must return real places through the real backend. The query is deliberately a
+  // place away from the pickup: the search is proximity-ordered, so asking for the neighbourhood the
+  // pickup sits in can return the pickup itself, which the app correctly refuses as too close.
+  await rider.fill('#destination-search', 'Giza');
   await rider.waitForSelector('.search-result', { timeout: 40000 });
   const nResults = await rider.locator('.search-result').count();
   expect(nResults > 0, `rider: destination search shows ${nResults} places`);
@@ -330,6 +332,14 @@ try {
   // so and offer a retry instead of shimmering forever with nothing to tap.
   await rider.route('**/api/pricing/estimate', async () => { /* never answered */ });
   await rider.click('[data-testid=dest-confirm-btn]');
+  // Either the sheet opens or the app refuses the trip. Waiting for both at once means a rejected
+  // destination reads as "the search returned a place too close", not as a 60s mystery.
+  const confirmOutcome = await rider.waitForFunction(() => (
+    document.querySelector('[data-testid=vehicle-sheet]') ? 'vehicle'
+      : document.querySelector('[data-testid=trip-error]') ? 'refused' : null
+  ), null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => 'timeout');
+  expect(confirmOutcome === 'vehicle',
+    `rider: confirming the searched destination opens the vehicle sheet (${confirmOutcome})`);
   await rider.waitForSelector('[data-testid=vehicle-sheet] .tier', { timeout: 60000 });
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier').count() === 5, 'rider: vehicle choice step lists 5 vehicle types');
   expect(await rider.locator('[data-testid=vehicle-sheet] .tier-price').count() === 0, 'rider: no fares shown before a vehicle is chosen');
