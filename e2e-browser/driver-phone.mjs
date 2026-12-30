@@ -173,7 +173,12 @@ async function measure(page, label) {
 for (const lang of ['en', 'ar']) {
   for (const theme of ['light', 'dark']) {
     const tag = `${lang}-${theme}`;
-    const context = await browser.newContext({ viewport: PHONE, locale: lang === 'ar' ? 'ar-EG' : 'en-US' });
+    const context = await browser.newContext({
+      viewport: PHONE,
+      locale: lang === 'ar' ? 'ar-EG' : 'en-US',
+      geolocation: { latitude: PICKUP.lat, longitude: PICKUP.lng },
+      permissions: ['geolocation'],
+    });
     const page = await context.newPage();
     page.on('pageerror', (e) => problem(`${tag}: page error ${e.message}`));
     await page.addInitScript(([l, th]) => {
@@ -182,13 +187,19 @@ for (const lang of ['en', 'ar']) {
     }, [lang, theme]);
     await login(page);
 
-    // The shift has to be live in the app before the ride is requested: dispatch only offers to a
-    // driver whose app has pinged recently, and the app starts pinging when it renders the online
-    // state, which is after this page load and not before it.
-    await goOnline();
+    // Start the shift the way a driver does: Go online, confirm the phone's position, Go online again.
+    // Going online through the API instead leaves the app without a location of its own, and the app
+    // deliberately stays off duty in that case rather than pinging a point it made up - so no offer
+    // would ever reach the screen.
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-testid=go-offline]', { timeout: 40000 }).catch(() => {});
-    await page.waitForTimeout(6000);
+    await page.waitForSelector('[data-testid=go-online]', { timeout: 40000 });
+    await page.click('[data-testid=go-online]');
+    await page.waitForSelector('[data-testid=driver-need-location]', { timeout: 15000 }).catch(() => {});
+    await page.click('[data-testid=driver-locate]');
+    await page.waitForSelector('[data-testid=loc-yes]', { timeout: 20000 });
+    await page.click('[data-testid=loc-yes]');
+    await page.click('[data-testid=go-online]');
+    await page.waitForSelector('.pill', { timeout: 30000 });
     let ride = await requestRide();
 
     let offered = true;
@@ -199,7 +210,6 @@ for (const lang of ['en', 'ar']) {
     }
     if (!offered) {
       await api(`/api/rides/${ride.id}/cancel`, { method: 'PUT', token: riderAuth.token, body: { cancelledBy: 'RIDER', reason: 'no offer' } });
-      await goOnline();
       ride = await requestRide();
       await page.reload({ waitUntil: 'domcontentloaded' });
       try {
@@ -276,6 +286,7 @@ for (const lang of ['en', 'ar']) {
     await measure(page, `${tag}: profile`);
     await page.screenshot({ path: `${SHOTS}/driver-phone-${tag}-07-profile.png`, fullPage: true });
 
+    await page.click('[data-testid=go-offline]').catch(() => {});
     await context.close();
     await api('/api/drivers/me/offline', { method: 'PUT', token: driverAuth.token });
     await api(`/api/location/${driverAuth.id}`, { method: 'DELETE', token: driverAuth.token });
