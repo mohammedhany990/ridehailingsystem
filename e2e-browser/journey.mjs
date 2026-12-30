@@ -1398,8 +1398,12 @@ try {
   await settled(admin, () => document.querySelectorAll('.page .card .value').length >= 3,
     'admin: the overview finishes loading its figures');
   const overviewValues = (await admin.locator('.page .card .value').allInnerTexts()).map((v) => v.trim()).filter(Boolean);
+  const overviewNumbers = overviewValues.map((v) => Number(v.replace(/[^\d.]/g, '')));
   expect(overviewValues.length >= 3 && overviewValues.every((v) => /\d/.test(v)),
     `admin: the overview renders real figures (${overviewValues.slice(0, 4).join(', ')})`);
+  // Zeros on a database with rides would be a console that renders and reports nothing.
+  expect(overviewNumbers.some((n) => Number.isFinite(n) && n > 0),
+    `admin: the overview's figures are not all zero (${overviewValues.slice(0, 4).join(', ')})`);
   await admin.screenshot({ path: `${SHOTS}/admin-01-overview-1280.png` });
 
   await admin.click('[data-testid=admin-tab-rides]');
