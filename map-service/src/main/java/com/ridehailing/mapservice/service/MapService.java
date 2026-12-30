@@ -96,8 +96,15 @@ public class MapService {
     }
 
     public List<PlaceResult> searchPlaces(String query, int limit, Double lat, Double lng) {
+        return searchPlaces(query, limit, lat, lng, null);
+    }
+
+    public List<PlaceResult> searchPlaces(String query, int limit, Double lat, Double lng, String lang) {
         String area = (lat != null && lng != null) ? Math.round(lat * 2) + ":" + Math.round(lng * 2) : "-";
-        String key = query.toLowerCase(Locale.ROOT) + "|" + limit + "|" + area;
+        // The language belongs in the key: without it a search answered in one language is handed back to
+        // a request in the other, which is how a name in the wrong script reached a screen.
+        String language = lang == null ? "" : lang.toLowerCase(Locale.ROOT);
+        String key = query.toLowerCase(Locale.ROOT) + "|" + limit + "|" + area + "|" + language;
         Cached hit = searchCache.get(key);
         if (hit != null && System.currentTimeMillis() - hit.at() < CACHE_TTL_MS) {
             return hit.results();
@@ -105,14 +112,14 @@ public class MapService {
         Exception photonFailure = null;
         List<PlaceResult> results = null;
         try {
-            results = photonClient.search(query, limit, lat, lng);
+            results = photonClient.search(query, limit, lat, lng, lang);
         } catch (Exception e) {
             photonFailure = e;
             log.warn("Photon search failed for '{}': {}", query, e.toString());
         }
         if (results == null || results.isEmpty()) {
             try {
-                List<PlaceResult> fallback = nominatimClient.search(query, limit, lat, lng);
+                List<PlaceResult> fallback = nominatimClient.search(query, limit, lat, lng, lang);
                 if (!fallback.isEmpty() || results == null) {
                     results = fallback;
                 }

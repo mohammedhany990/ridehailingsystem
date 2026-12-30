@@ -50,7 +50,7 @@ public class MapController {
     ) {
 
         return ApiResponse.success(MapCode.PLACES_FOUND, "Places found", PlaceSearchResponse.builder()
-                .results(mapService.searchPlaces(q.trim(), limit, lat, lng))
+                .results(mapService.searchPlaces(q.trim(), limit, lat, lng, lang))
                 .build());
     }
 

@@ -33,11 +33,23 @@ public class PhotonClient {
     private static final java.util.Set<String> SUPPORTED_LANGUAGES = java.util.Set.of("en", "de", "fr", "it");
 
     public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng) {
+        return search(query, limit, biasLat, biasLng, null);
+    }
+
+    /**
+     * Search, asking for the names in the caller's language. Photon supports en, de, fr and it; anything
+     * else is left to the provider rather than sent and ignored, so a request for Arabic still gets the
+     * local names instead of an error.
+     */
+    public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng, String lang) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/api/")
                 .queryParam("q", query)
                 .queryParam("limit", limit);
         if (biasLat != null && biasLng != null) {
             builder.queryParam("lat", biasLat).queryParam("lon", biasLng);
+        }
+        if (lang != null && SUPPORTED_LANGUAGES.contains(lang.toLowerCase(java.util.Locale.ROOT))) {
+            builder.queryParam("lang", lang.toLowerCase(java.util.Locale.ROOT));
         }
         String url = builder.build().toUriString();
 

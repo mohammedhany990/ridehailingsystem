@@ -318,6 +318,21 @@ try {
     expect((await rider.locator('.sheet .cta').count()) === 0, 'rider: no ride can be requested for a 0 km trip');
     await shot(rider, 'rider-04b-too-close');
   }
+  // A place name that comes back from the geocoder is resolved data, not a proper noun: it has to arrive in
+  // the language the screen is in. Giza is the case that caught this - an English search was answered
+  // "الجيزة", and that label then travelled to an English earnings screen.
+  {
+    const asEn = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=en`);
+    const enBody = await asEn.json().catch(() => null);
+    const enNames = (enBody?.data?.results ?? []).map((r) => r.name ?? '');
+    expect(enNames.length > 0 && enNames.every((n) => !/[\u0600-\u06FF]/.test(n)),
+      `map search: an English search answers in Latin script (${enNames.join(' | ') || 'none'})`);
+    const asAr = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=ar`);
+    const arBody = await asAr.json().catch(() => null);
+    const arNames = (arBody?.data?.results ?? []).map((r) => r.name ?? '');
+    expect(arNames.length > 0 && arNames.some((n) => /[\u0600-\u06FF]/.test(n)),
+      `map search: an Arabic search answers in Arabic script (${arNames.join(' | ') || 'none'})`);
+  }
   // Destination search must return real places through the real backend.
   await rider.fill('#destination-search', 'Tahrir');
   await rider.waitForSelector('.search-result', { timeout: 40000 });
