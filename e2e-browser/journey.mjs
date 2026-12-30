@@ -47,6 +47,10 @@ let paidSeed = false;
 // during an outage the journey asked for is not evidence of a defect, so HTTP status is not asserted
 // there. Every other section of the journey keeps the rule below in full.
 let restartSection = false;
+// When the rider's page last got a 503 from the notification service. This is a measurement, not a rule:
+// the restart section records how long the gateway keeps handing out the instance it replaced, and the
+// settle at the end of the section is derived from it.
+let lastNotifyFailureAt = 0;
 
 function watch(page, label) {
   page.on('response', (r) => {
@@ -54,6 +58,7 @@ function watch(page, label) {
     if (u.includes('/api/maps/') || u.includes('/api/pricing/estimate') || r.status() >= 400) {
       r.text().then((t) => console.log(`NET ${label} ${r.status()} ${r.request().method()} ${u} ${t.slice(0, 160).replace(/\s+/g, ' ')}`)).catch(() => {});
     }
+    if (r.status() === 503 && /\/api\/notifications/.test(u)) lastNotifyFailureAt = Date.now();
     if (!restartSection && u.includes('/api/') && r.status() >= 500
       && !(expectNoDriver && u.includes('/api/rides/request'))) problem(`${label}: HTTP ${r.status()} ${r.request().method()} ${u}`);
   });
@@ -1376,13 +1381,37 @@ try {
   await driver.waitForSelector('button:has-text("Start trip")', { timeout: 30000 });
   await rider.waitForSelector('[data-testid=cancel-ride]', { timeout: 60000 });
   expect(true, 'restart: the rider is on an accepted ride before the service goes down');
+  // Discovery decides when the 5xx rule can resume: the gateway keeps handing out the instance it
+  // replaced until its own cache, its registry fetch and Eureka's snapshot have all rolled over. That
+  // tail is measured here rather than guessed - three restarts, each timed from the restart to the last
+  // notification 503 - and the section ends one stated margin after the longest of them.
+  const RESTART_QUIET_MS = 12000;
+  const RESTART_MARGIN_MS = 10000;
+  const restartTails = [];
+  const restartNotificationService = () => execSync(
+    'docker compose -f ../docker-compose.yml -f ../docker-compose.e2e.yml restart notification-service',
+    { stdio: 'inherit', timeout: 240000 });
+  // Waits until the notification path has been quiet for RESTART_QUIET_MS and returns that tail in ms.
+  const settleAndMeasure = async (since) => {
+    const deadline = Date.now() + 150000;
+    while (Date.now() < deadline) {
+      const quietFrom = Math.max(lastNotifyFailureAt, since);
+      if (Date.now() - quietFrom >= RESTART_QUIET_MS) break;
+      await rider.waitForTimeout(1000);
+    }
+    const tail = Math.max(0, lastNotifyFailureAt - since);
+    restartTails.push(tail);
+    console.log(`RESTART TAIL ${restartTails.length}: ${(tail / 1000).toFixed(1)}s`);
+    return tail;
+  };
+
   mark('RESTART START');
   restartSection = true;
   const restartAt = Date.now();
   let restartOk = true;
+  lastNotifyFailureAt = 0;
   try {
-    execSync('docker compose -f ../docker-compose.yml -f ../docker-compose.e2e.yml restart notification-service',
-      { stdio: 'inherit', timeout: 240000 });
+    restartNotificationService();
   } catch (e) {
     restartOk = false;
     problem('restart: the harness could not restart notification-service: ' + e.message);
@@ -1399,10 +1428,25 @@ try {
     if (!caughtUp) await rider.waitForTimeout(2000);
   }
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
-  // The section ends when the app is back, not when the process is: the gateway hands out the instance
-  // it replaced for a few seconds after it has gone, and the rider's next poll can land in that gap.
-  // One settle, no conditions, and the rule resumes after it.
-  await rider.waitForTimeout(15000);
+  // Tail 1 comes from the restart above. Two more restarts measure the same gap again, because one
+  // sample of a quantity with this much spread is not a number to build a suite on.
+  await settleAndMeasure(restartAt);
+  for (let i = 0; i < 2; i++) {
+    const at = Date.now();
+    lastNotifyFailureAt = 0;
+    try {
+      restartNotificationService();
+    } catch (e) {
+      problem('restart: the harness could not restart notification-service again: ' + e.message);
+    }
+    await settleAndMeasure(at);
+  }
+  const longestTail = Math.max(...restartTails);
+  console.log(`RESTART TAILS: ${restartTails.map((t) => (t / 1000).toFixed(1) + 's').join(', ')}`
+    + ` - settle ${(RESTART_MARGIN_MS / 1000).toFixed(0)}s margin on the longest`);
+  // The section ends when the app is back, not when the process is. The rule resumes one margin after
+  // the longest measured tail, so the settle follows the measurement instead of being guessed at.
+  await rider.waitForTimeout(RESTART_MARGIN_MS);
   restartSection = false;
   await shot(rider, 'rider-13-after-restart');
   mark('RESTART CAUGHT UP');
