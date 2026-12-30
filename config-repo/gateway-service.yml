@@ -10,6 +10,14 @@ spring:
       password: ${SPRING_DATA_REDIS_PASSWORD:}
 
   cloud:
+    loadbalancer:
+      # Both of these default to tens of seconds, and both are how long the gateway keeps sending
+      # traffic to an instance that has gone away. After any deploy or restart the replacement is
+      # healthy long before the gateway notices, so users get a tail of 503s on notification calls.
+      # Five seconds is one client poll: the app's own retry carries it, and the tail is one poll.
+      cache:
+        ttl: 5s
+        capacity: 256
     gateway:
 
       default-filters:
@@ -162,6 +170,10 @@ spring:
                 key-resolver: "#{@userKeyResolver}"
                 redis-rate-limiter.replenishRate: 60
                 redis-rate-limiter.burstCapacity: 120
+
+eureka:
+  client:
+    registry-fetch-interval-seconds: 5
 
 management:
   endpoints:
