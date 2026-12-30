@@ -1307,14 +1307,18 @@ try {
   }
   // The window stays open until the service actually answers: docker restart returns before Spring
   // has finished booting, so a 503 a few seconds later is still the restart the journey asked for.
+  // One 200 is not "back": while Eureka still lists the instance it just replaced, the gateway
+  // load-balances between the live one and the dead one, so single requests alternate. Three
+  // consecutive answers is what says the old instance is out of the rotation.
   const notifyToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
   const notifyDeadline = Date.now() + 120000;
-  while (Date.now() < notifyDeadline) {
+  let answered = 0;
+  while (Date.now() < notifyDeadline && answered < 3) {
     const probe = await rider.request.get(`${BASE}/api/notifications/me`, {
       headers: { Authorization: `Bearer ${notifyToken}` },
     }).catch(() => null);
-    if (probe && probe.status() === 200) break;
-    await rider.waitForTimeout(2000);
+    answered = probe && probe.status() === 200 ? answered + 1 : 0;
+    if (answered < 3) await rider.waitForTimeout(2000);
   }
   restartWindow = false;
   expect(caughtUp, `restart: the rider screen left the on-the-way state after the service came back (${((Date.now() - restartAt) / 1000).toFixed(0)}s)`);
