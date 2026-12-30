@@ -1393,6 +1393,10 @@ try {
   await admin.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
   await admin.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 30000 });
   expect(true, 'admin: a seeded operator signs in to the real stack and the console opens');
+  // The overview draws a loading line until the stats arrive, so the figures are waited for rather
+  // than read the instant the console opens.
+  await settled(admin, () => document.querySelectorAll('.page .card .value').length >= 3,
+    'admin: the overview finishes loading its figures');
   const overviewValues = (await admin.locator('.page .card .value').allInnerTexts()).map((v) => v.trim()).filter(Boolean);
   expect(overviewValues.length >= 3 && overviewValues.every((v) => /\d/.test(v)),
     `admin: the overview renders real figures (${overviewValues.slice(0, 4).join(', ')})`);
