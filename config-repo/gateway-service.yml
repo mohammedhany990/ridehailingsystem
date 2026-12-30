@@ -10,6 +10,24 @@ spring:
       password: ${SPRING_DATA_REDIS_PASSWORD:}
 
   cloud:
+    loadbalancer:
+      # Three caches stand between an instance going away and the gateway no longer calling it, and all
+      # three default to tens of seconds. What that costs a user, measured on this project: a rider's
+      # notification poll was answered 503 ten seconds after the same endpoint had answered 200, with
+      # the replacement service already healthy. The three, in the order a request meets them:
+      #   1. this cache, spring.cloud.loadbalancer.cache.ttl, default 35s - the gateway keeps its own
+      #      resolved address and keeps calling the one that went away.
+      #   2. eureka.client.registry-fetch-interval-seconds below, default 30s - a gateway that asks
+      #      again still reads a registry it has not refreshed.
+      #   3. the Eureka server's registry snapshot, eureka.server.response-cache-update-interval-ms,
+      #      default 30s, set in eureka-server/src/main/resources/application.yml - a server that has
+      #      already deregistered the instance still hands it out until it rebuilds its snapshot.
+      # All three are 5s here, which is one client poll: the next poll reaches the replacement, and the
+      # app's own retry carries the user across the gap instead of showing them an error. Shortening
+      # one and not the others fixes nothing - the request just waits at the next cache.
+      cache:
+        ttl: 5s
+        capacity: 256
     gateway:
 
       default-filters:
@@ -162,6 +180,10 @@ spring:
                 key-resolver: "#{@userKeyResolver}"
                 redis-rate-limiter.replenishRate: 60
                 redis-rate-limiter.burstCapacity: 120
+
+eureka:
+  client:
+    registry-fetch-interval-seconds: 5
 
 management:
   endpoints:
