@@ -168,12 +168,12 @@ async function measure(page, label) {
         copy.querySelectorAll('.map-host').forEach((n) => n.remove());
         return copy.innerText.slice(0, 4000);
       })(),
-      // The app's own chrome, without the things the server or the map supply: a pickup address can
-      // legitimately come back from the geocoder in Arabic on an English screen, and that is the
-      // geocoder's data, not a label the interface got wrong.
+      // The app's own chrome, without the things that are not a label in the interface's language: a
+      // pickup address can legitimately come back from the geocoder in Arabic on an English screen,
+      // and the language button says "ع" on an English screen because that is how it offers Arabic.
       uiText: (() => {
         const copy = document.body.cloneNode(true);
-        copy.querySelectorAll('.map-host, [data-testid=req-pickup-address], [data-testid=req-dropoff-address], [data-testid=req-rider-name], [data-testid=driver-name], [data-testid=driver-car], [data-testid=toast-stack]').forEach((n) => n.remove());
+        copy.querySelectorAll('.map-host, [data-testid=req-pickup-address], [data-testid=req-dropoff-address], [data-testid=req-rider-name], [data-testid=driver-name], [data-testid=driver-car], [data-testid=toast-stack], [data-testid=lang-toggle]').forEach((n) => n.remove());
         return copy.innerText.slice(0, 4000);
       })(),
     };
