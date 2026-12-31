@@ -26,21 +26,9 @@ req() {
   return 1
 }
 
-register_and_verify() {
-  local name="$1" email="$2" role="$3" base="${4:-$GW}"
-  say "register $role $email (via $base)"
-  local attempt
-  for attempt in $(seq 1 12); do
-    if curl -fsS -X POST "$base/api/auth/register" -H 'Content-Type: application/json' \
-      -d "{\"name\":\"$name\",\"email\":\"$email\",\"phone\":\"01000000000\",\"password\":\"$PASS\",\"role\":\"$role\"}" > /dev/null; then
-      break
-    fi
-    [ "$attempt" = "12" ] && fail "register $role"
-    sleep 5
-  done
-  local otp=""
+fetch_otp() {
+  local email="$1" otp="" i msg body cte
   for i in $(seq 1 30); do
-    local msg body cte
     msg=$(curl -fsS "$MAILHOG/api/v2/messages?limit=50" \
       | jq -c --arg to "$email" '[.items[] | select(.To[0].Mailbox + "@" + .To[0].Domain == $to)][0] // empty' || true)
     if [ -n "$msg" ]; then
@@ -58,6 +46,23 @@ register_and_verify() {
     [ -n "$otp" ] && break
     sleep 2
   done
+  printf '%s' "$otp"
+}
+
+register_and_verify() {
+  local name="$1" email="$2" role="$3" base="${4:-$GW}"
+  say "register $role $email (via $base)"
+  local attempt
+  for attempt in $(seq 1 12); do
+    if curl -fsS -X POST "$base/api/auth/register" -H 'Content-Type: application/json' \
+      -d "{\"name\":\"$name\",\"email\":\"$email\",\"phone\":\"01000000000\",\"password\":\"$PASS\",\"role\":\"$role\"}" > /dev/null; then
+      break
+    fi
+    [ "$attempt" = "12" ] && fail "register $role"
+    sleep 5
+  done
+  local otp
+  otp=$(fetch_otp "$email")
   [ -n "$otp" ] || fail "no OTP mail for $email"
   if ! curl -fsS -X POST "$base/api/auth/verify-email" -H 'Content-Type: application/json' \
     -d "{\"email\":\"$email\",\"otp\":\"$otp\"}" > /dev/null; then
@@ -96,6 +101,62 @@ if [ -n "${JWT_PRIVATE_KEY:-}" ]; then
   [ "$ALG" = "RS256" ] || fail "expected RS256 token, got alg=$ALG"
 fi
 DRIVER_TOKEN=$(login "$DRIVER_EMAIL"); [ -n "$DRIVER_TOKEN" ] || fail "driver login"
+
+say "a password reset ends every session that was issued before it"
+REVOKE_EMAIL="revoke_${TS}@e2e.test"
+REVOKE_PASS="Password456!"
+register_and_verify "E2E Revoke" "$REVOKE_EMAIL" RIDER
+SESSION_A=$(curl -fsS -X POST "$GW/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$REVOKE_EMAIL\",\"password\":\"$PASS\"}") || fail "first session login"
+A_TOKEN=$(echo "$SESSION_A" | jq -r '.data.accessToken // empty')
+A_REFRESH=$(echo "$SESSION_A" | jq -r '.data.refreshToken // empty')
+SESSION_B=$(curl -fsS -X POST "$GW/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$REVOKE_EMAIL\",\"password\":\"$PASS\"}") || fail "second session login"
+B_TOKEN=$(echo "$SESSION_B" | jq -r '.data.accessToken // empty')
+B_REFRESH=$(echo "$SESSION_B" | jq -r '.data.refreshToken // empty')
+[ -n "$A_TOKEN" ] && [ -n "$B_TOKEN" ] && [ -n "$B_REFRESH" ] || fail "two sessions did not both get tokens"
+sleep 1
+curl -fsS -X POST "$GW/api/auth/forgot-password" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$REVOKE_EMAIL\"}" > /dev/null || fail "forgot-password"
+RESET_OTP=$(fetch_otp "$REVOKE_EMAIL")
+[ -n "$RESET_OTP" ] || fail "no reset OTP mail for $REVOKE_EMAIL"
+curl -fsS -X POST "$GW/api/auth/reset-password" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$REVOKE_EMAIL\",\"otp\":\"$RESET_OTP\",\"newPassword\":\"$REVOKE_PASS\"}" > /dev/null || fail "reset-password"
+
+B_NEXT=$(curl -s -o /dev/null -w '%{http_code}' "$GW/api/auth/profile/me" -H "Authorization: Bearer $B_TOKEN")
+case "$B_NEXT" in
+  401|403) ;;
+  *) fail "a token issued before the reset was still accepted by auth-service (HTTP $B_NEXT)" ;;
+esac
+B_GW=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GW/api/pricing/estimate" \
+  -H "Authorization: Bearer $B_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"pickupLatitude":30.1,"pickupLongitude":31.0,"dropoffLatitude":30.2,"dropoffLongitude":31.1,"vehicleType":"ECONOMY"}')
+[ "$B_GW" = "401" ] || fail "the gateway still routed a token issued before the reset (HTTP $B_GW)"
+# auth-service answers an unusable refresh token with 400 and AUTH_REFRESH_TOKEN_INVALID (InvalidRefreshToken
+# is defined that way), so the refusal is asserted by status and code rather than by guessing 401.
+B_REFRESH_OUT=$(curl -s -w '\n%{http_code}' -X POST "$GW/api/auth/refresh" -H "Refresh-Token: $B_REFRESH")
+B_REFRESH_CODE=$(echo "$B_REFRESH_OUT" | tail -1)
+B_REFRESH_BODY=$(echo "$B_REFRESH_OUT" | sed '$d')
+[ "$B_REFRESH_CODE" = "400" ] || fail "a refresh token issued before the reset was answered with HTTP $B_REFRESH_CODE, not the invalid-refresh-token refusal"
+echo "$B_REFRESH_BODY" | jq -e '.code == "AUTH_REFRESH_TOKEN_INVALID"' > /dev/null \
+  || fail "a refresh token issued before the reset was refused without saying it is invalid: $B_REFRESH_BODY"
+A_NEXT=$(curl -s -o /dev/null -w '%{http_code}' "$GW/api/auth/profile/me" -H "Authorization: Bearer $A_TOKEN")
+case "$A_NEXT" in
+  401|403) ;;
+  *) fail "the resetting session's old token was still accepted (HTTP $A_NEXT)" ;;
+esac
+NEW_TOKEN=$(curl -fsS -X POST "$GW/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$REVOKE_EMAIL\",\"password\":\"$REVOKE_PASS\"}" | jq -r '.data.accessToken // empty')
+[ -n "$NEW_TOKEN" ] || fail "login with the new password after a reset"
+NEW_ME=$(curl -s -o /dev/null -w '%{http_code}' "$GW/api/auth/profile/me" -H "Authorization: Bearer $NEW_TOKEN")
+[ "$NEW_ME" = "200" ] || fail "the session created after the reset was refused (HTTP $NEW_ME)"
+# Positive control: refresh still works for a token minted after the reset, so the refusal above is the
+# revocation and not a refresh endpoint that stopped working altogether.
+NEW_REFRESH=$(curl -fsS -X POST "$GW/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$REVOKE_EMAIL\",\"password\":\"$REVOKE_PASS\"}" | jq -r '.data.refreshToken // empty')
+[ -n "$NEW_REFRESH" ] || fail "no refresh token from the login after the reset"
+NEW_REFRESH_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GW/api/auth/refresh" -H "Refresh-Token: $NEW_REFRESH")
+[ "$NEW_REFRESH_CODE" = "200" ] || fail "a refresh token issued after the reset was refused (HTTP $NEW_REFRESH_CODE)"
 
 say "login through frontend origin (browser path)"
 FRONT_TOKEN=$(curl -fsS -X POST "$FRONTEND/api/auth/login" -H 'Content-Type: application/json' \
@@ -361,7 +422,7 @@ req -X DELETE "$FRONTEND/api/location/$DRIVER_ID" -H "Authorization: Bearer $DRI
 say "ride-service reached pricing-service with a valid token (no fallback fare)"
 if docker logs ride-service 2>&1 | grep -q "Pricing service unavailable"; then fail "ride-service fell back to the default fare, pricing call was rejected"; fi
 
-echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> jwt(${ALG:-HS256}) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings"
+echo "E2E PASS: register -> verify -> login -> google-endpoint($GOOGLE_CODE) -> jwt(${ALG:-HS256}) -> driver online -> promo -> estimate -> ride(COMFORT) -> trail($TRAIL_COUNT) -> payment -> receipt($RECEIPT) -> payment email -> notifications (unread=$UNREAD) -> earnings -> reset-kills-old-sessions"
 
 if [ -n "${E2E_TOKENS_FILE:-}" ]; then
   printf 'RIDER_TOKEN=%s\nDRIVER_TOKEN=%s\nDRIVER_ID=%s\n' "$RIDER_TOKEN" "$DRIVER_TOKEN" "$DRIVER_ID" > "$E2E_TOKENS_FILE"

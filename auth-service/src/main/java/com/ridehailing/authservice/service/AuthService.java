@@ -12,7 +12,10 @@ import com.ridehailing.authservice.otp.OtpService;
 import com.ridehailing.authservice.otp.OtpType;
 import com.ridehailing.authservice.repository.UserRepository;
 import com.ridehailing.authservice.security.jwt.JwtTokenService;
+import com.ridehailing.authservice.security.jwt.TokenRevocationService;
 import jakarta.transaction.Transactional;
+
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -28,6 +31,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final OtpService otpService;
     private final GoogleTokenVerifier googleTokenVerifier;
+    private final TokenRevocationService tokenRevocationService;
 
     @Transactional
     public ApiResponse<String> register(RegisterRequest request) {
@@ -119,6 +123,10 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
         userRepository.save(user);
+
+        // Every token minted before this moment stops working on every device and tab; the fresh
+        // tokens built below are minted after it, so this session carries on.
+        tokenRevocationService.revokeAllBefore(user.getId().toString(), Instant.now());
 
         return buildAuthResponse(user);
     }
@@ -243,6 +251,9 @@ public class AuthService {
         user.setMustChangePassword(false);
 
         userRepository.save(user);
+
+        // A reset ends every session that predates it, on every device and tab.
+        tokenRevocationService.revokeAllBefore(user.getId().toString(), Instant.now());
 
         return ApiResponse.success(AuthCode.PASSWORD_RESET, "Password reset successfully", null);
     }

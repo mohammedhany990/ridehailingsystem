@@ -22,10 +22,12 @@ import com.ridehailing.authservice.entity.User;
 
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class JwtTokenService {
 
     private static final long PASSWORD_CHANGE_WINDOW_MS = 15L * 60L * 1000L;
@@ -44,6 +46,8 @@ public class JwtTokenService {
 
     @Value("${jwt.refresh-expiration}")
     private long refreshExpiration;
+
+    private final TokenRevocationService tokenRevocationService;
 
 
     public String generateToken(UserDetails userDetails) {
@@ -76,7 +80,14 @@ public class JwtTokenService {
     }
 
     public String generateRefreshToken(UserDetails userDetails) {
-        return buildToken(new HashMap<>(), userDetails, jwtExpirationMs);
+
+        Map<String, Object> claims = new HashMap<>();
+
+        if (userDetails instanceof User user) {
+            claims.put("userId", user.getId().toString());
+        }
+
+        return buildToken(claims, userDetails, refreshExpiration);
     }
 
     public String extractUserID(String token) {
@@ -89,8 +100,23 @@ public class JwtTokenService {
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
         final String username = extractUsername(token);
-        return username.equals(userDetails.getUsername()) && !isTokenExpired(token);
+        return username.equals(userDetails.getUsername())
+                && !isTokenExpired(token)
+                && !isRevoked(token);
+    }
 
+    /**
+     * True when the token was issued before this user's password last changed. Checked on every
+     * verification, including the refresh path, so a reset ends every session that predates it.
+     */
+    public boolean isRevoked(String token) {
+        try {
+            String userId = extractUserID(token);
+            Date issuedAt = extractClaim(token, Claims::getIssuedAt);
+            return tokenRevocationService.isRevoked(userId, issuedAt == null ? null : issuedAt.toInstant());
+        } catch (RuntimeException malformed) {
+            return false;
+        }
     }
 
     private boolean isTokenExpired(String token) {
