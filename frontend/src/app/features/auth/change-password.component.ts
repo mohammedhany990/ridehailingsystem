@@ -73,7 +73,10 @@ export class ChangePasswordComponent {
       },
       error: (err) => {
         this.loading.set(false);
-        this.error.set(this.i18n.api(err, 'pwd.failed'));
+        // A 401 here is the change being refused (the current password did not match, or the link
+        // has expired), not a dead session: the screen says so instead of "your session expired".
+        const status = (err as { status?: number } | null)?.status;
+        this.error.set(status === 401 ? this.i18n.t('pwd.failed') : this.i18n.api(err, 'pwd.failed'));
       },
     });
   }

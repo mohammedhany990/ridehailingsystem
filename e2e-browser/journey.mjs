@@ -1522,6 +1522,14 @@ try {
   const admin = await adminCtx.newPage();
   watch(admin, 'admin');
   await admin.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+  // The way he hit it: a token from an earlier session is still in the browser. The interceptor
+  // used to overwrite the password-change token with it, auth-service refused the call with a 401,
+  // the 401 path read that as a dead session, and the screen dropped to /login with no error.
+  await admin.evaluate(() => {
+    localStorage.setItem('rh.access_token', 'stale.token.from.an.earlier.session');
+    localStorage.removeItem('rh.refresh_token');
+  });
+  await admin.reload({ waitUntil: 'domcontentloaded' });
   await admin.fill('#email', ADMIN.email);
   await admin.fill('#password', ADMIN.password);
   await admin.click('button.submit');
@@ -1532,6 +1540,10 @@ try {
     await admin.fill('#next', ADMIN.next);
     await admin.click('[data-testid=change-password-submit]');
     await admin.waitForTimeout(2500);
+    expect(!/\/login/.test(admin.url()),
+      `admin: the password change goes through with a stale token in the browser (${admin.url()})`);
+    expect((await admin.locator('[data-testid=change-password-card]').count()) === 0,
+      'admin: the forced change screen closes after the change is accepted');
   }
   await admin.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
   await admin.waitForSelector('[data-testid=admin-tab-rides]', { timeout: 30000 });
