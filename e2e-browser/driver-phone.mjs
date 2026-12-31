@@ -106,6 +106,22 @@ async function goOnline() {
   await new Promise((r) => setTimeout(r, 3000));
 }
 
+/** Dispatch reads the location index, so wait until this driver is actually in it. */
+async function waitForDispatchable(driverId, timeoutMs = 40000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const res = await api('/api/location/nearby', {
+      method: 'POST',
+      token: riderAuth.token,
+      body: { latitude: PICKUP.lat, longitude: PICKUP.lng, radiusKm: 5 },
+    });
+    const ids = (res.json?.data ?? []).map((d) => d.driverId ?? d.id);
+    if (ids.includes(driverId)) return true;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return false;
+}
+
 async function requestRide() {
   const res = await api('/api/rides/request', {
     method: 'POST',
@@ -215,6 +231,8 @@ for (const lang of ['en', 'ar']) {
     await page.click('[data-testid=loc-yes]');
     await page.click('[data-testid=go-online]');
     await page.waitForSelector('.pill', { timeout: 30000 });
+    const dispatchable = await waitForDispatchable(driverAuth.id);
+    expect(dispatchable, `${tag}: the driver is in the dispatch index before a ride is asked for`);
     let ride = await requestRide();
 
     let offered = true;
