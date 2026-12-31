@@ -73,12 +73,24 @@ public class NominatimClient {
 
     /** lat/lng (optional) only bias the ranking toward the rider's area; they never exclude results. */
     public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng) {
+        return search(query, limit, biasLat, biasLng, null);
+    }
+
+    /**
+     * Search with the names asked for in the caller's language. Without this the provider answers in the
+     * local script, which is how an English search for Giza came back as "الجيزة" and then travelled to an
+     * English screen.
+     */
+    public List<PlaceResult> search(String query, int limit, Double biasLat, Double biasLng, String lang) {
 
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(nominatimBaseUrl + "/search")
                 .queryParam("q", query)
                 .queryParam("format", "jsonv2")
                 .queryParam("limit", limit)
                 .queryParam("addressdetails", 0);
+        if (lang != null && !lang.isBlank()) {
+            builder.queryParam("accept-language", lang);
+        }
         if (biasLat != null && biasLng != null) {
             // viewbox = left,top,right,bottom (lon,lat); bounded is left off so far-away places still appear.
             builder.queryParam("viewbox", (biasLng - 1.5) + "," + (biasLat + 1.5) + "," + (biasLng + 1.5) + "," + (biasLat - 1.5));
@@ -88,6 +100,7 @@ public class NominatimClient {
         JsonNode results = restClient.get()
                 .uri(url)
                 .header("User-Agent", userAgent)
+                .header("Accept-Language", lang == null || lang.isBlank() ? "en,ar" : lang)
                 .header("Accept-Language", "en,ar")
                 .retrieve()
                 .body(JsonNode.class);

@@ -318,6 +318,34 @@ try {
     expect((await rider.locator('.sheet .cta').count()) === 0, 'rider: no ride can be requested for a 0 km trip');
     await shot(rider, 'rider-04b-too-close');
   }
+  // A place name that comes back from the geocoder is resolved data, not a proper noun: it has to arrive in
+  // the language the screen is in. Giza is the case that caught this - an English search was answered
+  // "الجيزة", and that label then travelled to an English earnings screen.
+  {
+    // The API request context does not share the page's storage, so the token has to be passed: without it
+    // the gateway answers 401 and the check measures nothing.
+    const searchToken = await rider.evaluate(() => localStorage.getItem('rh.access_token'));
+    const searchIn = async (lang) => {
+      const res = await rider.request.get(`${BASE}/api/maps/search?q=Giza&limit=3&lang=${lang}`,
+        { headers: { Authorization: `Bearer ${searchToken}` }, timeout: 60000 });
+      const text = await res.text().catch(() => '');
+      let body = null;
+      try { body = JSON.parse(text); } catch { /* reported below */ }
+      const names = (body?.data?.results ?? []).map((r) => r.name ?? '');
+      return { status: res.status(), names, text: text.slice(0, 160).replace(/\s+/g, ' ') };
+    };
+    const en = await searchIn('en');
+    expect(en.status === 200 && en.names.length > 0 && en.names.every((n) => !/[\u0600-\u06FF]/.test(n)),
+      `map search: an English search answers in Latin script (${en.status} ${en.names.join(' | ') || en.text || 'empty'})`);
+    // The Arabic request has to be answered, but it cannot be required to come back in Arabic script: the
+    // providers hold whatever names they hold, and asking for "Giza" in Arabic returns small places in France
+    // that have no Arabic name at all. What the app owes is that it asks in the interface language and never
+    // prints a name in the wrong script for that language - the English check above is the one that caught
+    // the real defect, and the earnings check later asserts the same thing end to end.
+    const ar = await searchIn('ar');
+    expect(ar.status === 200 && ar.names.length > 0,
+      `map search: an Arabic search is answered (${ar.status} ${ar.names.join(' | ') || ar.text || 'empty'})`);
+  }
   // Destination search must return real places through the real backend.
   await rider.fill('#destination-search', 'Tahrir');
   await rider.waitForSelector('.search-result', { timeout: 40000 });
