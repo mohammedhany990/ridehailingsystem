@@ -168,8 +168,12 @@ default, and `start.sh` sets for you - auth-service creates one local operator o
 boot so the operations console at `/admin` is reachable:
 
 - email: `ADMIN_SEED_EMAIL`, default `admin@ryde.local`
-- password: `ADMIN_SEED_PASSWORD` from `.env`, or a random one printed once in the
-  auth-service log when you leave it empty
+- password: `ADMIN_SEED_PASSWORD`, set in `.env` - both variables are listed in `.env.example`
+
+Set the password before the first boot. With `ADMIN_SEED_PASSWORD` empty no admin is created
+at all: nothing is generated, and nothing is written to the auth-service log. The operator is
+created once, against a fresh auth database, so if you boot first and set the password later,
+wipe the volume (`./scripts/reset.sh`) and start again.
 
 That account is created with a temporary password and is forced to set a real one on
 first sign-in: login returns a 15-minute token that can only call
