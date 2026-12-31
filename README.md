@@ -170,10 +170,11 @@ boot so the operations console at `/admin` is reachable:
 - email: `ADMIN_SEED_EMAIL`, default `admin@ryde.local`
 - password: `ADMIN_SEED_PASSWORD`, set in `.env` - both variables are listed in `.env.example`
 
-Set the password before the first boot. With `ADMIN_SEED_PASSWORD` empty no admin is created
-at all: nothing is generated, and nothing is written to the auth-service log. The operator is
-created once, against a fresh auth database, so if you boot first and set the password later,
-wipe the volume (`./scripts/reset.sh`) and start again.
+With `ADMIN_SEED_PASSWORD` empty no admin is created at all: nothing is generated, and nothing
+is written to the auth-service log. The seeder skips while any admin exists, so booting with the
+variable empty and setting it afterwards is fine - the next boot creates the operator normally.
+Wipe the volume (`./scripts/reset.sh`) only when an admin already exists from an earlier run with
+a password you no longer have: the seeder sees an admin and returns, so the new value is ignored.
 
 That account is created with a temporary password and is forced to set a real one on
 first sign-in: login returns a 15-minute token that can only call
