@@ -8,6 +8,7 @@ import com.ridehailing.authservice.oauth.GoogleTokenVerifier;
 import com.ridehailing.authservice.otp.OtpService;
 import com.ridehailing.authservice.repository.UserRepository;
 import com.ridehailing.authservice.security.jwt.JwtTokenService;
+import com.ridehailing.authservice.security.jwt.TokenRevocationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,7 +33,7 @@ class RegistrationRoleTest {
         encoder = mock(PasswordEncoder.class);
         otp = mock(OtpService.class);
         service = new AuthService(users, encoder, mock(JwtTokenService.class), mock(AuthenticationManager.class),
-                otp, mock(GoogleTokenVerifier.class));
+                otp, mock(GoogleTokenVerifier.class), mock(TokenRevocationService.class));
         when(encoder.encode(any())).thenReturn("hashed");
         when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }

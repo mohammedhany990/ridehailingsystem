@@ -28,7 +28,7 @@ class JwtTokenServiceRs256Test {
         generator.initialize(2048);
         keyPair = generator.generateKeyPair();
 
-        service = new JwtTokenService();
+        service = new JwtTokenService(org.mockito.Mockito.mock(TokenRevocationService.class));
         ReflectionTestUtils.setField(service, "jwtSecret",
                 Base64.getEncoder().encodeToString(new byte[64]));
         ReflectionTestUtils.setField(service, "jwtPrivateKey",
@@ -64,7 +64,7 @@ class JwtTokenServiceRs256Test {
     void hs256AndRs256TokensDoNotCrossValidate() {
         String rsToken = service.generateToken(user);
 
-        JwtTokenService hsService = new JwtTokenService();
+        JwtTokenService hsService = new JwtTokenService(org.mockito.Mockito.mock(TokenRevocationService.class));
         String secret = Base64.getEncoder().encodeToString(new byte[64]);
         ReflectionTestUtils.setField(hsService, "jwtSecret", secret);
         ReflectionTestUtils.setField(hsService, "jwtPrivateKey", "");
