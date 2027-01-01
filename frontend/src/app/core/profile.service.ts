@@ -12,11 +12,33 @@ export class ProfileService {
   readonly profile = signal<Profile | null>(null);
   /** Where the session profile stands. The layout must not pick a side until this is no longer idle/loading. */
   readonly status = signal<ProfileStatus>('idle');
-  private inFlight: Observable<Profile> | null = null;
+  private inFlightLoad: Observable<Profile> | null = null;
 
+  /**
+   * The one place the profile is read. Every caller shares a request that is already open, so two
+   * screens asking at the same moment cost one round trip, not two. A caller that wants a fresh read
+   * gets one once the previous request has settled.
+   */
   load(): Observable<Profile> {
-    console.debug('[profile-http] GET /api/auth/profile/me');
-    return this.api.get<Profile>('/api/auth/profile/me').pipe(tap((p) => this.profile.set(p)));
+    if (this.inFlightLoad) {
+      console.log('[profile-http] joined the request already in flight');
+      return this.inFlightLoad;
+    }
+    console.log('[profile-http] GET /api/auth/profile/me');
+    const request$ = this.api.get<Profile>('/api/auth/profile/me').pipe(
+      tap({
+        next: (p) => {
+          this.profile.set(p);
+          this.inFlightLoad = null;
+        },
+        error: () => {
+          this.inFlightLoad = null;
+        },
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    this.inFlightLoad = request$;
+    return request$;
   }
 
   /**
@@ -25,27 +47,16 @@ export class ProfileService {
    */
   ensureLoaded(): Observable<Profile> {
     const current = this.profile();
-    console.debug('[profile-ensure]', JSON.stringify({ hasProfile: !!current, status: this.status(), inFlight: !!this.inFlight }));
+    console.log('[profile-ensure]', JSON.stringify({ hasProfile: !!current, status: this.status(), inFlight: !!this.inFlightLoad }));
     if (this.status() === 'ready' && current) return of(current);
-    if (this.inFlight) return this.inFlight;
     this.status.set('loading');
     const request$ = this.load().pipe(
       tap({
-        // The in-flight marker is cleared when the request settles, not on unsubscribe: a caller that
-        // takes one value and unsubscribes would otherwise clear it while the request was still open,
-        // and the next caller would start a second identical read.
-        next: () => {
-          this.status.set('ready');
-          this.inFlight = null;
-        },
-        error: () => {
-          this.status.set('error');
-          this.inFlight = null;
-        },
+        next: () => this.status.set('ready'),
+        error: () => this.status.set('error'),
       }),
       shareReplay({ bufferSize: 1, refCount: false }),
     );
-    this.inFlight = request$;
     return request$;
   }
 
