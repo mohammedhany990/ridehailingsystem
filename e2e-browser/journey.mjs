@@ -961,8 +961,28 @@ try {
   await driver.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   await driver.waitForSelector('.bottom-nav', { timeout: 30000 });
 
+  // The page swallows both load errors, so a blank form looks like a page with nothing to say.
+  // Record what the two calls actually answered, then assert the form was filled from the API.
+  const profileLoad = [];
+  const onProfileRes = async (res) => {
+    const u = res.url();
+    if (!/\/api\/(auth\/profile\/me|ratings\/summary)/.test(u)) return;
+    let body = '';
+    try { body = (await res.text()).slice(0, 200); } catch {}
+    profileLoad.push(`${res.status()} ${u} :: ${body}`);
+  };
+  rider.on('response', onProfileRes);
   await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.save', { timeout: 15000 });
+  await rider.waitForTimeout(2500);
+  rider.off('response', onProfileRes);
+  for (const line of profileLoad) console.log('[profile-load] ' + line);
+  const loadedName = (await rider.inputValue('input[formcontrolname=name]').catch(() => '')).trim();
+  const loadedEmail = (await rider.inputValue('[data-testid=profile-email]').catch(() => '')).trim();
+  expect(!!loadedName, `rider: the profile form is filled from the API (name="${loadedName}")`);
+  expect(loadedEmail === RIDER.email, `rider: the profile shows the signed-in email (${loadedEmail})`);
+  expect((await rider.locator('[data-testid=profile-load-error]').count()) === 0,
+    'rider: the profile does not show a load error when the API answers');
   await rider.fill('input[formcontrolname=name]', 'Journey Rider Renamed');
   await rider.click('.save');
   await rider.waitForSelector('.saved', { timeout: 15000 });
