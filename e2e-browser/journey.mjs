@@ -543,6 +543,8 @@ try {
   const etaState = await rider.getAttribute('[data-testid=trip-eta]', 'data-eta-state').catch(() => null);
   expect(etaState === 'estimate' || etaState === 'estimating',
     `rider: a started trip never shows the pre-start ETA fallback (${etaState ?? 'missing'})`);
+  const plateText = (await rider.locator('[data-testid=driver-plate]').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  expect(/plate|لوحة/i.test(plateText), `rider: the plate reads as a plate, not a bare number (${plateText})`);
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.

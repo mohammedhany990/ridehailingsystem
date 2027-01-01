@@ -361,7 +361,14 @@ const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
                   <span class="driver-trips" data-testid="driver-trips">{{ d.totalRides }} {{ 'home.trips' | t }}</span>
                 }
                 @if (d.plateNumber) {
-                  <span class="plate" dir="ltr" data-testid="driver-plate">{{ d.plateNumber }}</span>
+                  <!-- A plain number in a box beside the fare read as a second price. The tag says what
+                       it is, so the digits cannot be mistaken for an amount. -->
+                  <span class="plate" dir="ltr" data-testid="driver-plate"
+                        [attr.title]="('home.plate' | t) + ' ' + d.plateNumber"
+                        [attr.aria-label]="('home.plate' | t) + ' ' + d.plateNumber">
+                    <span class="plate-tag" aria-hidden="true">{{ 'home.plate' | t }}</span>
+                    <span class="plate-number">{{ d.plateNumber }}</span>
+                  </span>
                 }
               </div>
               @if (carLine()) {
@@ -584,7 +591,13 @@ const STATUS_FROM_EVENT: Record<string, Ride['status']> = {
     .driver-rating { font-size: 13px; font-weight: 700; color: #f5b301; white-space: nowrap; }
     .driver-trips { font-size: 12.5px; color: var(--text-dim); white-space: nowrap; }
     .driver-car { font-size: 13px; color: var(--text-dim); line-height: 1.3; }
-    .plate { flex: none; margin-inline-start: auto; direction: ltr; unicode-bidi: plaintext; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; padding: 6px 9px; border-radius: 8px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+    .plate {
+      flex: none; margin-inline-start: auto; direction: ltr; unicode-bidi: plaintext; text-align: center;
+      padding: 4px 8px 5px; border-radius: 8px; background: var(--bg-elev); border: 1px solid var(--line);
+      color: var(--text); white-space: nowrap; display: inline-flex; flex-direction: column; align-items: center; gap: 1px;
+    }
+    .plate-tag { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); line-height: 1; }
+    .plate-number { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 13px; letter-spacing: 0.06em; line-height: 1.1; }
     .driver-actions { display: flex; gap: 8px; margin-bottom: 10px; }
     .action-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg); color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer; }
     .action-btn:hover { border-color: var(--brand); color: var(--brand-strong); }
