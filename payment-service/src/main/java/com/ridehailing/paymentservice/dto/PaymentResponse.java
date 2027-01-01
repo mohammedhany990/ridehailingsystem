@@ -14,11 +14,12 @@ public record PaymentResponse(
         BigDecimal amount,
         String currency,
         String status,
+        String paymentMethod,
         Instant createdAt
 ) {
     public static PaymentResponse from(Payment p) {
         return new PaymentResponse(
                 p.getId(), p.getRideId(), p.getRiderId(), p.getDriverId(),
-                p.getAmount(), p.getCurrency(), p.getStatus().name(), p.getCreatedAt());
+                p.getAmount(), p.getCurrency(), p.getStatus().name(), p.getPaymentMethod(), p.getCreatedAt());
     }
 }

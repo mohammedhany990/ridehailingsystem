@@ -74,6 +74,27 @@ export interface DriverCard {
   year: number | null;
 }
 
+export interface RiderPayment {
+  id: string;
+  rideId: string;
+  riderId: string;
+  driverId: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  paymentMethod: string | null;
+  createdAt: string;
+}
+
+export interface PageOf<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
+  last: boolean;
+}
+
 export interface Fare {
   baseFare: number;
   distanceKm: number;

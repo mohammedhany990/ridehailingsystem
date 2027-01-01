@@ -987,6 +987,11 @@ try {
   const firstFare = (await rider.locator('.ride-card .fare').first().innerText()).replace(/\s+/g, ' ').trim();
   expect(/\d/.test(firstFare) && /[A-Za-z£]/.test(firstFare),
     `rider: each trip shows its fare with a currency (${firstFare})`);
+  const payRows = await rider.locator('[data-testid=payment-row]').count();
+  expect(payRows >= 1, `rider: the trips page lists the charges he paid (${payRows})`);
+  const payAmount = (await rider.locator('[data-testid=payment-amount]').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(payAmount) && /[A-Za-z£]/.test(payAmount),
+    `rider: each charge shows its amount with a currency (${payAmount})`);
   await shot(rider, 'rider-trips-01-list');
   // The receipt: the detail view has to break the fare down, not only repeat the total.
   // Open the completed ride, not whichever card happens to be first: the newest entry can be a
