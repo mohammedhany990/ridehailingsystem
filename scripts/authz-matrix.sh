@@ -187,6 +187,17 @@ B_GROSS=$(curl -fsS "$GW/api/earnings/summary" -H "Authorization: Bearer $B_TOKE
 [ "$B_GROSS" = "0" ] || [ "$B_GROSS" = "0.00" ] || [ "$B_GROSS" = "0.0" ] || { echo "FAIL rider B's earnings show gross $B_GROSS"; FAILS=$((FAILS + 1)); }
 echo "earnings: driver A trips=$D_TRIPS, rider B trips=$B_TRIPS gross=$B_GROSS"
 
+say "the payments list answers only for the token's own rider"
+A_PAY_LIST=$(curl -fsS "$GW/api/payments/me?page=0&size=50" -H "Authorization: Bearer $A_TOKEN")
+B_PAY_LIST=$(curl -fsS "$GW/api/payments/me?page=0&size=50" -H "Authorization: Bearer $B_TOKEN")
+A_HAS_OWN=$(echo "$A_PAY_LIST" | jq -r --arg id "$PAYMENT_ID" '[.data.content[] | select(.id == $id)] | length')
+B_HAS_OTHER=$(echo "$B_PAY_LIST" | jq -r --arg id "$PAYMENT_ID" '[.data.content[] | select(.id == $id)] | length')
+B_FOREIGN=$(echo "$B_PAY_LIST" | jq -r --arg me "$B_ID" '[.data.content[] | select(.riderId != $me)] | length')
+[ "$A_HAS_OWN" = "1" ] || { echo "FAIL rider A's payments list does not carry her own payment ($A_HAS_OWN)"; FAILS=$((FAILS + 1)); }
+[ "$B_HAS_OTHER" = "0" ] || { echo "FAIL rider B's payments list carries rider A's payment ($B_HAS_OTHER)"; FAILS=$((FAILS + 1)); }
+[ "$B_FOREIGN" = "0" ] || { echo "FAIL rider B's payments list carries $B_FOREIGN rows that are not hers"; FAILS=$((FAILS + 1)); }
+echo "payments list: rider A carries her own payment, rider B carries none of A's and no foreign rows"
+
 say "notifications: another user's notification is neither listed nor markable"
 NOTIF_ID=""
 for i in $(seq 1 30); do
