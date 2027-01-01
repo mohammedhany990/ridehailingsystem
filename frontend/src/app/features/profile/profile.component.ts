@@ -33,6 +33,13 @@ import { I18nService } from '../../core/i18n.service';
         }
       </div>
 
+      @if (loadError()) {
+        <p class="load-error" role="alert" data-testid="profile-load-error">
+          {{ loadError() }}
+          <button type="button" class="retry" (click)="reload()">{{ 'common.retry' | t }}</button>
+        </p>
+      }
+
       <div class="stats">
         <div class="stat">
           @if (ratingCount() > 0) {
@@ -87,6 +94,15 @@ import { I18nService } from '../../core/i18n.service';
       font-size: 13px; border: 2px solid var(--bg-elev);
     }
     .link { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 10px; background: none; border: none; color: var(--brand-strong); font-weight: 600; font-size: 13.5px; }
+    .load-error {
+      margin: 0 0 16px; padding: 10px 12px; border-radius: var(--radius-md);
+      border: 1px solid var(--danger); background: var(--danger-soft); color: var(--text); font-size: 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .load-error .retry {
+      border: 1px solid var(--danger); background: transparent; color: var(--text);
+      border-radius: var(--radius-sm); padding: 6px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
     .error { color: var(--danger); font-size: 12.5px; margin: 0; }
     .stats { display: flex; gap: 10px; margin-bottom: 22px; }
     .stat {
@@ -131,6 +147,7 @@ export class ProfileComponent implements OnInit {
   readonly avatarSrc = signal<string | null>(null);
   readonly avatarError = signal('');
   readonly saving = signal(false);
+  readonly loadError = signal('');
   readonly saved = signal(false);
   readonly ratingAverage = signal(0);
   readonly ratingCount = signal(0);
@@ -146,12 +163,26 @@ export class ProfileComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.profileService.load().subscribe({
+    this.load();
+  }
+
+  /** Reloads the profile and the rating summary. A failure is shown, never swallowed. */
+  reload(): void {
+    this.loadError.set('');
+    this.load();
+  }
+
+  private load(): void {
+    // ensureLoaded shares the shell's fetch, so opening the page does not fire a second identical
+    // /api/auth/profile/me beside the one the layout already made.
+    this.profileService.ensureLoaded().subscribe({
       next: (p) => {
         this.form.patchValue({ name: p.name, phone: p.phone ?? '' });
         if (p.avatarUrl) this.bustCache();
       },
-      error: () => {},
+      // The reason is named on the screen: a 401, a 403 and a 429 are different problems, and a
+      // silent empty form told the user nothing about any of them.
+      error: (err) => this.loadError.set(this.i18n.api(err, 'profile.loadFailed')),
     });
     const userId = this.auth.currentUserId();
     const role = this.auth.currentRole();
