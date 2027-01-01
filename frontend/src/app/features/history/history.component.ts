@@ -1,10 +1,11 @@
 import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { ApiService } from '../../core/api.service';
 import { RideService } from '../../core/ride.service';
 import { AuthService } from '../../core/auth.service';
 import { DriverService } from '../../core/driver.service';
-import { Ride } from '../../core/models';
+import { Ride, RiderPayment, PageOf } from '../../core/models';
 import { LDatePipe } from '../../shared/ldate.pipe';
 import { TPipe } from '../../shared/t.pipe';
 import { CurPipe } from '../../shared/cur.pipe';
@@ -56,6 +57,38 @@ import { CurPipe } from '../../shared/cur.pipe';
           }
         </div>
       }
+
+      <h2 class="section-title">{{ 'pay.charges' | t }}</h2>
+      @if (paymentsFailed()) {
+        <div class="empty" data-testid="payments-error">
+          <p>{{ 'pay.loadFailed' | t }}</p>
+          <button type="button" class="cta" data-testid="payments-retry" (click)="loadPayments(0)">{{ 'common.retry' | t }}</button>
+        </div>
+      } @else if (payments().length === 0) {
+        <div class="empty" data-testid="payments-empty">
+          <p>{{ 'pay.empty' | t }}</p>
+        </div>
+      } @else {
+        <div class="list">
+          @for (charge of payments(); track charge.id) {
+            <a class="ride-card pay-card" [routerLink]="['/trips', charge.rideId, 'replay']" data-testid="payment-row">
+              <div class="row">
+                <span class="status" [attr.data-status]="charge.status">{{ ('pay.status.' + charge.status) | t }}</span>
+                <span class="date">{{ charge.createdAt | ldate: 'dateTime' : true }}</span>
+              </div>
+              <div class="row">
+                <span class="tier">{{ methodKey(charge) | t }}</span>
+                <span class="fare" data-testid="payment-amount">{{ charge.amount | number: '1.2-2' }} {{ charge.currency | cur }}</span>
+              </div>
+            </a>
+          }
+        </div>
+        @if (!paymentsLast()) {
+          <button type="button" class="cta more" data-testid="payments-more" [disabled]="paymentsLoading()" (click)="loadPayments(paymentsPage() + 1)">
+            {{ paymentsLoading() ? ('common.loading' | t) + '…' : ('pay.loadMore' | t) }}
+          </button>
+        }
+      }
     </div>
   `,
   styles: `
@@ -92,9 +125,12 @@ import { CurPipe } from '../../shared/cur.pipe';
     .route .stop { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46%; }
     .route .arrow { color: var(--text-faint); flex: 0 0 auto; }
     .empty .cta { display: inline-block; margin-top: 12px; }
+    .section-title { font-size: 17px; letter-spacing: -0.01em; margin: 26px 0 12px; }
+    .more { margin-top: 12px; width: 100%; }
   `,
 })
 export class HistoryComponent implements OnInit {
+  private api = inject(ApiService);
   private rideService = inject(RideService);
   private auth = inject(AuthService);
   private driverService = inject(DriverService);
@@ -108,11 +144,44 @@ export class HistoryComponent implements OnInit {
       : 'drv.endOther';
   }
   readonly loading = signal(true);
+  readonly payments = signal<RiderPayment[]>([]);
+  readonly paymentsPage = signal(0);
+  readonly paymentsLast = signal(true);
+  readonly paymentsLoading = signal(false);
+  readonly paymentsFailed = signal(false);
+
+  /** The method a charge was made with, translated; an unknown method is shown as its own key. */
+  methodKey(charge: RiderPayment): string {
+    const method = (charge.paymentMethod ?? '').toLowerCase();
+    return method === 'card' ? 'pay.method.card'
+      : method === 'cash' ? 'pay.method.cash'
+      : method === 'wallet' ? 'pay.method.wallet'
+      : method ? 'pay.method.other' : 'pay.method.unknown';
+  }
+
+  loadPayments(page: number): void {
+    this.paymentsLoading.set(true);
+    this.paymentsFailed.set(false);
+    this.api.get<PageOf<RiderPayment>>('/api/payments/me', { page, size: 20 }).subscribe({
+      next: (res) => {
+        const rows = res?.content ?? [];
+        this.payments.set(page === 0 ? rows : [...this.payments(), ...rows]);
+        this.paymentsPage.set(res?.number ?? page);
+        this.paymentsLast.set(res?.last ?? true);
+        this.paymentsLoading.set(false);
+      },
+      error: () => {
+        this.paymentsLoading.set(false);
+        this.paymentsFailed.set(true);
+      },
+    });
+  }
 
   readonly failed = signal(false);
 
   ngOnInit(): void {
     this.reload();
+    this.loadPayments(0);
   }
 
   /**
