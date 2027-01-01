@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
-import { Observable, finalize, of, shareReplay, tap } from 'rxjs';
+import { Observable, of, shareReplay, tap } from 'rxjs';
 import { Profile } from './models';
 import { environment } from '../../environments/environment';
 
@@ -29,13 +29,19 @@ export class ProfileService {
     this.status.set('loading');
     const request$ = this.load().pipe(
       tap({
-        next: () => this.status.set('ready'),
-        error: () => this.status.set('error'),
+        // The in-flight marker is cleared when the request settles, not on unsubscribe: a caller that
+        // takes one value and unsubscribes would otherwise clear it while the request was still open,
+        // and the next caller would start a second identical read.
+        next: () => {
+          this.status.set('ready');
+          this.inFlight = null;
+        },
+        error: () => {
+          this.status.set('error');
+          this.inFlight = null;
+        },
       }),
       shareReplay({ bufferSize: 1, refCount: false }),
-      finalize(() => {
-        this.inFlight = null;
-      }),
     );
     this.inFlight = request$;
     return request$;

@@ -990,7 +990,9 @@ try {
   await shot(rider, 'rider-trips-01-list');
   // The receipt: the detail view has to break the fare down, not only repeat the total.
   await rider.locator('.ride-card').first().click();
-  await rider.waitForSelector('[data-testid=receipt-breakdown]', { timeout: 30000 }).catch(() => {});
+  // The detail renders as its ride and fare arrive, so wait for the breakdown rather than counting
+  // the instant the click returns.
+  await rider.waitForSelector('[data-testid=receipt-breakdown]', { timeout: 30000 });
   const breakdownLines = await rider.locator('[data-testid=receipt-breakdown] .line').count();
   expect(breakdownLines >= 3, `rider: the trip receipt breaks the fare down (${breakdownLines} lines)`);
   await shot(rider, 'rider-trips-02-receipt');
