@@ -173,7 +173,9 @@ export class ProfileComponent implements OnInit {
   }
 
   private load(): void {
-    this.profileService.load().subscribe({
+    // ensureLoaded shares the shell's fetch, so opening the page does not fire a second identical
+    // /api/auth/profile/me beside the one the layout already made.
+    this.profileService.ensureLoaded().subscribe({
       next: (p) => {
         this.form.patchValue({ name: p.name, phone: p.phone ?? '' });
         if (p.avatarUrl) this.bustCache();

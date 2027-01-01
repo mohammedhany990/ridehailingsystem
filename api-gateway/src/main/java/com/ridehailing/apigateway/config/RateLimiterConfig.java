@@ -22,8 +22,14 @@ public class RateLimiterConfig {
             String forwardedFor = headers.getFirst("X-Forwarded-For");
 
             if (forwardedFor != null && !forwardedFor.isBlank()) {
-                String clientIp = forwardedFor.split(",")[0].trim();
-                return Mono.just(clientIp);
+                // The LAST entry, not the first: a client can put anything it likes at the front of
+                // X-Forwarded-For, and the frontend proxy appends the address it actually saw to the
+                // end. Reading the first entry let anyone mint a fresh bucket per login attempt.
+                String[] hops = forwardedFor.split(",");
+                String clientIp = hops[hops.length - 1].trim();
+                if (!clientIp.isEmpty()) {
+                    return Mono.just(clientIp);
+                }
             }
 
             InetSocketAddress remoteAddress = exchange.getRequest().getRemoteAddress();

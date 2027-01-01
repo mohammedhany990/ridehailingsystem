@@ -983,6 +983,8 @@ try {
   expect(loadedEmail === RIDER.email, `rider: the profile shows the signed-in email (${loadedEmail})`);
   expect((await rider.locator('[data-testid=profile-load-error]').count()) === 0,
     'rider: the profile does not show a load error when the API answers');
+  const meCalls = profileLoad.filter((l) => l.includes('/api/auth/profile/me')).length;
+  expect(meCalls === 1, `rider: opening the profile reads the profile once, not ${meCalls} times`);
   // A signed-in page fires several calls at once. The auth route is limited per client IP at 10/s
   // with a burst of 20, so measure what a normal burst actually gets instead of assuming.
   const burstStatuses = await rider.evaluate(async () => {
