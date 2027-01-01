@@ -989,7 +989,12 @@ try {
     `rider: each trip shows its fare with a currency (${firstFare})`);
   await shot(rider, 'rider-trips-01-list');
   // The receipt: the detail view has to break the fare down, not only repeat the total.
-  await rider.locator('.ride-card').first().click();
+  // Open the completed ride, not whichever card happens to be first: the newest entry can be a
+  // cancelled trip, which has no fare to break down and no receipt to show.
+  const paidCard = rider.locator('.ride-card')
+    .filter({ has: rider.locator('.status[data-status=COMPLETED]') }).first();
+  expect((await paidCard.count()) === 1, 'rider: the trips list holds the completed ride to open');
+  await paidCard.click();
   // The detail renders as its ride and fare arrive, so wait for the breakdown rather than counting
   // the instant the click returns.
   await rider.waitForSelector('[data-testid=receipt-breakdown]', { timeout: 30000 });
