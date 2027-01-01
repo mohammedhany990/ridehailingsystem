@@ -57,3 +57,16 @@ CI run 46195993156 green on 7c1404f (webhook event-id store; one Maven Central 4
 ## Status 03:25 EET Nov 29
 
 Pushed 5d0dfce + d490c7d (CI watching). Multi-driver dispatch (ride_dispatch_offers, batch of 5, RIDE_OFFERED per driver, offered-only accept with 403, first atomic accept wins, losers get RIDE_OFFER_CLOSED; fare counters fan out to offered drivers), GET /api/rides/driver/{id}/pending, driver app refreshes on notification websocket with 15s poll fallback, destination search (GET /api/maps/search via Nominatim, rider autocomplete at dropoff), Flyway V1 migrations on all 7 services with ddl-auto validate. e2e.sh gained two-driver dispatch checks. Local mvn test green on all 8 tested services (JDK 17 recipe now uses ~/toolchain: JAVA_HOME=~/toolchain/jdk-17, maven at ~/toolchain/apache-maven-3.9.9/bin, repo at ~/toolchain/m2repo). Gotcha hit once: config-repo YAML values containing a colon inside ${VAR:default} must be quoted or config-server 500s every /service/default request and the whole stack fails to boot. Open: CI green on final commit, k6 thresholds remain advisory, MDC correlation ids, README/PDF refresh being finalized in this round.
+
+## Known open defects (recorded 1 Jan 2027, not fixed)
+
+### The profile page reads the profile twice
+Opening `/profile` produces two identical `GET /api/auth/profile/me` requests, answered in the same millisecond. Unexplained, not solved.
+
+What was observed, all from the browser journey against the live stack:
+- The journey counts the responses and reports two; the screenshots and the filled form show the page working.
+- Only `ProfileService` requests that path; nothing else in the frontend references `/api/auth/profile/me`.
+- Request sharing was moved into `ProfileService.load()`, the single place the request is issued, so a caller joining an open request gets that request. The count did not change, which rules out the two visible callers racing each other.
+- `ApiService` has no retry, there is no service worker, and the app is bootstrapped once.
+
+So the second request is issued from somewhere not yet identified. The failing assertion lives on the branch `fix/profile-single-read`, which is deliberately not merged: a change that does not change the evidence does not belong on main. Whoever picks this up should start from a request-level trace (a `request` listener keyed by request identity, not a `response` listener) before changing code.
