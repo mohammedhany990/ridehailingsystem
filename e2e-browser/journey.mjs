@@ -983,6 +983,18 @@ try {
   expect(loadedEmail === RIDER.email, `rider: the profile shows the signed-in email (${loadedEmail})`);
   expect((await rider.locator('[data-testid=profile-load-error]').count()) === 0,
     'rider: the profile does not show a load error when the API answers');
+  // A signed-in page fires several calls at once. The auth route is limited per client IP at 10/s
+  // with a burst of 20, so measure what a normal burst actually gets instead of assuming.
+  const burstStatuses = await rider.evaluate(async () => {
+    const token = localStorage.getItem('rh.access_token');
+    const calls = Array.from({ length: 10 }, () =>
+      fetch('/api/auth/profile/me', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.status).catch(() => 0));
+    return Promise.all(calls);
+  });
+  const burst429 = burstStatuses.filter((s) => s === 429).length;
+  console.log('[burst] 10 parallel profile reads -> ' + JSON.stringify(burstStatuses));
+  expect(burst429 === 0, `rider: a normal burst of 10 parallel reads is not rate limited (429s: ${burst429})`);
+
   await rider.fill('input[formcontrolname=name]', 'Journey Rider Renamed');
   await rider.click('.save');
   await rider.waitForSelector('.saved', { timeout: 15000 });
