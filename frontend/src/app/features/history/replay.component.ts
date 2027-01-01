@@ -20,8 +20,16 @@ import { PayRideComponent } from '../pay/pay-ride.component';
       <h2>{{ 'trip.replay' | t }}</h2>
       @if (ride(); as r) {
         <p class="meta">{{ ('tier.' + r.vehicleType + '.label') | t }} · {{ ('status.' + r.status) | t }}</p>
-        @if (r.fare) {
-          <p class="fare">{{ r.fare.totalAmount | number: '1.2-2' }} {{ r.fare.currency | cur }}</p>
+        @if (r.fare; as f) {
+          <p class="fare">{{ f.totalAmount | number: '1.2-2' }} {{ f.currency | cur }}</p>
+          <div class="breakdown" data-testid="receipt-breakdown">
+            <div class="line"><span>{{ 'trip.baseFare' | t }}</span><span>{{ f.baseFare | number: '1.2-2' }} {{ f.currency | cur }}</span></div>
+            <div class="line"><span>{{ 'trip.distance' | t }}</span><span>{{ f.distanceKm | number: '1.1-1' }} {{ 'unit.km' | t }}</span></div>
+            @if (f.surgeMultiplier > 1) {
+              <div class="line"><span>{{ 'trip.surge' | t }}</span><span>×{{ f.surgeMultiplier | number: '1.2-2' }}</span></div>
+            }
+            <div class="line total"><span>{{ 'trip.total' | t }}</span><span>{{ f.totalAmount | number: '1.2-2' }} {{ f.currency | cur }}</span></div>
+          </div>
         }
       }
       @if (trail(); as t) {
@@ -66,6 +74,9 @@ import { PayRideComponent } from '../pay/pay-ride.component';
     h2 { margin: 0 0 6px; font-size: 18px; }
     .meta { color: var(--text-dim); font-size: 13px; margin: 2px 0; }
     .fare { font-size: 24px; font-weight: 800; margin: 6px 0; }
+    .breakdown { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 14px; font-size: 13px; color: var(--text-dim); }
+    .breakdown .line { display: flex; justify-content: space-between; gap: 12px; }
+    .breakdown .total { color: var(--text); font-weight: 700; border-top: 1px solid var(--line); padding-top: 6px; }
     .scrubber { width: 100%; accent-color: var(--brand); margin: 12px 0 8px; }
     .play {
       width: 52px; height: 52px; border-radius: 50%; border: none; font-size: 18px;

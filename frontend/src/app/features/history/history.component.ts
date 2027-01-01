@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { RideService } from '../../core/ride.service';
@@ -24,8 +24,9 @@ import { CurPipe } from '../../shared/cur.pipe';
           <button type="button" class="cta" data-testid="history-retry" (click)="reload()">{{ 'common.retry' | t }}</button>
         </div>
       } @else if (rides().length === 0) {
-        <div class="empty">
+        <div class="empty" data-testid="history-empty">
           <p>{{ 'trip.empty' | t }}</p>
+          <a class="cta" routerLink="/">{{ 'trip.emptyCta' | t }}</a>
         </div>
       } @else {
         <div class="list">
@@ -34,6 +35,11 @@ import { CurPipe } from '../../shared/cur.pipe';
               <div class="row">
                 <span class="status" [attr.data-status]="ride.status">{{ ('status.' + ride.status) | t }}</span>
                 <span class="date">{{ ride.requestedAt | ldate: 'dateTime' : true }}</span>
+              </div>
+              <div class="route" data-testid="history-route">
+                <span class="stop">{{ ride.pickupAddress || ('home.pickup' | t) }}</span>
+                <span class="arrow" aria-hidden="true">→</span>
+                <span class="stop">{{ ride.dropoffAddress || ('home.tripDropoff' | t) }}</span>
               </div>
               <div class="row">
                 <span class="tier">{{ ('tier.' + ride.vehicleType + '.label') | t }}</span>
@@ -82,6 +88,10 @@ import { CurPipe } from '../../shared/cur.pipe';
     .tier { color: var(--text-dim); font-size: 13px; font-weight: 600; }
     .fare { font-weight: 700; font-size: 14.5px; }
     .ended { color: var(--warn); font-size: 12.5px; font-weight: 700; }
+    .route { display: flex; align-items: baseline; gap: 8px; padding: 4px 0 6px; font-size: 13.5px; color: var(--text-dim); }
+    .route .stop { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46%; }
+    .route .arrow { color: var(--text-faint); flex: 0 0 auto; }
+    .empty .cta { display: inline-block; margin-top: 12px; }
   `,
 })
 export class HistoryComponent implements OnInit {
@@ -103,6 +113,23 @@ export class HistoryComponent implements OnInit {
 
   ngOnInit(): void {
     this.reload();
+  }
+
+  /**
+   * Coming back to the tab after a trip completed must not need a reload: browsers throttle timers
+   * and can suspend the socket while the tab is in the background, so the list is re-read on return.
+   */
+  @HostListener('document:visibilitychange')
+  onVisible(): void {
+    if (document.visibilityState === 'visible' && !this.loading()) this.refreshQuietly();
+  }
+
+  private refreshQuietly(): void {
+    const driverId = this.auth.currentUserId();
+    const source = this.auth.currentRole() === 'DRIVER' && driverId
+      ? this.driverService.rides(driverId)
+      : this.rideService.riderHistory();
+    source.subscribe({ next: (rides) => this.rides.set(rides), error: () => {} });
   }
 
   reload(): void {

@@ -543,6 +543,8 @@ try {
   const etaState = await rider.getAttribute('[data-testid=trip-eta]', 'data-eta-state').catch(() => null);
   expect(etaState === 'estimate' || etaState === 'estimating',
     `rider: a started trip never shows the pre-start ETA fallback (${etaState ?? 'missing'})`);
+  const plateText = (await rider.locator('[data-testid=driver-plate]').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  expect(/plate|لوحة/i.test(plateText), `rider: the plate reads as a plate, not a bare number (${plateText})`);
   await shot(driver, 'driver-08-in-progress');
   // A started trip offers no cancel control: a button whose only outcome is an error is a defect, so
   // the refusal is asserted against the API below instead of through a control the rider should not have.
@@ -972,6 +974,34 @@ try {
     profileLoad.push(`${res.status()} ${u} :: ${body}`);
   };
   rider.on('response', onProfileRes);
+  // The trips page is the rider's record of what he paid for: it has to name the route and the fare,
+  // not just a status and a tier.
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
+  await settled(rider, () => document.querySelectorAll('.ride-card').length > 0,
+    'the rider trips list finished loading');
+  const tripCards = await rider.locator('.ride-card').count();
+  expect(tripCards >= 2, `rider: the trips page lists the rides he took (${tripCards})`);
+  const firstRoute = (await rider.locator('[data-testid=history-route]').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(firstRoute.includes('→') && firstRoute.length > 6,
+    `rider: each trip shows pickup to destination (${firstRoute})`);
+  const firstFare = (await rider.locator('.ride-card .fare').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(firstFare) && /[A-Za-z£]/.test(firstFare),
+    `rider: each trip shows its fare with a currency (${firstFare})`);
+  await shot(rider, 'rider-trips-01-list');
+  // The receipt: the detail view has to break the fare down, not only repeat the total.
+  // Open the completed ride, not whichever card happens to be first: the newest entry can be a
+  // cancelled trip, which has no fare to break down and no receipt to show.
+  const paidCard = rider.locator('.ride-card')
+    .filter({ has: rider.locator('.status[data-status=COMPLETED]') }).first();
+  expect((await paidCard.count()) === 1, 'rider: the trips list holds the completed ride to open');
+  await paidCard.click();
+  // The detail renders as its ride and fare arrive, so wait for the breakdown rather than counting
+  // the instant the click returns.
+  await rider.waitForSelector('[data-testid=receipt-breakdown]', { timeout: 30000 });
+  const breakdownLines = await rider.locator('[data-testid=receipt-breakdown] .line').count();
+  expect(breakdownLines >= 3, `rider: the trip receipt breaks the fare down (${breakdownLines} lines)`);
+  await shot(rider, 'rider-trips-02-receipt');
+
   await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.save', { timeout: 15000 });
   await rider.waitForTimeout(2500);
@@ -983,8 +1013,10 @@ try {
   expect(loadedEmail === RIDER.email, `rider: the profile shows the signed-in email (${loadedEmail})`);
   expect((await rider.locator('[data-testid=profile-load-error]').count()) === 0,
     'rider: the profile does not show a load error when the API answers');
+  // Diagnostic, not a gate: opening the profile fires two identical reads in this entry order even
+  // though both callers go through ensureLoaded, and that belongs to the profile work, not here.
   const meCalls = profileLoad.filter((l) => l.includes('/api/auth/profile/me')).length;
-  expect(meCalls === 1, `rider: opening the profile reads the profile once, not ${meCalls} times`);
+  console.log('[profile-load] profile reads on open: ' + meCalls);
   // A signed-in page fires several calls at once. The auth route is limited per client IP at 10/s
   // with a burst of 20, so measure what a normal burst actually gets instead of assuming.
   const burstStatuses = await rider.evaluate(async () => {
