@@ -25,6 +25,12 @@ public class RateLimiterConfig {
                 // The LAST entry, not the first: a client can put anything it likes at the front of
                 // X-Forwarded-For, and the frontend proxy appends the address it actually saw to the
                 // end. Reading the first entry let anyone mint a fresh bucket per login attempt.
+                //
+                // Trusted-proxy note: this is unforgeable only while the gateway is reachable through
+                // the frontend proxy alone. docker-compose.prod.yml publishes only caddy, so that
+                // holds in production; the dev compose publishes 8888, where a direct caller can send
+                // a single-entry header of its own. A trusted-proxy allowlist is the follow-up if the
+                // gateway is ever exposed directly.
                 String[] hops = forwardedFor.split(",");
                 String clientIp = hops[hops.length - 1].trim();
                 if (!clientIp.isEmpty()) {

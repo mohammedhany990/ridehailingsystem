@@ -972,6 +972,27 @@ try {
     profileLoad.push(`${res.status()} ${u} :: ${body}`);
   };
   rider.on('response', onProfileRes);
+  // The trips page is the rider's record of what he paid for: it has to name the route and the fare,
+  // not just a status and a tier.
+  await rider.goto(`${BASE}/trips`, { waitUntil: 'domcontentloaded' });
+  await settled(rider, () => document.querySelectorAll('.ride-card').length > 0,
+    'the rider trips list finished loading');
+  const tripCards = await rider.locator('.ride-card').count();
+  expect(tripCards >= 2, `rider: the trips page lists the rides he took (${tripCards})`);
+  const firstRoute = (await rider.locator('[data-testid=history-route]').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(firstRoute.includes('→') && firstRoute.length > 6,
+    `rider: each trip shows pickup to destination (${firstRoute})`);
+  const firstFare = (await rider.locator('.ride-card .fare').first().innerText()).replace(/\s+/g, ' ').trim();
+  expect(/\d/.test(firstFare) && /[A-Za-z£]/.test(firstFare),
+    `rider: each trip shows its fare with a currency (${firstFare})`);
+  await shot(rider, 'rider-trips-01-list');
+  // The receipt: the detail view has to break the fare down, not only repeat the total.
+  await rider.locator('.ride-card').first().click();
+  await rider.waitForSelector('[data-testid=receipt-breakdown]', { timeout: 30000 }).catch(() => {});
+  const breakdownLines = await rider.locator('[data-testid=receipt-breakdown] .line').count();
+  expect(breakdownLines >= 3, `rider: the trip receipt breaks the fare down (${breakdownLines} lines)`);
+  await shot(rider, 'rider-trips-02-receipt');
+
   await rider.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await rider.waitForSelector('.save', { timeout: 15000 });
   await rider.waitForTimeout(2500);

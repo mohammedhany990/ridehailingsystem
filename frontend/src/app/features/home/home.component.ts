@@ -1,5 +1,5 @@
 import { I18nService } from '../../core/i18n.service';
-import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed, effect, untracked } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, ViewChild, inject, signal, computed, effect, untracked, HostListener } from '@angular/core';
 import { colorKey } from '../../core/vehicle-colors';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -1334,6 +1334,16 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
       },
       error: () => {},
     });
+  }
+
+  /**
+   * A tab in the background has its timers throttled and can have its socket suspended, so a trip
+   * that started while the rider was away can be missed until the next poll tick. Re-read the ride
+   * the moment the tab comes back instead of waiting for it.
+   */
+  @HostListener('document:visibilitychange')
+  onTabVisible(): void {
+    if (document.visibilityState === 'visible' && this.ride()) this.refreshNow();
   }
 
   refreshNow(): void {
