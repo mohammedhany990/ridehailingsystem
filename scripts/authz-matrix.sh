@@ -229,6 +229,59 @@ say "cross-user rating is refused"
 expect 403 "rider B rates driver A on rider A's ride" -X POST "$GW/api/ratings" -H "Authorization: Bearer $B_TOKEN" -H 'Content-Type: application/json' -d "{\"rideId\":\"$RIDE_ID\",\"rateeId\":\"$DA_ID\",\"rateeType\":\"DRIVER\",\"rating\":5}"
 expect 200 "rider A rates driver A on her own ride" -X POST "$GW/api/ratings" -H "Authorization: Bearer $A_TOKEN" -H 'Content-Type: application/json' -d "{\"rideId\":\"$RIDE_ID\",\"rateeId\":\"$DA_ID\",\"rateeType\":\"DRIVER\",\"rating\":5}"
 
+say "a password reset kills the old token at the gateway and on a service's own port"
+# The gateway refuses a revoked token, but every service also verifies tokens itself. A service's own
+# published port is the path that would bypass the gateway, so the refusal is proved there too.
+RIDE_PORT="${RIDE_PORT:-http://localhost:8083}"
+NEW_PASS="Password456!"
+curl -fsS -X POST "$GW/api/auth/forgot-password" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$RIDER_A_EMAIL\"}" > /dev/null || fail "forgot-password for rider A"
+RESET_OTP=""
+for i in $(seq 1 30); do
+  msg=$(curl -fsS "$MAILHOG/api/v2/messages?limit=50" \
+    | jq -c --arg to "$RIDER_A_EMAIL" '[.items[] | select(.To[0].Mailbox + "@" + .To[0].Domain == $to)][0] // empty' || true)
+  if [ -n "$msg" ]; then
+    cte=$(echo "$msg" | jq -r '.Content.Headers["Content-Transfer-Encoding"][0] // ""' | tr '[:upper:]' '[:lower:]')
+    body=$(echo "$msg" | jq -r '.Content.Body // ""')
+    if [ "$cte" = "base64" ]; then
+      body=$(echo "$body" | tr -d '\r\n' | base64 -d 2>/dev/null || true)
+    else
+      body=$(echo "$body" | sed 's/=\r\n//g; s/=\n//g')
+    fi
+    RESET_OTP=$(echo "$body" | grep -oE 'id="otp-code">[0-9]{6}<' | grep -oE '[0-9]{6}' | head -1 || true)
+    [ -z "$RESET_OTP" ] && RESET_OTP=$(echo "$body" | grep -oE '<td[^>]*>[0-9]{6}</td>' | grep -oE '[0-9]{6}' | head -1 || true)
+    [ -z "$RESET_OTP" ] && RESET_OTP=$(echo "$body" | grep -oE '<h1>[0-9]{6}</h1>' | grep -oE '[0-9]{6}' | head -1 || true)
+  fi
+  [ -n "$RESET_OTP" ] && break
+  sleep 2
+done
+[ -n "$RESET_OTP" ] || fail "no reset OTP for rider A"
+sleep 1
+curl -fsS -X POST "$GW/api/auth/reset-password" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$RIDER_A_EMAIL\",\"otp\":\"$RESET_OTP\",\"newPassword\":\"$NEW_PASS\"}" > /dev/null \
+  || fail "reset-password for rider A"
+
+expect 401 "rider A's pre-reset token is refused at the gateway" "$GW/api/rides/$RIDE_ID" -H "Authorization: Bearer $A_TOKEN"
+DIRECT_OLD=$(curl -s -o "$BODY" -w '%{http_code}' "$RIDE_PORT/api/rides/$RIDE_ID" -H "Authorization: Bearer $A_TOKEN")
+if [ "$DIRECT_OLD" = "401" ]; then
+  echo "PASS rider A's pre-reset token is refused on the ride service's own port -> $DIRECT_OLD"
+else
+  echo "FAIL rider A's pre-reset token is refused on the ride service's own port -> $DIRECT_OLD (expected 401): $(head -c 240 "$BODY")"
+  FAILS=$((FAILS + 1))
+fi
+
+A2_TOKEN=$(curl -fsS -X POST "$GW/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$RIDER_A_EMAIL\",\"password\":\"$NEW_PASS\"}" | jq -r '.data.accessToken // empty')
+[ -n "$A2_TOKEN" ] || fail "login with the new password for rider A"
+expect 200 "a token minted after the reset still reads the ride at the gateway" "$GW/api/rides/$RIDE_ID" -H "Authorization: Bearer $A2_TOKEN"
+DIRECT_NEW=$(curl -s -o "$BODY" -w '%{http_code}' "$RIDE_PORT/api/rides/$RIDE_ID" -H "Authorization: Bearer $A2_TOKEN")
+if [ "$DIRECT_NEW" = "200" ]; then
+  echo "PASS a token minted after the reset still reads the ride on the ride service's own port -> $DIRECT_NEW"
+else
+  echo "FAIL a token minted after the reset still reads the ride on the ride service's own port -> $DIRECT_NEW (expected 200): $(head -c 240 "$BODY")"
+  FAILS=$((FAILS + 1))
+fi
+
 if [ "$FAILS" -ne 0 ]; then
   echo "AUTHZ MATRIX FAIL: $FAILS check(s) did not hold"
   exit 1
