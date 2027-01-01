@@ -15,6 +15,7 @@ export class ProfileService {
   private inFlight: Observable<Profile> | null = null;
 
   load(): Observable<Profile> {
+    console.debug('[profile-http] GET /api/auth/profile/me');
     return this.api.get<Profile>('/api/auth/profile/me').pipe(tap((p) => this.profile.set(p)));
   }
 
@@ -24,6 +25,7 @@ export class ProfileService {
    */
   ensureLoaded(): Observable<Profile> {
     const current = this.profile();
+    console.debug('[profile-ensure]', JSON.stringify({ hasProfile: !!current, status: this.status(), inFlight: !!this.inFlight }));
     if (this.status() === 'ready' && current) return of(current);
     if (this.inFlight) return this.inFlight;
     this.status.set('loading');
